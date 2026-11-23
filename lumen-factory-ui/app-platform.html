@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>payments-api · Deployments · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+<style>
+  .chart text { font: 12px var(--sans); fill: var(--muted); }
+  .chart-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 28px; align-items: center; }
+  @media (max-width: 900px) { .chart-wrap { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body data-page="apps" data-tab="deploy">
+<main class="page">
+  <div class="note gate" style="margin-bottom:16px">
+    <span class="gate-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span>
+    <div class="grow"><b>Release 2026.11.20-1 is waiting for Sam.</b> 3 changes, all checks passed on staging.</div>
+    <a class="btn sign sm" href="app-approvals.html">Review release</a>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><span class="tile"><img src="assets/icons/argo.svg" alt=""></span><h2>Argo CD applications</h2><span class="soft mono">northstar/deploy · apps/payments-api</span></div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>Application</th><th>Cluster</th><th>Version</th><th>Sync</th><th>Health</th><th class="right">Deployed</th></tr></thead>
+        <tbody>
+          <tr><td class="t mono">payments-api-preview-*</td><td class="mono small">eks-staging</td><td class="muted">7 open pull requests</td><td><span class="chip done">Synced</span></td><td><span class="chip done">Healthy</span></td><td class="right muted">–</td></tr>
+          <tr><td class="t mono">payments-api-staging</td><td class="mono small">eks-staging</td><td class="mono">2026.11.20-1</td><td><span class="chip done">Synced</span></td><td><span class="chip done">Healthy</span></td><td class="right muted">12m ago</td></tr>
+          <tr><td class="t mono">payments-api-prod-euw1</td><td class="mono small">eks-prod-euw1</td><td class="mono">2026.11.19-3</td><td><span class="chip run">Rolling out 25%</span></td><td><span class="chip done">Healthy</span></td><td class="right muted">1h ago</td></tr>
+          <tr><td class="t mono">payments-api-prod-euc1</td><td class="mono small">eks-prod-euc1</td><td class="mono">2026.11.19-2</td><td><span class="chip">Waits for euw1</span></td><td><span class="chip done">Healthy</span></td><td class="right muted">yesterday</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <div class="panel-head"><h2>Canary in eu-west-1</h2><span class="soft">25% of traffic · next step to 50% in 8 min</span><div class="btns"><button class="btn sm" data-toast="Rollout paused">Pause</button><button class="btn sm danger" data-toast="Rolling back to 2026.11.19-2">Roll back</button></div></div>
+    <div class="panel-body chart-wrap">
+      <svg class="chart" viewBox="0 0 620 170" style="width:100%;max-width:720px;height:auto" role="img" aria-label="5xx rate: new version 0.08%, current version 0.07%, limit 0.5%">
+        <line x1="56" y1="24" x2="610" y2="24" stroke="var(--bad)" stroke-dasharray="3 4"/>
+        <text x="56" y="16" style="fill:var(--bad)">Rollback at 0.5%</text>
+        <line x1="56" y1="140" x2="610" y2="140" stroke="var(--line-2)"/>
+        <line x1="56" y1="82" x2="610" y2="82" stroke="var(--line)"/>
+        <text x="8" y="144">0%</text><text x="8" y="86">0.25%</text>
+        <polyline fill="none" stroke="var(--soft)" stroke-width="1.5" points="56,124 120,122 184,125 248,123 312,121 376,124 440,122 504,123 568,124 610,123"/>
+        <polyline fill="none" stroke="var(--ink)" stroke-width="2" points="56,126 120,123 184,121 248,123 312,119 376,121 440,118"/>
+        <circle cx="440" cy="118" r="4" fill="var(--ink)"/>
+        <text x="452" y="112" style="fill:var(--ink)">New 0.08%</text>
+        <text x="548" y="140" dy="-6">Current</text>
+        <text x="56" y="164">40 min ago</text><text x="440" y="164" text-anchor="middle">now</text>
+      </svg>
+      <dl class="kv" style="grid-template-columns:1fr auto">
+        <dt>5xx rate</dt><dd class="num">0.08% <span class="soft">of 0.5%</span></dd>
+        <dt>p99 latency</dt><dd class="num">241 ms <span class="soft">of 300</span></dd>
+        <dt>Card auth success</dt><dd class="num">−0.1% <span class="soft">of 1%</span></dd>
+        <dt>Measured by</dt><dd><span class="row"><span class="tile sm"><img src="assets/icons/grafana.svg" alt=""></span>Grafana</span></dd>
+      </dl>
+    </div>
+  </div>
+
+  <div class="grid g2" style="margin-top:16px">
+    <div class="panel">
+      <div class="panel-head"><span class="tile"><img src="assets/icons/pagerduty.svg" alt=""></span><h2>Incidents</h2></div>
+      <ul class="list">
+        <li><div class="grow"><div class="t">INC-2211 · Card captures time out</div><div class="s">92% of timeouts go to one acquirer endpoint, starting 3 min after its status page reported trouble. Not our deploy.</div><div class="btns" style="margin-top:10px"><button class="btn sm sign" data-toast="Switched to the backup acquirer">Switch to backup acquirer</button><button class="btn sm">Evidence</button></div></div><span class="chip bad">Open</span></li>
+        <li><div class="grow"><div class="t">INC-2198 · payout-worker out of memory</div><div class="s">Restarted by runbook. Leak fixed in PR 2270.</div></div><span class="chip done">Resolved</span></li>
+      </ul>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Production actions</h2><a class="small" href="app-policy.html">Controls</a></div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>Action</th><th>Who</th><th>Last drill</th></tr></thead>
+          <tbody>
+            <tr><td class="t">Roll back to the previous version</td><td>Agent</td><td class="muted">Passed 3 days ago</td></tr>
+            <tr><td class="t">Restart unhealthy pods</td><td>Agent</td><td class="muted">Passed 3 days ago</td></tr>
+            <tr><td class="t">Scale between 3 and 20 pods</td><td><span class="chip gate">SRE on call</span></td><td class="muted">Passed</td></tr>
+            <tr><td class="t">Turn off a feature flag</td><td><span class="chip gate">SRE on call</span></td><td class="muted">Tonight 02:00</td></tr>
+            <tr><td class="t">Delete data or backups</td><td><span class="chip bad">Never</span></td><td class="muted">Blocked in AWS</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="assets/app.js?v=4"></script>
+</body>
+</html>

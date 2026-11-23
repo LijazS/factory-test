@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>payments-api · Security · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+<style>.sev { font-weight: 500; } .sev.high { color: var(--bad); }</style>
+</head>
+<body data-page="apps" data-tab="security">
+<main class="page">
+  <div class="panel">
+    <div class="panel-head"><h2>Scanners find it, the factory fixes it, your team approves</h2><button class="btn sm primary" data-toast="Fix PRs requested for 2 confirmed findings">Fix confirmed findings</button></div>
+    <div class="figs">
+      <div class="fig"><div class="l">Open</div><div class="v">20</div><div class="d">3 high, 17 medium</div></div>
+      <div class="fig"><div class="l">Confirmed exploitable</div><div class="v">4</div><div class="d">Unreachable code is ranked last</div></div>
+      <div class="fig"><div class="l">Fix PRs waiting for review</div><div class="v" style="color:var(--accent-text)">2</div><div class="d">Each with a test that reproduces it</div></div>
+      <div class="fig"><div class="l">Fixed and shipped, 30 days</div><div class="v">23</div></div>
+      <div class="fig"><div class="l">Time to fix a high</div><div class="v">9<span class="u">h</span></div><div class="d">Was 11 days</div></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:16px" data-group>
+    <div class="panel-head">
+      <div class="seg"><button class="on" data-show="open">Open 20</button><button data-show="fixed">Fixed</button><button data-show="accepted">Accepted risk</button></div>
+      <span class="grow"></span>
+      <button class="btn sm" data-toast="Scan started on main">Scan now</button>
+      <button class="btn sm">Download SBOM</button>
+    </div>
+    <div data-panel="open">
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>Severity</th><th>Vulnerability</th><th>Found by</th><th>Confirmed</th><th>Fix PR</th></tr></thead>
+          <tbody>
+            <tr><td class="sev high">High</td><td><div class="t">Timing-unsafe HMAC comparison</div><div class="s mono">internal/webhooks/verify.go:44</div></td><td><div class="row"><span class="tile sm"><img src="assets/icons/sonarqube.svg" alt=""></span>SonarQube</div></td><td><span class="chip done">Exploit reproduced</span></td><td><div class="row"><span class="chip run">Agent fixing</span><span class="small muted">then code review</span></div></td></tr>
+            <tr><td class="sev high">High</td><td><div class="t">SQL injection in admin report filter</div><div class="s mono">internal/reports/query.go:88</div></td><td><div class="row"><span class="tile sm"><img src="assets/icons/github.svg" alt=""></span>CodeQL</div></td><td><span class="chip done">Exploit reproduced</span></td><td><div class="row"><span class="chip gate">PR 2287 at code review</span></div></td></tr>
+            <tr><td class="sev high">High</td><td><div class="t">CVE-2026-38810 in golang.org/x/image</div><div class="s">Indirect dependency, code path never called</div></td><td><div class="row"><span class="tile sm"><img src="assets/icons/trivy.svg" alt=""></span>Trivy</div></td><td><span class="chip">Not reachable</span></td><td class="muted">Update queued</td></tr>
+            <tr><td>Medium</td><td><div class="t">Settlement export bucket can be overwritten</div><div class="s mono">infra/s3.tf:22</div></td><td><div class="row"><span class="tile sm"><img src="assets/icons/trivy.svg" alt=""></span>Trivy</div></td><td><span class="chip done">Confirmed</span></td><td class="muted">Terraform PR, code review</td></tr>
+            <tr><td>Medium</td><td><div class="t">Outdated transitive lodash in admin UI</div><div class="s">npm, licence OK</div></td><td><div class="row"><span class="tile sm"><img src="assets/icons/snyk.svg" alt=""></span>Snyk</div></td><td><span class="chip done">Confirmed</span></td><td class="muted">Fixed in PR 2276</td></tr>
+            <tr><td class="muted">Low</td><td><div class="t">Test API key pattern in fixtures</div><div class="s mono">testdata/fixtures.json</div></td><td><div class="row"><span class="tile sm"><img src="assets/icons/github.svg" alt=""></span>Secret scanning</div></td><td><span class="chip">False positive</span></td><td class="muted">Dismissed</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div data-panel="fixed"><div class="panel-body muted">23 fixed in the last 30 days.</div></div>
+    <div data-panel="accepted"><div class="panel-body muted">No accepted risks for this application.</div></div>
+  </div>
+
+  <div class="grid g2" style="margin-top:16px">
+    <div class="panel">
+      <div class="panel-head"><h2>Scanners for this app</h2><a class="small" href="app-connections.html">Connections</a></div>
+      <ul class="list">
+        <li><span class="tile"><img src="assets/icons/trivy.svg" alt=""></span><div class="grow"><div class="t">Trivy</div><div class="s">Images and dependencies, every pull request</div></div><span class="small muted">18m ago</span></li>
+        <li><span class="tile"><img src="assets/icons/sonarqube.svg" alt=""></span><div class="grow"><div class="t">SonarQube</div><div class="s">Code, every pull request</div></div><span class="small muted">41m ago</span></li>
+        <li><span class="tile"><img src="assets/icons/github.svg" alt=""></span><div class="grow"><div class="t">CodeQL and secret scanning</div><div class="s">Every push</div></div><span class="small muted">41m ago</span></li>
+        <li><span class="tile"><img src="assets/icons/snyk.svg" alt=""></span><div class="grow"><div class="t">Snyk</div><div class="s">Dependencies and licences, daily</div></div><span class="chip bad">Token expires in 6 days</span></li>
+      </ul>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Rules</h2></div>
+      <div class="panel-body">
+        <dl class="kv">
+          <dt>Blocks a merge</dt><dd>A new high or critical vulnerability, or any secret</dd>
+          <dt>Fixed by agents</dt><dd>Only confirmed vulnerabilities, each with a test that reproduces the exploit</dd>
+          <dt>Always reviewed</dt><dd>Fixes in auth, crypto or refunds code</dd>
+          <dt>Agent safety</dt><dd>1 hidden instruction removed from Jira this week. No agent asked for more access than it had.</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="assets/app.js?v=4"></script>
+</body>
+</html>

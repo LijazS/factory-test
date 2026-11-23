@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>payments-api · Line · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+<style>
+  .line { grid-auto-columns: minmax(134px, 1fr); }
+  .line .st { padding: 0 7px; }
+  .line .st:not(:last-child) .st-head::after { width: 14px; }
+  .line .st-head { padding: 0 10px; }
+  .line .item { padding: 9px 10px; }
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--muted); align-items: center; }
+  .legend span { display: inline-flex; gap: 8px; align-items: center; }
+  .sw { width: 18px; height: 8px; border-radius: 2px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .sw.g { background: var(--tint); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 40%, transparent); }
+  .waits { display: grid; gap: 14px; }
+  .waits .row { justify-content: space-between; }
+  .bar { height: 6px; border-radius: 3px; background: var(--fill-2); overflow: hidden; margin-top: 6px; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+</style>
+</head>
+<body data-page="apps" data-tab="line">
+<main class="page">
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Line</h2>
+      <div class="legend"><span><i class="sw"></i>Agents work</span><span><i class="sw g"></i>A person signs off</span></div>
+    </div>
+    <div class="panel-body">
+      <div class="line">
+        <div class="st">
+          <div class="st-head">Intake<span class="c">6</span></div>
+          <div class="st-who"><span class="agent" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 13v2M15 13v2"/></svg></span>From Jira, Sentry, scans</div>
+          <div class="st-items">
+            <a class="item" href="app-work.html"><div class="k">PAY-431</div><div class="t">Second approver for refunds over $10k</div><div class="m"><span class="tile sm"><img src="assets/icons/jira.svg" alt="Jira"></span>2m ago</div></a>
+            <a class="item" href="app-work.html"><div class="k">PAYMENTS-8830</div><div class="t">Card captures time out</div><div class="m"><span class="tile sm"><img src="assets/icons/sentry.svg" alt="Sentry"></span>412 events/h</div></a>
+            <div class="st-more">4 more</div>
+          </div>
+        </div>
+
+        <div class="st">
+          <div class="st-head">Spec<span class="c">2</span></div>
+          <div class="st-who"><span class="agent" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 13v2M15 13v2"/></svg></span>Writes the design</div>
+          <div class="st-items">
+            <a class="item" href="app-design.html"><div class="k">PAY-429</div><div class="t">Rate limits per merchant for payouts</div><div class="m">Asked the product owner 1 question</div></a>
+            <a class="item" href="app-design.html"><div class="k">PAY-420</div><div class="t">Apple Pay token decryption v2</div><div class="m"><span class="chip run">4 reviewers</span></div></a>
+          </div>
+        </div>
+
+        <div class="st gate">
+          <div class="st-head">Spec approval<span class="c">2</span></div>
+          <div class="st-who"><span class="avatar">PR</span>Priya, product owner</div>
+          <div class="st-items">
+            <a class="item" href="app-design.html"><div class="k">PAY-412</div><div class="t">Partial refunds on card payments</div><div class="m"><span class="chip gate">Waiting 22m</span></div></a>
+            <a class="item" href="app-design.html"><div class="k">PAY-433</div><div class="t">Paginate refund history</div><div class="m"><span class="chip gate">Waiting 1h</span></div></a>
+          </div>
+        </div>
+
+        <div class="st">
+          <div class="st-head">Build<span class="c">5</span></div>
+          <div class="st-who"><span class="agent" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 13v2M15 13v2"/></svg></span>Writes code and tests</div>
+          <div class="st-items">
+            <a class="item" href="app-runs.html"><div class="k">PAY-418</div><div class="t">Duplicate charges on fast retries</div><div class="m"><span class="chip run">Step 4 of 12</span></div></a>
+            <a class="item" href="app-runs.html"><div class="k">PAY-412.1</div><div class="t">Refunds table and migration</div><div class="m"><span class="chip run">Step 3 of 10</span></div></a>
+            <a class="item" href="app-runs.html"><div class="k">SEC-1093</div><div class="t">Weak HMAC comparison</div><div class="m"><span class="chip run">Exploit test</span></div></a>
+            <div class="st-more">2 more</div>
+          </div>
+        </div>
+
+        <div class="st">
+          <div class="st-head">Verify<span class="c">3</span></div>
+          <div class="st-who"><span class="agent" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 13v2M15 13v2"/></svg></span>Tests, hidden tests, scans</div>
+          <div class="st-items">
+            <a class="item" href="app-qa.html"><div class="k">PAY-415</div><div class="t">Payout status webhooks</div><div class="m"><span class="chip run">9 of 14 hidden</span></div></a>
+            <a class="item" href="app-qa.html"><div class="k">PAY-409</div><div class="t">Rounding for JPY payouts</div><div class="m"><span class="chip bad">Back to build</span></div></a>
+            <a class="item" href="app-security.html"><div class="k">PAYMENTS-8812</div><div class="t">Crash in 3-D Secure callback</div><div class="m"><span class="tile sm"><img src="assets/icons/trivy.svg" alt="Trivy"></span>Scanning</div></a>
+          </div>
+        </div>
+
+        <div class="st gate">
+          <div class="st-head">Code review<span class="c">2</span></div>
+          <div class="st-who"><span class="avatar">DO</span>Dev, tech lead</div>
+          <div class="st-items">
+            <a class="item" href="app-prs.html"><div class="k">PR 2291</div><div class="t">Rotate webhook signing keys</div><div class="m"><span class="chip gate">1 of 2 approvals</span></div></a>
+            <a class="item" href="app-prs.html"><div class="k">PR 2287</div><div class="t">Parameterize SQL in report filter</div><div class="m"><span class="chip gate">Waiting 2h</span></div></a>
+            <div class="st-more">4 passed on their own today</div>
+          </div>
+        </div>
+
+        <div class="st">
+          <div class="st-head">Staging<span class="c">1</span></div>
+          <div class="st-who"><span class="tile sm"><img src="assets/icons/argo.svg" alt=""></span>Argo CD</div>
+          <div class="st-items">
+            <a class="item" href="app-platform.html"><div class="k">2026.11.20-1</div><div class="t">3 changes, health checks passing</div><div class="m"><span class="chip done">Synced</span></div></a>
+          </div>
+        </div>
+
+        <div class="st gate">
+          <div class="st-head">Release<span class="c">1</span></div>
+          <div class="st-who"><span class="avatar">SO</span>Sam, release manager</div>
+          <div class="st-items">
+            <a class="item" href="app-approvals.html"><div class="k">2026.11.20-1</div><div class="t">Payout CSV export and 2 fixes</div><div class="m"><span class="chip gate">Waiting 35m</span></div></a>
+          </div>
+        </div>
+
+        <div class="st">
+          <div class="st-head">Production<span class="c">1</span></div>
+          <div class="st-who"><span class="tile sm"><img src="assets/icons/argo.svg" alt=""></span>Canary</div>
+          <div class="st-items">
+            <a class="item" href="app-platform.html"><div class="k">2026.11.19-3</div><div class="t">eu-west-1 at 25%</div><div class="m"><span class="chip run">Errors 0.08%</span></div></a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid g-main" style="margin-top:16px">
+    <div class="panel">
+      <div class="panel-head"><h2>Shipped today</h2><a class="small" href="app-prs.html">All pull requests</a></div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>Change</th><th>Path through the line</th><th>Signed off by</th><th class="right">Cost</th></tr></thead>
+          <tbody>
+            <tr class="click" data-href="app-prs.html"><td><div class="t">Update pgx to 5.7.2</div><div class="s">Renovate</div></td><td><span class="rail" title="Spec, build, verify, code review, staging, release"><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="ok"></b></span></td><td class="muted">Passed every gate on its own</td><td class="right num">$0.42</td></tr>
+            <tr class="click" data-href="app-prs.html"><td><div class="t">Merchant payout CSV export</div><div class="s">Jira PAY-398</div></td><td><span class="rail"><b class="gate"></b><i></i><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="gate"></b><i></i><b class="ok"></b><i></i><b class="gate"></b></span></td><td>Priya, Dev, Sam</td><td class="right num">$27.80</td></tr>
+            <tr class="click" data-href="app-prs.html"><td><div class="t">Fix crash in 3-D Secure callback</div><div class="s">Sentry PAYMENTS-8812</div></td><td><span class="rail"><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="run"></b></span></td><td class="muted">Automatic, spot check due</td><td class="right num">$3.10</td></tr>
+            <tr class="click" data-href="app-prs.html"><td><div class="t">Parameterize SQL in report filter</div><div class="s">CodeQL finding</div></td><td><span class="rail"><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="gate open"></b><i></i><b></b><i></i><b></b></span></td><td class="muted">Waiting for Dev</td><td class="right num">$1.95</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="panel-foot"><span class="rail"><b class="ok"></b></span> Automatic <span class="rail"><b class="gate"></b></span> Signed by a person <span class="rail"><b class="gate open"></b></span> Waiting at a gate</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Time waiting at gates</h2><span class="soft">7 days</span></div>
+      <div class="panel-body waits">
+        <div><div class="row small"><span>Spec approval</span><span class="num">2.1 h</span></div><div class="bar"><i style="width:84%"></i></div></div>
+        <div><div class="row small"><span>Code review</span><span class="num">1.4 h</span></div><div class="bar"><i style="width:56%"></i></div></div>
+        <div><div class="row small"><span>Release</span><span class="num">35 min</span></div><div class="bar"><i style="width:23%"></i></div></div>
+        <p class="small muted">64 changes shipped. 38 passed code review on their own because their kind has a clean record.</p>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="assets/app.js?v=4"></script>
+</body>
+</html>

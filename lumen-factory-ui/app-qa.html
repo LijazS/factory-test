@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>payments-api · QA · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+<style>
+  .cov { display: flex; align-items: center; gap: 10px; }
+  .cov .bar { width: 120px; height: 6px; border-radius: 3px; background: var(--fill-2); overflow: hidden; }
+  .cov .bar i { display: block; height: 100%; background: var(--ink); }
+  .cov .bar i.low { background: var(--bad); }
+</style>
+</head>
+<body data-page="apps" data-tab="qa">
+<main class="page">
+  <div class="panel">
+    <div class="figs">
+      <div class="fig"><div class="l">Tests in the repo</div><div class="v">1,912</div><div class="d">+184 this month</div></div>
+      <div class="fig"><div class="l">Hidden tests</div><div class="v">146</div><div class="d">agents never see these</div></div>
+      <div class="fig"><div class="l">Bugs caught by hidden tests</div><div class="v">7</div><div class="d">last 30 days</div></div>
+      <div class="fig"><div class="l">Coverage</div><div class="v">78%</div></div>
+      <div class="fig"><div class="l">Flaky tests</div><div class="v">6</div><div class="d">4 quarantined</div></div>
+    </div>
+  </div>
+
+  <div class="note bad" style="margin-top:16px">
+    <div class="grow"><b>PAY-409 went back to build.</b> The agent's own tests passed, but the hidden test for a JPY partial refund expected 1,500 and got 150,000.</div>
+    <a class="btn sm" href="app-runs.html">Open run</a>
+  </div>
+
+  <div class="grid g-main" style="margin-top:16px">
+    <div class="panel">
+      <div class="panel-head"><h2>Hidden test suites</h2><span class="soft">Stored outside the repo</span><button class="btn sm">Add test</button></div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>Suite</th><th class="right">Tests</th><th>Owner</th><th class="right">Passing</th><th class="right">Bugs caught</th></tr></thead>
+          <tbody>
+            <tr><td class="t">Card payments</td><td class="right num">22</td><td>Mei Chen</td><td class="right num">99%</td><td class="right num">0</td></tr>
+            <tr><td class="t">Refunds and reversals</td><td class="right num">18</td><td>Mei Chen</td><td class="right num">94%</td><td class="right num">3</td></tr>
+            <tr><td class="t">Retries and idempotency</td><td class="right num">11</td><td>Dev Okafor</td><td class="right num">97%</td><td class="right num">2</td></tr>
+            <tr><td class="t">3-D Secure</td><td class="right num">16</td><td>Mei Chen</td><td class="right num">98%</td><td class="right num">1</td></tr>
+            <tr><td class="t">Merchant isolation</td><td class="right num">14</td><td>AppSec</td><td class="right num">100%</td><td class="right num">0</td></tr>
+            <tr><td class="t">Payouts and settlement</td><td class="right num">27</td><td>Ravi Iyer</td><td class="right num">96%</td><td class="right num">1</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="panel">
+        <div class="panel-head"><h2>Coverage of critical code</h2></div>
+        <ul class="list">
+          <li><code class="grow">internal/refunds</code><span class="cov"><span class="bar"><i style="width:91%"></i></span><span class="small num">91%</span></span></li>
+          <li><code class="grow">internal/auth</code><span class="cov"><span class="bar"><i style="width:88%"></i></span><span class="small num">88%</span></span></li>
+          <li><code class="grow">internal/crypto</code><span class="cov"><span class="bar"><i style="width:84%"></i></span><span class="small num">84%</span></span></li>
+          <li><code class="grow">cmd/backfill</code><span class="cov"><span class="bar"><i class="low" style="width:21%"></i></span><span class="small num">21%</span></span></li>
+        </ul>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Flaky tests</h2></div>
+        <ul class="list">
+          <li><div class="grow"><div class="t mono small">TestSettlementBatch</div><div class="s">Fails 12% · fix blocked, the agent deleted the assertion</div></div><a class="small" href="app-prs.html">PR 2286</a></li>
+          <li><div class="grow"><div class="t mono small">TestWebhookRetry</div><div class="s">Fails 4% · fix in progress</div></div></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="assets/app.js?v=4"></script>
+</body>
+</html>

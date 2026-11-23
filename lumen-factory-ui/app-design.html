@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PAY-412 · Spec approval · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+<style>
+  .doc { display: flex; flex-direction: column; gap: 22px; }
+  .doc p, .doc li { color: var(--text); max-width: 68ch; }
+  .doc ul, .doc ol { margin: 6px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; }
+  .doc h3 { margin-bottom: 4px; }
+</style>
+</head>
+<body data-page="apps" data-tab="line" data-detail>
+<main class="page">
+  <div class="crumb"><a href="app-overview.html">payments-api</a> / <a href="app-work.html">Work</a> / PAY-412</div>
+  <div class="page-head">
+    <div class="grow"><h1>Partial refunds on card payments</h1><div class="sub">Spec version 3 · written by the spec agent · <a href="#">PAY-412 in Jira</a></div></div>
+  </div>
+
+  <div class="note gate" style="margin-bottom:16px">
+    <span class="gate-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span>
+    <div class="grow"><b>Spec approval.</b> Dev approved 12m ago. Waiting for you as product owner.</div>
+    <div class="btns"><button class="btn sm" data-toast="Sent back to the spec agent">Request changes</button><button class="btn sm sign" data-toast="Spec approved. 4 tasks created in Jira">Approve spec</button></div>
+  </div>
+
+  <div class="grid g-main">
+    <div class="panel">
+      <div class="panel-body doc">
+        <section><h3>Problem</h3><p>Merchants can only refund the full amount. 14% of Q3 support tickets asked for partial refunds.</p></section>
+        <section><h3>Approach</h3><p>Store each refund in a new <code>refunds</code> table. Lock the payment row while checking the running total, so two refunds sent at once can't exceed the captured amount. New endpoint <code>POST /v2/payments/{id}/refunds</code> with an idempotency key. Off by default behind the flag <code>refunds.partial</code>.</p></section>
+        <section><h3>Files</h3><ul>
+          <li><code>internal/refunds/service.go</code> new, critical code</li>
+          <li><code>internal/refunds/store_pg.go</code> new</li>
+          <li><code>db/migrations/0142_refunds.sql</code> new</li>
+          <li><code>api/v2/payments_refunds.go</code> new</li>
+          <li><code>internal/acquirer/client.go</code> add an amount to <code>Refund()</code></li>
+        </ul></section>
+        <section><h3>Done when</h3><ul>
+          <li>Two partial refunds that add up to the captured amount succeed. A third returns 409.</li>
+          <li>Retrying with the same key returns the first refund and calls the acquirer once.</li>
+          <li>Two refunds sent at the same moment can't exceed the captured amount.</li>
+          <li>One merchant can't refund another merchant's payment.</li>
+          <li>JPY amounts are handled without decimals.</li>
+        </ul><p class="small muted" style="margin-top:8px">QA added 5 hidden tests for this change.</p></section>
+        <section><h3>Tasks after approval</h3><ol>
+          <li>Table, migration and storage</li>
+          <li>Refund service with locking and idempotency</li>
+          <li>API endpoint, permission check, feature flag</li>
+          <li>Events and docs</li>
+        </ol></section>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="panel">
+        <div class="panel-head"><h2>Reviewed by other models</h2></div>
+        <ul class="list">
+          <li><span class="chip done plain">Pass</span><span class="small">Explained the design back correctly</span></li>
+          <li><span class="chip done plain">Pass</span><span class="small">Edge cases: a race was found and fixed in v3</span></li>
+          <li><span class="chip done plain">Pass</span><span class="small">Security: no issues</span></li>
+          <li><span class="chip plain">Note</span><span class="small">Lock limit is far above today's traffic</span></li>
+        </ul>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Questions the agent asked</h2></div>
+        <ul class="list">
+          <li><div><div class="t small">Can a refund exceed the captured amount if fees were added?</div><div class="s">Priya: No. Fees are refunded separately.</div></div></li>
+          <li><div><div class="t small">Should refunds over $10k need a second approver?</div><div class="s">Split into PAY-431</div></div></li>
+        </ul>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>After this gate</h2></div>
+        <div class="panel-body">
+          <dl class="kv" style="grid-template-columns:110px 1fr">
+            <dt>Estimate</dt><dd>~600 lines, $38 to $65</dd>
+            <dt>Code review</dt><dd>2 people, refunds is critical code</dd>
+            <dt>Release</dt><dd>Sam Ortiz</dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="assets/app.js?v=4"></script>
+</body>
+</html>

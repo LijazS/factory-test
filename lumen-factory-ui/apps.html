@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Applications · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+<style>.tools { display: flex; gap: 4px; flex-wrap: wrap; }</style>
+</head>
+<body data-page="apps">
+<main class="page">
+  <div class="page-head">
+    <div class="grow"><h1>Applications</h1></div>
+    <a class="btn primary" href="onboard.html">Add application</a>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <input id="app-filter" class="input" style="max-width:260px;height:30px" placeholder="Filter by name or team" aria-label="Filter applications">
+      <div class="seg"><button class="on">All 23</button><button>Critical 6</button><button>Setting up 2</button></div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>Application</th><th>Team</th><th>Connected tools</th><th>Gates waiting</th><th>Status</th><th class="right">Shipped, 7d</th></tr></thead>
+        <tbody>
+          <tr class="click" data-href="app-overview.html"><td><div class="t">payments-api</div><div class="s">Go · Critical</div></td><td>Payments</td><td><div class="tools"><span class="tile sm"><img src="assets/icons/github.svg" alt="GitHub"></span><span class="tile sm"><img src="assets/icons/jira.svg" alt="Jira"></span><span class="tile sm"><img src="assets/icons/argo.svg" alt="Argo CD"></span><span class="tile sm"><img src="assets/icons/trivy.svg" alt="Trivy"></span><span class="tile sm"><img src="assets/icons/sonarqube.svg" alt="SonarQube"></span><span class="tile sm"><img src="assets/icons/sentry.svg" alt="Sentry"></span><span class="small muted">+5</span></div></td><td><span class="chip gate">5</span></td><td><span class="chip bad">3 high vulnerabilities</span></td><td class="right num">64</td></tr>
+          <tr class="click"><td><div class="t">customer-portal</div><div class="s">Next.js · High</div></td><td>Retail</td><td><div class="tools"><span class="tile sm"><img src="assets/icons/github.svg" alt="GitHub"></span><span class="tile sm"><img src="assets/icons/jira.svg" alt="Jira"></span><span class="tile sm"><img src="assets/icons/argo.svg" alt="Argo CD"></span><span class="tile sm"><img src="assets/icons/snyk.svg" alt="Snyk"></span><span class="tile sm"><img src="assets/icons/sentry.svg" alt="Sentry"></span><span class="tile sm"><img src="assets/icons/launchdarkly-icon.svg" alt="LaunchDarkly"></span></div></td><td><span class="chip gate">1</span></td><td><span class="chip done">Healthy</span></td><td class="right num">88</td></tr>
+          <tr class="click"><td><div class="t">ledger-service</div><div class="s">Java · Critical</div></td><td>Core banking</td><td><div class="tools"><span class="tile sm"><img src="assets/icons/gitlab.svg" alt="GitLab"></span><span class="tile sm"><img src="assets/icons/jira.svg" alt="Jira"></span><span class="tile sm"><img src="assets/icons/argo.svg" alt="Argo CD"></span><span class="tile sm"><img src="assets/icons/sonarqube.svg" alt="SonarQube"></span><span class="tile sm"><img src="assets/icons/datadog.svg" alt="Datadog"></span></div></td><td><span class="chip gate">3</span></td><td><span class="chip">Low test coverage</span></td><td class="right num">21</td></tr>
+          <tr class="click"><td><div class="t">mobile-bff</div><div class="s">Node · High</div></td><td>Digital</td><td><div class="tools"><span class="tile sm"><img src="assets/icons/github.svg" alt="GitHub"></span><span class="tile sm"><img src="assets/icons/jira.svg" alt="Jira"></span><span class="tile sm"><img src="assets/icons/argo.svg" alt="Argo CD"></span><span class="tile sm"><img src="assets/icons/trivy.svg" alt="Trivy"></span><span class="tile sm"><img src="assets/icons/grafana.svg" alt="Grafana"></span></div></td><td><span class="chip gate">1</span></td><td><span class="chip run">Canary 25%</span></td><td class="right num">57</td></tr>
+          <tr class="click"><td><div class="t">fraud-scoring</div><div class="s">Python · High</div></td><td>Risk</td><td><div class="tools"><span class="tile sm"><img src="assets/icons/github.svg" alt="GitHub"></span><span class="tile sm"><img src="assets/icons/jira.svg" alt="Jira"></span><span class="tile sm"><img src="assets/icons/aws.svg" alt="AWS"></span><span class="tile sm"><img src="assets/icons/snyk.svg" alt="Snyk"></span><span class="tile sm"><img src="assets/icons/pagerduty.svg" alt="PagerDuty"></span></div></td><td><span class="chip gate">2</span></td><td><span class="chip bad">Incident open</span></td><td class="right num">19</td></tr>
+          <tr class="click" data-href="onboard.html"><td><div class="t">kyc-gateway</div><div class="s">Python · Critical</div></td><td>Risk</td><td><div class="tools"><span class="tile sm"><img src="assets/icons/github.svg" alt="GitHub"></span><span class="tile sm"><img src="assets/icons/jira.svg" alt="Jira"></span><span class="small muted">setting up</span></div></td><td>–</td><td><span class="chip bad">Setup blocked: secrets found</span></td><td class="right num">–</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+<script src="assets/app.js?v=4"></script>
+</body>
+</html>

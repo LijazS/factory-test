@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>payments-api · Work · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+</head>
+<body data-page="apps" data-tab="work">
+<main class="page">
+  <div class="panel">
+    <div class="panel-head">
+      <div class="seg"><button class="on">Open 24</button><button>Waiting for people 5</button><button>Shipped</button></div>
+      <select id="wk-src" class="input" style="width:150px;height:30px" aria-label="Source"><option>All sources</option><option>Jira</option><option>Sentry</option><option>Scanners</option><option>Renovate</option></select>
+      <span class="grow"></span>
+      <span class="row small muted"><span class="tile sm"><img src="assets/icons/jira.svg" alt=""></span>PAY synced 40s ago</span>
+      <button class="btn sm" data-toast="3 new issues pulled from Jira">Sync</button>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>Key</th><th>Title</th><th>From</th><th>Station</th><th>Status</th><th class="right">Cost</th></tr></thead>
+        <tbody>
+          <tr class="click" data-href="app-design.html"><td class="id">PAY-412</td><td class="t">Partial refunds on card payments</td><td><span class="tile sm"><img src="assets/icons/jira.svg" alt="Jira"></span></td><td>Spec approval</td><td><span class="chip gate">Waiting for Priya</span></td><td class="right num">$4.10</td></tr>
+          <tr class="click" data-href="app-design.html"><td class="id">PAY-433</td><td class="t">Paginate refund history</td><td><span class="tile sm"><img src="assets/icons/jira.svg" alt="Jira"></span></td><td>Spec approval</td><td><span class="chip gate">Waiting for Priya</span></td><td class="right num">$1.20</td></tr>
+          <tr class="click" data-href="app-design.html"><td class="id">PAY-429</td><td class="t">Rate limits per merchant for payouts</td><td><span class="tile sm"><img src="assets/icons/jira.svg" alt="Jira"></span></td><td>Spec</td><td><span class="chip">Question for Priya</span></td><td class="right num">$0.80</td></tr>
+          <tr class="click" data-href="app-runs.html"><td class="id">PAY-418</td><td class="t">Duplicate charges on fast retries</td><td><span class="tile sm"><img src="assets/icons/jira.svg" alt="Jira"></span></td><td>Build</td><td><span class="chip run">Step 4 of 12</span></td><td class="right num">$1.84</td></tr>
+          <tr class="click" data-href="app-runs.html"><td class="id">SEC-1093</td><td class="t">Weak HMAC comparison in webhook check</td><td><span class="tile sm"><img src="assets/icons/sonarqube.svg" alt="SonarQube"></span></td><td>Build</td><td><span class="chip run">Writing exploit test</span></td><td class="right num">$0.95</td></tr>
+          <tr class="click" data-href="app-runs.html"><td class="id">CI-552</td><td class="t">Integration tests fail on port collision</td><td><span class="tile sm"><img src="assets/icons/github.svg" alt="GitHub Actions"></span></td><td>Build</td><td><span class="chip run">Step 2 of 6</span></td><td class="right num">$0.11</td></tr>
+          <tr class="click" data-href="app-qa.html"><td class="id">PAY-409</td><td class="t">Rounding for JPY payouts</td><td><span class="tile sm"><img src="assets/icons/jira.svg" alt="Jira"></span></td><td>Verify</td><td><span class="chip bad">Failed a hidden test</span></td><td class="right num">$6.40</td></tr>
+          <tr class="click" data-href="app-prs.html"><td class="id">PAY-401</td><td class="t">Rotate webhook signing keys</td><td><span class="tile sm"><img src="assets/icons/jira.svg" alt="Jira"></span></td><td>Code review</td><td><span class="chip gate">1 of 2 approvals</span></td><td class="right num">$14.60</td></tr>
+          <tr class="click" data-href="app-prs.html"><td class="id">PAYMENTS-8812</td><td class="t">Crash in 3-D Secure callback</td><td><span class="tile sm"><img src="assets/icons/sentry.svg" alt="Sentry"></span></td><td>Verify</td><td><span class="chip run">Scanning</span></td><td class="right num">$3.10</td></tr>
+          <tr class="click" data-href="app-platform.html"><td class="id">PAY-398</td><td class="t">Merchant payout CSV export</td><td><span class="tile sm"><img src="assets/icons/jira.svg" alt="Jira"></span></td><td>Release</td><td><span class="chip gate">Waiting for Sam</span></td><td class="right num">$27.80</td></tr>
+          <tr><td class="id">PAYMENTS-8830</td><td class="t">Card captures time out</td><td><span class="tile sm"><img src="assets/icons/sentry.svg" alt="Sentry"></span></td><td>Intake</td><td><span class="chip">Linked to INC-2211</span></td><td class="right num">–</td></tr>
+          <tr><td class="id">PAY-427</td><td class="t">Update webhook retry docs</td><td><span class="tile sm"><img src="assets/icons/jira.svg" alt="Jira"></span></td><td>Intake</td><td><span class="chip bad">Hidden instruction removed</span></td><td class="right num">–</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+<script src="assets/app.js?v=4"></script>
+</body>
+</html>

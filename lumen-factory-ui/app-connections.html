@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>payments-api · Connections · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+<style>
+  .grp td { background: var(--fill); font-size: 13px; font-weight: 500; color: var(--muted); padding: 8px 14px; }
+  .tool { display: flex; gap: 12px; align-items: center; }
+  .may { font-size: 13px; color: var(--text); }
+</style>
+</head>
+<body data-page="apps" data-tab="connections">
+<main class="page">
+  <div class="toolbar">
+    <div class="grow small muted">11 tools connected for payments-api. Each one is scoped to this application only.</div>
+    <button class="btn" data-drawer="addConn">Connect a tool</button>
+  </div>
+
+  <div class="panel">
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>Tool</th><th>Used for</th><th>Factory may</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          <tr class="grp"><td colspan="5">Code and work</td></tr>
+          <tr><td><div class="tool"><span class="tile"><img src="assets/icons/github.svg" alt=""></span><div><div class="t">GitHub</div><div class="s mono">northstar/payments-api</div></div></div></td><td>Code, pull requests, CI on GitHub Actions</td><td class="may">Push <code>factory/*</code> branches, open pull requests</td><td><span class="chip done">Connected</span></td><td class="right"><button class="btn sm">Edit</button></td></tr>
+          <tr><td><div class="tool"><span class="tile"><img src="assets/icons/jira.svg" alt=""></span><div><div class="t">Jira</div><div class="s mono">PAY</div></div></div></td><td>Work items labelled <code>factory</code></td><td class="may">Read, comment, move status, add sub-tasks</td><td><span class="chip done">Synced 40s ago</span></td><td class="right"><button class="btn sm">Edit</button></td></tr>
+
+          <tr class="grp"><td colspan="5">Deploy</td></tr>
+          <tr><td><div class="tool"><span class="tile"><img src="assets/icons/argo.svg" alt=""></span><div><div class="t">Argo CD</div><div class="s mono">payments-api-staging</div></div></div></td><td>Staging on <code>eks-staging</code></td><td class="may">Open pull requests to <code>northstar/deploy</code></td><td><span class="chip done">Synced, healthy</span></td><td class="right"><button class="btn sm">Edit</button></td></tr>
+          <tr><td><div class="tool"><span class="tile"><img src="assets/icons/argo.svg" alt=""></span><div><div class="t">Argo CD</div><div class="s mono">payments-api-prod-euw1</div></div></div></td><td>Production on <code>eks-prod-euw1</code>, canary</td><td class="may">Read only. Releases go through the release gate</td><td><span class="chip run">Rolling out 25%</span></td><td class="right"><button class="btn sm">Edit</button></td></tr>
+          <tr><td><div class="tool"><span class="tile"><img src="assets/icons/argo.svg" alt=""></span><div><div class="t">Argo CD</div><div class="s mono">payments-api-prod-euc1</div></div></div></td><td>Production on <code>eks-prod-euc1</code>, canary</td><td class="may">Read only</td><td><span class="chip done">Synced, healthy</span></td><td class="right"><button class="btn sm">Edit</button></td></tr>
+          <tr><td><div class="tool"><span class="tile"><img src="assets/icons/kubernetes.svg" alt=""></span><div><div class="t">Kubernetes</div><div class="s mono">namespace payments</div></div></div></td><td>Pod health, logs during incidents</td><td class="may">Read. Restart and roll back by runbook</td><td><span class="chip done">Connected</span></td><td class="right"><button class="btn sm">Edit</button></td></tr>
+
+          <tr class="grp"><td colspan="5">Security scanning</td></tr>
+          <tr><td><div class="tool"><span class="tile"><img src="assets/icons/trivy.svg" alt=""></span><div><div class="t">Trivy</div><div class="s">Images and dependencies</div></div></div></td><td>Every pull request and nightly</td><td class="may">Read results, open fix pull requests</td><td><span class="chip done">Last scan 18m ago</span></td><td class="right"><button class="btn sm">Edit</button></td></tr>
+          <tr><td><div class="tool"><span class="tile"><img src="assets/icons/snyk.svg" alt=""></span><div><div class="t">Snyk</div><div class="s mono">northstar/payments-api</div></div></div></td><td>Dependency and licence issues</td><td class="may">Read results</td><td><span class="chip bad">Token expires in 6 days</span></td><td class="right"><button class="btn sm">Renew</button></td></tr>
+          <tr><td><div class="tool"><span class="tile"><img src="assets/icons/sonarqube.svg" alt=""></span><div><div class="t">SonarQube</div><div class="s mono">payments-api</div></div></div></td><td>Code quality and code scanning</td><td class="may">Read results, quality gate on every PR</td><td><span class="chip done">Passing</span></td><td class="right"><button class="btn sm">Edit</button></td></tr>
+
+          <tr class="grp"><td colspan="5">Running in production</td></tr>
+          <tr><td><div class="tool"><span class="tile"><img src="assets/icons/sentry.svg" alt=""></span><div><div class="t">Sentry</div><div class="s mono">payments-api</div></div></div></td><td>New errors become bug work</td><td class="may">Read issues</td><td><span class="chip done">Connected</span></td><td class="right"><button class="btn sm">Edit</button></td></tr>
+          <tr><td><div class="tool"><span class="tile"><img src="assets/icons/grafana.svg" alt=""></span><div><div class="t">Grafana</div><div class="s">payments-api / SLO</div></div></div></td><td>Error rate and latency for canary checks</td><td class="may">Read dashboards and queries</td><td><span class="chip done">Connected</span></td><td class="right"><button class="btn sm">Edit</button></td></tr>
+          <tr><td><div class="tool"><span class="tile"><img src="assets/icons/pagerduty.svg" alt=""></span><div><div class="t">PagerDuty</div><div class="s">Payments API</div></div></div></td><td>Incidents start an investigation</td><td class="may">Read, add notes</td><td><span class="chip done">Connected</span></td><td class="right"><button class="btn sm">Edit</button></td></tr>
+          <tr><td><div class="tool"><span class="tile"><img src="assets/icons/aws.svg" alt=""></span><div><div class="t">AWS</div><div class="s mono">payments-prod</div></div></div></td><td>Infrastructure state</td><td class="may">Read only. Terraform changes as pull requests</td><td><span class="chip done">Connected</span></td><td class="right"><button class="btn sm">Edit</button></td></tr>
+          <tr><td><div class="tool"><span class="tile"><img src="assets/icons/launchdarkly-icon.svg" alt=""></span><div><div class="t">LaunchDarkly</div><div class="s mono">payments</div></div></div></td><td>New features ship behind flags</td><td class="may">Create flags. Turning one on needs the release gate</td><td><span class="chip done">Connected</span></td><td class="right"><button class="btn sm">Edit</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<div class="drawer" id="addConn" role="dialog" aria-label="Connect a tool">
+  <div class="drawer-head"><div class="grow"><h2>Connect a tool to payments-api</h2></div><button class="btn sm" data-close>Close</button></div>
+  <div class="drawer-body">
+    <ul class="list" style="border:1px solid var(--line);border-radius:var(--r-lg)">
+      <li class="click"><span class="tile"><img src="assets/icons/datadog.svg" alt=""></span><div class="grow"><div class="t">Datadog</div><div class="s">Metrics and logs</div></div><button class="btn sm">Connect</button></li>
+      <li class="click"><span class="tile"><img src="assets/icons/prometheus.svg" alt=""></span><div class="grow"><div class="t">Prometheus</div><div class="s">Metrics for canary checks</div></div><button class="btn sm">Connect</button></li>
+      <li class="click"><span class="tile"><img src="assets/icons/terraform.svg" alt=""></span><div class="grow"><div class="t">Terraform</div><div class="s">Infrastructure plans as pull requests</div></div><button class="btn sm">Connect</button></li>
+      <li class="click"><span class="tile"><img src="assets/icons/slack.svg" alt=""></span><div class="grow"><div class="t">Slack channel</div><div class="s">Gate requests for this app's team</div></div><button class="btn sm">Connect</button></li>
+    </ul>
+  </div>
+</div>
+<script src="assets/app.js?v=4"></script>
+</body>
+</html>

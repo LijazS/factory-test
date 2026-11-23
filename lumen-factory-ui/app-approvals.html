@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>payments-api · Approvals · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+</head>
+<body data-page="apps" data-tab="approvals">
+<main class="page">
+  <div class="grid g-main">
+    <div class="stack">
+      <div class="panel" data-group>
+        <div class="panel-head">
+          <h2>Waiting for a person</h2>
+          <div class="seg"><button class="on" data-show="open">Open 5</button><button data-show="done">Decided today 9</button></div>
+        </div>
+        <div data-panel="open">
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <thead><tr><th>Gate</th><th>Change</th><th>Signer</th><th class="right">Waiting</th><th></th></tr></thead>
+              <tbody>
+                <tr><td><span class="chip gate">Spec approval</span></td><td><div class="t">Partial refunds on card payments</div><div class="s">PAY-412 · Dev signed, 1 more</div></td><td><div class="row"><span class="avatar">PR</span>Priya Raman</div></td><td class="right num">22m</td><td class="right"><a class="btn sm" href="app-design.html">Review</a></td></tr>
+                <tr><td><span class="chip gate">Spec approval</span></td><td><div class="t">Paginate refund history</div><div class="s">PAY-433</div></td><td><div class="row"><span class="avatar">PR</span>Priya Raman</div></td><td class="right num">1h</td><td class="right"><a class="btn sm" href="app-design.html">Review</a></td></tr>
+                <tr><td><span class="chip gate">Code review</span></td><td><div class="t">Rotate webhook signing keys</div><div class="s">PR 2291 · critical code, 1 of 2 signed</div></td><td><div class="row"><span class="avatar">PY</span>Payments or AppSec</div></td><td class="right num">3h</td><td class="right"><a class="btn sm" href="app-prs.html">Review</a></td></tr>
+                <tr><td><span class="chip gate">Code review</span></td><td><div class="t">Parameterize SQL in report filter</div><div class="s">PR 2287 · security fix</div></td><td><div class="row"><span class="avatar">DO</span>Dev Okafor</div></td><td class="right num">2h</td><td class="right"><a class="btn sm" href="app-prs.html">Review</a></td></tr>
+                <tr><td><span class="chip gate">Release</span></td><td><div class="t">payments-api 2026.11.20-1</div><div class="s">3 changes · staging healthy for 40 min</div></td><td><div class="row"><span class="avatar">SO</span>Sam Ortiz</div></td><td class="right num">35m</td><td class="right"><a class="btn sm" href="app-platform.html">Review</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div data-panel="done">
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <thead><tr><th>Time</th><th>Decision</th><th>Change</th><th>By</th></tr></thead>
+              <tbody>
+                <tr><td class="id">10:39</td><td><span class="chip done">Approved</span></td><td>Spec PAY-412</td><td>Dev Okafor</td></tr>
+                <tr><td class="id">10:12</td><td><span class="chip done">Approved</span></td><td>PR 2284 · Retry idempotent payouts</td><td>Dev Okafor</td></tr>
+                <tr><td class="id">09:50</td><td><span class="chip">Sent back</span></td><td>PR 2286 · Removed flaky sleep</td><td>Mei Chen</td></tr>
+                <tr><td class="id">09:31</td><td><span class="chip done">Released</span></td><td>2026.11.19-3 · 4 changes</td><td>Sam Ortiz</td></tr>
+                <tr><td class="id">09:12</td><td><span class="chip done">Spot check passed</span></td><td>PR 2274</td><td>Mei Chen</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="note">
+        <div class="grow small">Signers get each request in <b>#payments-eng</b> on Slack and as a GitHub review request. Approving there is recorded here the same way.</div>
+        <span class="tile sm"><img src="assets/icons/slack.svg" alt=""></span><span class="tile sm"><img src="assets/icons/github.svg" alt=""></span>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="panel">
+        <div class="panel-head"><h2>Who signs on this app</h2><a class="small" href="app-policy.html">Controls</a></div>
+        <ul class="list">
+          <li><div class="grow"><div class="t">Spec approval</div><div class="s">Priya Raman, product owner</div></div><span class="small muted num">2.1 h avg</span></li>
+          <li><div class="grow"><div class="t">Code review</div><div class="s">Dev Okafor, plus a second person on critical code</div></div><span class="small muted num">1.4 h avg</span></li>
+          <li><div class="grow"><div class="t">Release</div><div class="s">Sam Ortiz, release manager</div></div><span class="small muted num">35 min avg</span></li>
+          <li><div class="grow"><div class="t">Production action</div><div class="s">SRE on call, from PagerDuty</div></div><span class="small muted num">6 min avg</span></li>
+        </ul>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>If nobody answers</h2></div>
+        <div class="panel-body small" style="color:var(--text)">After 4 working hours the request goes to the backup signer. Nothing is ever approved by timing out.</div>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="assets/app.js?v=4"></script>
+</body>
+</html>

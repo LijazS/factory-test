@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Add application · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+<style>
+  .wiz { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .steps { list-style: none; margin: 0; padding: 8px; }
+  .steps li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: var(--r-md); cursor: pointer; color: var(--muted); font-weight: 500; }
+  .steps li:hover { background: var(--fill); }
+  .steps .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 500 12px var(--mono); box-shadow: inset 0 0 0 1.5px var(--line-2); flex: none; }
+  .steps li.done { color: var(--ink); }
+  .steps li.done .n { background: var(--ink); color: var(--panel); box-shadow: none; }
+  .steps li.on { color: var(--ink); background: var(--fill-2); }
+  .steps li.on .n { box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); }
+  .conn { display: grid; grid-template-columns: 36px 140px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+  .conn:last-child { border-bottom: 0; }
+  .conn .input { height: 32px; }
+  .grp-h { padding: 10px 18px; font-size: 13px; font-weight: 500; color: var(--muted); background: var(--fill); border-bottom: 1px solid var(--line); }
+  .opt { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--line-2); border-radius: var(--r-lg); cursor: pointer; background: var(--panel); }
+  .opt.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+  @media (max-width: 900px) { .wiz { grid-template-columns: 1fr; } .conn { grid-template-columns: 36px minmax(0, 1fr); } .conn > :nth-child(n+3) { grid-column: 2; } }
+</style>
+</head>
+<body data-page="apps">
+<main class="page">
+  <div class="crumb"><a href="apps.html">Applications</a></div>
+  <div class="page-head"><div class="grow"><h1>Add application</h1><div class="sub">kyc-gateway · draft saved</div></div></div>
+
+  <div class="wiz">
+    <div class="panel"><ol class="steps" id="steps">
+      <li class="done"><span class="n">1</span>Application</li>
+      <li class="on"><span class="n">2</span>Connect tools</li>
+      <li><span class="n">3</span>Gates</li>
+      <li><span class="n">4</span>First scan</li>
+      <li><span class="n">5</span>How to start</li>
+    </ol></div>
+
+    <div>
+      <section class="panel" data-step="0" hidden>
+        <div class="panel-head"><h2>Application</h2></div>
+        <div class="panel-body form" style="max-width:640px">
+          <div class="two">
+            <div class="field"><label for="ob-name">Name</label><input id="ob-name" class="input" value="kyc-gateway"></div>
+            <div class="field"><label for="ob-team">Team</label><input id="ob-team" class="input" value="Risk"></div>
+          </div>
+          <div class="two">
+            <div class="field"><label for="ob-owner">Owner</label><input id="ob-owner" class="input" value="Amara Bello"></div>
+            <div class="field"><label for="ob-crit">Criticality</label><select id="ob-crit" class="input"><option>Critical</option><option>High</option><option>Medium</option><option>Low</option></select></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" data-step="1">
+        <div class="panel-head"><h2>Connect tools for kyc-gateway</h2><span class="soft">Only this application's repo, project and apps</span></div>
+        <div class="note" style="margin:14px 18px;border-style:dashed"><div class="grow small">Code from these tools is processed only in <b>risk-prod</b> (your AWS account, eu-west-1). Nothing is kept after a run and nothing is used for training.</div></div>
+        <div class="grp-h">Code and work</div>
+        <div class="conn"><span class="tile lg"><img src="assets/icons/github.svg" alt=""></span><b>Repository</b><select class="input" aria-label="Repository"><option>northstar/kyc-gateway</option><option>northstar/kyc-gateway-infra</option></select><span class="chip done">Found</span></div>
+        <div class="conn"><span class="tile lg"><img src="assets/icons/jira.svg" alt=""></span><b>Jira project</b><select class="input" aria-label="Jira project"><option>KYC · KYC Gateway</option></select><span class="chip done">Found</span></div>
+        <div class="grp-h">Deploy</div>
+        <div class="conn"><span class="tile lg"><img src="assets/icons/argo.svg" alt=""></span><b>Argo CD, staging</b><select class="input" aria-label="Argo CD staging app"><option>kyc-gateway-staging · eks-staging</option></select><span class="chip done">Found</span></div>
+        <div class="conn"><span class="tile lg"><img src="assets/icons/argo.svg" alt=""></span><b>Argo CD, production</b><select class="input" aria-label="Argo CD production app"><option>kyc-gateway-prod · eks-prod-euw1</option></select><span class="chip">Read only</span></div>
+        <div class="grp-h">Security scanning</div>
+        <div class="conn"><span class="tile lg"><img src="assets/icons/trivy.svg" alt=""></span><b>Trivy</b><span class="small muted">Images and dependencies on every pull request</span><button class="switch on" aria-label="Trivy" aria-pressed="true"></button></div>
+        <div class="conn"><span class="tile lg"><img src="assets/icons/sonarqube.svg" alt=""></span><b>SonarQube</b><select class="input" aria-label="SonarQube project"><option>kyc-gateway</option></select><button class="switch on" aria-label="SonarQube" aria-pressed="true"></button></div>
+        <div class="conn"><span class="tile lg"><img src="assets/icons/snyk.svg" alt=""></span><b>Snyk</b><span class="small muted">Not used by this team</span><button class="switch" aria-label="Snyk" aria-pressed="false"></button></div>
+        <div class="grp-h">Running in production</div>
+        <div class="conn"><span class="tile lg"><img src="assets/icons/sentry.svg" alt=""></span><b>Sentry</b><select class="input" aria-label="Sentry project"><option>kyc-gateway</option></select><span class="chip done">Found</span></div>
+        <div class="conn"><span class="tile lg"><img src="assets/icons/grafana.svg" alt=""></span><b>Grafana</b><select class="input" aria-label="Grafana dashboard"><option>Choose a dashboard</option><option>kyc-gateway / overview</option></select><span class="chip">Needed for canary</span></div>
+        <div class="conn"><span class="tile lg"><img src="assets/icons/pagerduty.svg" alt=""></span><b>PagerDuty</b><select class="input" aria-label="PagerDuty service"><option>KYC Gateway</option></select><span class="chip done">Found</span></div>
+        <div class="conn"><span class="tile lg"><img src="assets/icons/aws.svg" alt=""></span><b>AWS account</b><select class="input" aria-label="AWS account"><option>risk-prod</option></select><span class="chip">Read only</span></div>
+      </section>
+
+      <section class="panel" data-step="2" hidden>
+        <div class="panel-head"><h2>Gates</h2><span class="soft">Who signs off before work moves on</span></div>
+        <div class="panel-body stack">
+          <div class="opt on"><input type="radio" name="tpl" checked aria-label="Strict"><div><b>Strict</b><div class="small muted">Every change stops at code review and release. For regulated apps.</div></div></div>
+          <div class="opt"><input type="radio" name="tpl" aria-label="Standard"><div><b>Standard</b><div class="small muted">Dependency updates and CI fixes pass code review on their own from day one.</div></div></div>
+          <dl class="kv" style="margin-top:8px">
+            <dt>Spec approval</dt><dd><select class="input" style="max-width:280px" aria-label="Spec approval signer"><option>Amara Bello, product owner</option></select></dd>
+            <dt>Code review</dt><dd><select class="input" style="max-width:280px" aria-label="Code review signer"><option>Risk team, any 1</option><option>Risk team, any 2</option></select></dd>
+            <dt>Release</dt><dd><select class="input" style="max-width:280px" aria-label="Release signer"><option>Sam Ortiz, release manager</option></select></dd>
+          </dl>
+        </div>
+      </section>
+
+      <section class="panel" data-step="3" hidden>
+        <div class="panel-head"><h2>First scan</h2><span class="chip run">7 of 9 done</span></div>
+        <div class="note bad" style="margin:16px 18px 0"><div class="grow"><b>2 live secrets found.</b> The line can't start until they are rotated: an admin AWS key in <code>scripts/backfill.sh</code> and a database URL in <code>.env.staging</code>.</div><button class="btn sm" data-toast="Sent to AppSec as SEC-1101">Ask AppSec to rotate</button></div>
+        <ul class="list" style="margin-top:8px">
+          <li><span class="chip done plain">Done</span><div class="grow"><div class="t">Tests</div><div class="s">1,284 tests, 61% coverage, 14 flaky</div></div></li>
+          <li><span class="chip done plain">Done</span><div class="grow"><div class="t">Vulnerabilities</div><div class="s">3 high, 21 medium from Trivy and SonarQube</div></div></li>
+          <li><span class="chip bad plain">Blocked</span><div class="grow"><div class="t">Secrets</div><div class="s">2 live secrets</div></div></li>
+          <li><span class="chip done plain">Done</span><div class="grow"><div class="t">Argo CD</div><div class="s">Staging deploys and rolls back cleanly</div></div></li>
+          <li><span class="chip run plain">Running</span><div class="grow"><div class="t">Hidden tests</div><div class="s">Drafting starter tests from the API for QA to review</div></div></li>
+        </ul>
+      </section>
+
+      <section class="panel" data-step="4" hidden>
+        <div class="panel-head"><h2>How to start</h2><span class="soft">You can move up or down at any time on the Controls tab</span></div>
+        <div class="panel-body stack">
+          <div class="opt on"><input type="radio" name="mode" checked aria-label="Watch"><div><b>Watch for 30 days</b> <span class="chip plain">Recommended</span><div class="small muted" style="margin-top:4px">The factory opens nothing. It works each Jira issue and scanner finding on the side, then gives you a report: what it would have changed, next to what your team actually shipped.</div></div></div>
+          <div class="opt"><input type="radio" name="mode" aria-label="Propose"><div><b>Propose</b><div class="small muted" style="margin-top:4px">Specs and draft fixes are posted as Jira comments. Your developers open the PRs.</div></div></div>
+          <div class="opt"><input type="radio" name="mode" aria-label="Open PRs"><div><b>Open PRs</b><div class="small muted" style="margin-top:4px">Opens PRs that stop at every gate. Nothing passes review on its own for the first 50 changes of each kind.</div></div></div>
+          <div class="row" style="margin-top:6px"><button class="switch on" aria-label="Start with scanner findings" aria-pressed="true"></button><span>Start with scanner findings and dependency updates only, then Jira bugs</span></div>
+          <p class="small muted">Waiting on: secret rotation (SEC-1101).</p>
+        </div>
+      </section>
+
+      <div class="btns" style="margin-top:16px">
+        <button class="btn" id="back">Back</button>
+        <button class="btn primary" id="next">Continue</button>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="assets/app.js?v=4"></script>
+<script>
+  (function () {
+    const steps = [...document.querySelectorAll('#steps li')];
+    const panels = [...document.querySelectorAll('[data-step]')];
+    let cur = 1;
+    function show(i) {
+      cur = Math.max(0, Math.min(steps.length - 1, i));
+      panels.forEach((p, j) => { p.hidden = j !== cur; });
+      steps.forEach((s, j) => { s.classList.toggle('on', j === cur); s.classList.toggle('done', j < cur); s.querySelector('.n').textContent = j < cur ? '✓' : j + 1; });
+      const next = document.getElementById('next');
+      const last = cur === steps.length - 1;
+      next.textContent = last ? 'Start watching' : 'Continue';
+      next.disabled = last;
+    }
+    steps.forEach((s, i) => s.addEventListener('click', () => show(i)));
+    document.getElementById('next').onclick = () => show(cur + 1);
+    document.getElementById('back').onclick = () => show(cur - 1);
+    document.querySelectorAll('.opt').forEach(o => o.addEventListener('click', () => {
+      o.parentElement.querySelectorAll('.opt').forEach(x => { x.classList.toggle('on', x === o); x.querySelector('input').checked = x === o; });
+    }));
+    show(1);
+  })();
+</script>
+</body>
+</html>

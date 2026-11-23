@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Settings · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+<style>.tool { display: flex; gap: 12px; align-items: center; }</style>
+</head>
+<body data-page="settings">
+<main class="page">
+  <div class="page-head">
+    <div class="grow"><h1>Settings</h1><div class="sub">Company-wide only. Repos, Jira projects, Argo CD apps and scanners are set on each application's Connections tab.</div></div>
+  </div>
+
+  <div class="stack">
+    <div class="panel">
+      <div class="panel-head"><h2>Where your code goes</h2><button class="btn sm" data-drawer="dataflow">See the data flow</button><a class="btn sm" href="#" data-toast="Security pack downloaded: SOC 2 report, pen test, data flow">Security pack</a></div>
+      <div class="figs">
+        <div class="fig"><div class="l">Runs in</div><div class="v" style="font-size:20px">Your AWS account</div><div class="d">northstar-factory · eu-west-1</div></div>
+        <div class="fig"><div class="l">Code kept after a run</div><div class="v" style="font-size:20px">None</div><div class="d">Sandboxes are destroyed</div></div>
+        <div class="fig"><div class="l">Used for training</div><div class="v" style="font-size:20px">Never</div><div class="d">Zero-retention model accounts</div></div>
+        <div class="fig"><div class="l">Secrets agents can see</div><div class="v" style="font-size:20px">0</div><div class="d">Scanned out before any read</div></div>
+      </div>
+      <div class="panel-foot">Other ways to run it: our cloud (single-tenant), or fully offline with self-hosted models only.</div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Accounts the applications pick from</h2></div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>Account</th><th>Installed on</th><th>Used by</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><div class="tool"><span class="tile"><img src="assets/icons/github.svg" alt=""></span><span class="t">GitHub app</span></div></td><td class="mono small">github.com/northstar</td><td>21 applications, each with its own repository</td><td class="right"><button class="btn sm">Manage</button></td></tr>
+            <tr><td><div class="tool"><span class="tile"><img src="assets/icons/gitlab.svg" alt=""></span><span class="t">GitLab app</span></div></td><td class="mono small">gitlab.northstar.internal</td><td>2 applications</td><td class="right"><button class="btn sm">Manage</button></td></tr>
+            <tr><td><div class="tool"><span class="tile"><img src="assets/icons/jira.svg" alt=""></span><span class="t">Jira site</span></div></td><td class="mono small">northstar.atlassian.net</td><td>23 applications, each with its own project</td><td class="right"><button class="btn sm">Manage</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid g2">
+      <div class="panel">
+        <div class="panel-head"><h2>Models</h2><span class="soft">Your accounts, your keys</span></div>
+        <ul class="list">
+          <li><span class="tile"><img src="assets/icons/claude.svg" alt=""></span><div class="grow"><div class="t">Claude</div><div class="s">Through your Amazon Bedrock account · specs, features, security fixes</div></div><button class="switch on" aria-label="Claude" aria-pressed="true"></button></li>
+          <li><span class="tile"><img src="assets/icons/openai.svg" alt=""></span><div class="grow"><div class="t">OpenAI</div><div class="s">Through your Azure OpenAI account · code review, so the reviewer is a different vendor</div></div><button class="switch on" aria-label="OpenAI" aria-pressed="true"></button></li>
+          <li><span class="tile"><span class="mono" style="font-size:10px">Q3</span></span><div class="grow"><div class="t">Qwen3-Coder</div><div class="s">Self-hosted in your cluster · first try on simple work</div></div><button class="switch on" aria-label="Qwen3-Coder" aria-pressed="true"></button></li>
+        </ul>
+        <div class="panel-foot">Cap per task $15, features $80. Spend this month $18.2k of $30k.</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Sign-in and notifications</h2></div>
+        <ul class="list">
+          <li><span class="tile"><img src="assets/icons/okta.svg" alt=""></span><div class="grow"><div class="t">Single sign-on</div><div class="s">Okta, 214 people</div></div><span class="chip done">On</span></li>
+          <li><span class="tile"><img src="assets/icons/slack.svg" alt=""></span><div class="grow"><div class="t">Slack</div><div class="s">Gate requests go to each app's channel</div></div><span class="chip done">Connected</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Company rules</h2><span class="soft">Every application follows these</span></div>
+      <ul class="list">
+        <li><div class="grow"><div class="t">Features always stop at code review</div></div><button class="switch on" aria-label="Features always reviewed" aria-pressed="true"></button></li>
+        <li><div class="grow"><div class="t">Code review uses a different model vendor from the one that wrote the code</div></div><button class="switch on" aria-label="Different reviewer vendor" aria-pressed="true"></button></li>
+        <li><div class="grow"><div class="t">Every production release has a release gate</div></div><button class="switch on" aria-label="Release gate" aria-pressed="true"></button></li>
+        <li><div class="grow"><div class="t">Agents never receive secrets. Credentials come from Vault, last one task and are scoped to one repo</div><div class="s">Enforced by the credential broker</div></div><span class="small muted">Always on</span></li>
+        <li><div class="grow"><div class="t">Agents can never delete data, change permissions or turn off security controls</div><div class="s">Enforced in AWS and Kubernetes</div></div><span class="small muted">Always on</span></li>
+      </ul>
+    </div>
+  </div>
+</main>
+<div class="drawer" id="dataflow" role="dialog" aria-label="Data flow">
+  <div class="drawer-head"><div class="grow"><h2>Data flow</h2><div class="small muted">What the security team reviews</div></div><button class="btn sm" data-close>Close</button></div>
+  <div class="drawer-body">
+    <div class="log">1  Jira issue / scanner finding
+      │  text treated as untrusted, hidden instructions removed
+2  Repo clone into a sandbox in <b>your</b> AWS account
+      │  secret scan first · .env and key files never mounted
+3  Model call through <b>your</b> Bedrock / Azure OpenAI account
+      │  zero retention · no training · no other network
+4  Branch push + PR in <b>your</b> GitHub
+      │  scans, hidden tests, reviewer model
+5  A person approves (gate)
+6  Argo CD deploys after the release gate
+      │  agents hold no production credentials
+7  Receipt + transcript → <b>your</b> S3 bucket, 1 year</div>
+    <dl class="kv">
+      <dt>Leaves your network</dt><dd>Nothing, in this setup. In our cloud: code in transit over TLS to a single-tenant sandbox, deleted after the run.</dd>
+      <dt>Certifications</dt><dd>SOC 2 Type II, ISO 27001, yearly pen test</dd>
+      <dt>Turn it off</dt><dd>Stop the line pauses every agent in under 5 seconds. Uninstalling leaves normal PRs and history in your tools.</dd>
+    </dl>
+  </div>
+</div>
+<script src="assets/app.js?v=4"></script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PAY-418 · Build · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+<style>
+  .steps { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin-top: 16px; }
+  .steps i { height: 6px; border-radius: 3px; background: var(--fill-2); }
+  .steps i.ok { background: var(--ink); } .steps i.bad { background: var(--bad); }
+  .steps i.run { background: var(--ink); opacity: .45; animation: blink 1.4s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .15; } }
+</style>
+</head>
+<body data-page="apps" data-tab="line" data-detail>
+<main class="page">
+  <div class="crumb"><a href="app-overview.html">payments-api</a> / <a href="app-work.html">Work</a> / PAY-418</div>
+  <div class="page-head">
+    <div class="grow"><h1>Duplicate charges on fast retries</h1><div class="sub">Build station · running for 21 min · $1.84 of $15</div></div>
+    <div class="btns"><button class="btn" data-toast="Run paused">Pause</button><button class="btn" data-toast="The branch is yours. Agent stopped">Take over</button><button class="btn danger" data-toast="Run stopped">Stop run</button></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-body">
+      <div class="row wrap small"><span class="agent" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 13v2M15 13v2"/></svg></span><span class="row"><span class="tile sm"><img src="assets/icons/claude.svg" alt=""></span>Claude Agent SDK</span><span class="muted">·</span><span class="mono">factory/PAY-418</span><span class="grow"></span><span class="chip run">Step 4 of 12</span></div>
+      <div class="steps" role="img" aria-label="Steps: 2 failed, 1 done, 1 running, 8 left"><i class="bad"></i><i class="bad"></i><i class="ok"></i><i class="run"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+  </div>
+
+  <div class="grid g-main" style="margin-top:16px">
+    <div class="panel" data-group>
+      <div class="panel-head"><h2>Step 4</h2><div class="seg"><button class="on" data-show="log">Log</button><button data-show="diff">Changes</button></div></div>
+      <div class="panel-body">
+        <div data-panel="log"><div class="log">Read the spec, AGENTS.md and internal/idempotency
+<b>find</b>    idempotency.Store.Reserve
+<b>read</b>    internal/idempotency/store_pg.go:40-118
+Insert and select are two queries, so two retries can both miss.
+<b>edit</b>    internal/idempotency/store_pg.go  +14 −9
+<b>test</b>    TestReserveConcurrent ×50     <span class="ok">pass</span>
+<b>test</b>    make test                     <span class="ok">1,912 passed</span>
+<b>check</b>   no assertions removed, no skipped tests
+<b>commit</b>  fix(idempotency): reserve the key in one query
+Waiting for CI</div></div>
+        <div data-panel="diff"><div class="diff"><div class="h">internal/idempotency/store_pg.go</div><div class="r">-  s.db.Exec(ctx, `INSERT ... ON CONFLICT DO NOTHING`, k, m)</div><div class="r">-  row := s.db.QueryRow(ctx, `SELECT status, response ...`, k)</div><div class="a">+  row := s.db.QueryRow(ctx, `INSERT ... ON CONFLICT (merchant_id, key)</div><div class="a">+      DO UPDATE SET key = EXCLUDED.key</div><div class="a">+      RETURNING status, response, (xmax = 0) AS inserted`, k, m)</div></div></div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="panel">
+        <div class="panel-head"><h2>Goal</h2></div>
+        <div class="panel-body small">Two retries with the same key within 50ms can charge twice. Done when the new concurrency test passes 50 times and all tests pass.</div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Steps so far</h2></div>
+        <ul class="list small">
+          <li><span class="chip bad plain">1</span>Wrote a failing test, cheap model</li>
+          <li><span class="chip bad plain">2</span>Fix failed, switched to a stronger model</li>
+          <li><span class="chip done plain">3</span>Found the race</li>
+          <li><span class="chip run plain">4</span>Fixed, waiting for CI</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Access for this run</h2></div>
+        <div class="panel-body">
+          <dl class="kv" style="grid-template-columns:100px 1fr">
+            <dt>Can push</dt><dd class="mono small">factory/PAY-418</dd>
+            <dt>Expires</dt><dd>9 min</dd>
+            <dt>Network</dt><dd>Go proxy, GitHub</dd>
+            <dt>Secrets</dt><dd>None</dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="assets/app.js?v=4"></script>
+</body>
+</html>

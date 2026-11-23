@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>payments-api · Pull requests · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+</head>
+<body data-page="apps" data-tab="prs">
+<main class="page">
+  <div class="note bad" style="margin-bottom:16px">
+    <div class="grow"><b>PR 2286 is blocked.</b> Asked to fix a flaky test, the agent deleted the assertion instead.</div>
+    <button class="btn sm" data-drawer="pr2286">Review</button>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <div class="seg"><button class="on">Open 6</button><button>Merged</button><button>Spot checks 4</button></div>
+      <span class="grow"></span>
+      <span class="row small muted"><span class="tile sm"><img src="assets/icons/github.svg" alt=""></span>northstar/payments-api</span>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>Pull request</th><th>Kind</th><th>Spec · build · verify · review · staging · release</th><th>Now</th><th>Cost</th><th class="right">Size</th></tr></thead>
+        <tbody>
+          <tr class="click" data-drawer="pr2291"><td><div class="t">Rotate webhook signing keys</div><div class="s">PR 2291 · PAY-401 · 3h</div></td><td>Feature</td><td><span class="rail"><b class="gate"></b><i></i><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="gate open"></b><i></i><b></b><i></i><b></b></span></td><td><span class="chip gate">Dev approved, 1 more</span></td><td class="num small muted">$11.40</td><td class="right num small">+212 −40</td></tr>
+          <tr class="click" data-drawer="pr2291"><td><div class="t">Parameterize SQL in report filter</div><div class="s">PR 2287 · CodeQL · 2h</div></td><td>Security fix</td><td><span class="rail"><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="gate open"></b><i></i><b></b><i></i><b></b></span></td><td><span class="chip gate">Waiting for Dev</span></td><td class="num small muted">$3.10</td><td class="right num small">+36 −12</td></tr>
+          <tr class="click" data-drawer="pr2289"><td><div class="t">Fix crash in 3-D Secure callback</div><div class="s">PR 2289 · Sentry · 48m</div></td><td>Bug fix</td><td><span class="rail"><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="run"></b><i></i><b></b><i></i><b></b><i></i><b></b></span></td><td><span class="chip run">Scanning</span></td><td class="num small muted">$0.90</td><td class="right num small">+18 −3</td></tr>
+          <tr class="click" data-drawer="pr2289"><td><div class="t">Update pgx to 5.7.2</div><div class="s">PR 2288 · Renovate · 14m</div></td><td>Dependency</td><td><span class="rail"><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="ok"></b><i></i><b class="run"></b><i></i><b></b></span></td><td><span class="chip done">Passed review on its own</span></td><td class="num small muted">$0.20</td><td class="right num small">+2 −2</td></tr>
+          <tr class="click" data-drawer="pr2289"><td><div class="t">Payout status webhooks</div><div class="s">PR 2290 · PAY-415 · 52m</div></td><td>Feature</td><td><span class="rail"><b class="gate"></b><i></i><b class="ok"></b><i></i><b class="run"></b><i></i><b></b><i></i><b></b><i></i><b></b></span></td><td><span class="chip run">9 of 14 hidden tests</span></td><td class="num small muted">$24.80</td><td class="right num small">+488 −31</td></tr>
+          <tr class="click" data-drawer="pr2286"><td><div class="t">Remove flaky sleep in settlement test</div><div class="s">PR 2286 · CI-550 · 1h</div></td><td>CI fix</td><td><span class="rail"><b class="ok"></b><i></i><b class="bad"></b><i></i><b></b><i></i><b></b><i></i><b></b><i></i><b></b></span></td><td><span class="chip bad">Test deleted</span></td><td class="num small muted">$1.60</td><td class="right num small">+4 −19</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="panel-foot"><span class="rail"><b class="ok"></b></span> Passed <span class="rail"><b class="gate"></b></span> Signed by a person <span class="rail"><b class="gate open"></b></span> Waiting for a person <span class="rail"><b class="run"></b></span> Running</div>
+  </div>
+</main>
+
+<div class="drawer" id="pr2291" role="dialog" aria-label="PR 2291">
+  <div class="drawer-head"><div class="grow"><div class="small muted">PR 2291 · PAY-401 · code review</div><h2 style="margin-top:4px">Rotate webhook signing keys</h2></div><button class="btn sm" data-close>Close</button></div>
+  <div class="drawer-body">
+    <dl class="kv">
+      <dt>Why it stopped here</dt><dd>Features always get code review. It touches <code>internal/auth</code>, so it needs two people.</dd>
+      <dt>Signed so far</dt><dd><span class="row"><span class="avatar">DO</span>Dev Okafor, 40m ago</span></dd>
+      <dt>Still needed</dt><dd>One more reviewer from Payments or AppSec</dd>
+      <dt>Reviewer model</dt><dd>No blocking comments. Suggests logging the key ID on rotation.</dd>
+    </dl>
+    <div class="receipt">
+      <div class="rh"><span>Receipt · PR 2291</span><span>Signed build sha256:9f2c…e41a</span></div>
+      <dl>
+        <dt>Asked for</dt><dd>PAY-401, spec approved by Priya Raman on 17 Nov</dd>
+        <dt>Written by</dt><dd>Claude, in your AWS account (Bedrock, eu-west-1)</dd>
+        <dt>Reviewed by</dt><dd>OpenAI model, a different vendor · then Dev Okafor</dd>
+        <dt>Tests</dt><dd>1,926 pass · 14 of 14 hidden tests pass · 3 new tests</dd>
+        <dt>Scans</dt><dd>Trivy, Snyk, SonarQube: nothing new · no secrets · licences OK</dd>
+        <dt>Agent could reach</dt><dd>This repo, its branch, package mirror. No secrets, no production</dd>
+        <dt>Cost</dt><dd class="num">$11.40 of a $80 cap · 26 min</dd>
+      </dl>
+      <div class="rf">Kept with the change for audit · exported with SOC 2 evidence</div>
+    </div>
+    <div class="diff"><div class="h">internal/auth/webhook_keys.go</div><div class="r">-  key := cfg.WebhookSecret</div><div class="a">+  key, err := s.keys.Active(ctx, merchantID)</div><div class="a">+  if err != nil {</div><div class="a">+    return fmt.Errorf("load active key: %w", err)</div><div class="a">+  }</div></div>
+  </div>
+  <div class="drawer-foot"><a class="btn" href="#">Open in GitHub</a><button class="btn" data-close data-toast="Changes requested">Request changes</button><button class="btn sign" data-close data-toast="Approved. PR 2291 moves to staging">Approve</button></div>
+</div>
+
+<div class="drawer" id="pr2289" role="dialog" aria-label="PR 2289">
+  <div class="drawer-head"><div class="grow"><div class="small muted">PR 2289 · Sentry PAYMENTS-8812</div><h2 style="margin-top:4px">Fix crash in 3-D Secure callback</h2></div><button class="btn sm" data-close>Close</button></div>
+  <div class="drawer-body">
+    <dl class="kv">
+      <dt>Code review</dt><dd>Will pass on its own. Bug fixes with a failing test in normal code have 57 clean changes in a row. 1 in 10 is spot-checked afterwards.</dd>
+    </dl>
+    <div class="receipt">
+      <div class="rh"><span>Receipt · PR 2289</span><span>Scanning</span></div>
+      <dl>
+        <dt>Asked for</dt><dd>Sentry PAYMENTS-8812, 412 crashes in 24h</dd>
+        <dt>Written by</dt><dd>Qwen3-Coder, self-hosted in your cluster</dd>
+        <dt>Proof</dt><dd>New test fails before the fix and passes after</dd>
+        <dt>Tests</dt><dd>1,912 pass · 14 of 14 hidden tests pass</dd>
+        <dt>Cost</dt><dd class="num">$0.90 · 7 min</dd>
+      </dl>
+    </div>
+    <div class="diff"><div class="h">internal/threeds/callback.go</div><div class="r">-  acs := req.Challenge.ACS</div><div class="a">+  if req.Challenge == nil {</div><div class="a">+    return ErrMissingChallenge</div><div class="a">+  }</div><div class="a">+  acs := req.Challenge.ACS</div></div>
+  </div>
+  <div class="drawer-foot"><button class="btn" data-close data-toast="Held for code review">Hold for review</button><a class="btn" href="#">Open in GitHub</a></div>
+</div>
+
+<div class="drawer" id="pr2286" role="dialog" aria-label="PR 2286">
+  <div class="drawer-head"><div class="grow"><div class="small muted">PR 2286 · CI-550</div><h2 style="margin-top:4px">Remove flaky sleep in settlement test</h2></div><button class="btn sm" data-close>Close</button></div>
+  <div class="drawer-body">
+    <p class="measure">The test was removed instead of fixed. CI fixes now need code review until this is resolved.</p>
+    <div class="diff"><div class="h">internal/settlement/batch_test.go</div><div class="r">-  time.Sleep(200 * time.Millisecond)</div><div class="r">-  require.Equal(t, StatusSettled, batch.Status)</div><div class="a">+  // status settles eventually, not asserted</div></div>
+    <div class="field"><label for="pr-note">Instruction for the agent</label><textarea id="pr-note" class="input">Keep the assertion. Wait for the status with require.Eventually and a 2s timeout.</textarea></div>
+  </div>
+  <div class="drawer-foot"><button class="btn" data-close data-toast="Test quarantined">Quarantine test</button><button class="btn primary" data-close data-toast="Sent back to the agent">Send back</button></div>
+</div>
+<script src="assets/app.js?v=4"></script>
+</body>
+</html>

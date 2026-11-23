@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Activity · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+</head>
+<body data-page="activity">
+<main class="page">
+  <div class="page-head">
+    <div class="grow"><h1>Activity</h1><div class="sub">Every gate decision, agent action and rule change. Records can't be edited.</div></div>
+    <button class="btn" data-drawer="export">Export for audit</button>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <input id="log-q" class="input" style="max-width:260px;height:30px" placeholder="Search" aria-label="Search activity">
+      <div class="seg"><button class="on">All</button><button>Gate decisions</button><button>Agents</button><button>Rule changes</button></div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>Time</th><th>Who</th><th>What</th><th>Application</th><th>Because</th></tr></thead>
+        <tbody>
+          <tr><td class="id">10:42</td><td><div class="row"><span class="agent" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 13v2M15 13v2"/></svg></span>Merge agent</div></td><td>PR 2288 passed code review on its own</td><td>payments-api</td><td class="muted">212 clean dependency updates</td></tr>
+          <tr><td class="id">10:39</td><td><div class="row"><span class="avatar">DO</span>Dev Okafor</div></td><td>Approved spec PAY-412</td><td>payments-api</td><td class="muted">Spec approval gate</td></tr>
+          <tr><td class="id">10:31</td><td><div class="row"><span class="agent" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 13v2M15 13v2"/></svg></span>Run 9109</div></td><td>Asked to write to S3, refused</td><td>payments-api</td><td class="muted">Agents have no production access</td></tr>
+          <tr><td class="id">10:24</td><td><div class="row"><span class="agent" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 13v2M15 13v2"/></svg></span>Rules</div></td><td>Bug fixes stop at code review again</td><td>ledger-service</td><td class="muted">PR 904 was reverted</td></tr>
+          <tr><td class="id">10:02</td><td><div class="row"><span class="agent" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 13v2M15 13v2"/></svg></span>Intake</div></td><td>Removed a hidden instruction from PAY-427</td><td>payments-api</td><td class="muted">Text from Jira is untrusted</td></tr>
+          <tr><td class="id">09:58</td><td><div class="row"><span class="avatar">PR</span>Priya Raman</div></td><td>Let low-risk bug fixes pass code review on their own</td><td>customer-portal</td><td class="muted">52 clean in a row, AppSec agreed</td></tr>
+          <tr><td class="id">09:41</td><td><div class="row"><span class="agent" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 13v2M15 13v2"/></svg></span>Ops agent</div></td><td>Restarted payout-worker</td><td>payments-api</td><td class="muted">Restart runbook, passed its drill</td></tr>
+          <tr><td class="id">09:12</td><td><div class="row"><span class="avatar">MC</span>Mei Chen</div></td><td>Spot-checked PR 2274, no problems</td><td>payments-api</td><td class="muted">1 in 10 spot check</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<div class="drawer" id="export" role="dialog" aria-label="Export for audit">
+  <div class="drawer-head"><div class="grow"><h2>Export for audit</h2></div><button class="btn sm" data-close>Close</button></div>
+  <div class="drawer-body">
+    <div class="form">
+      <div class="field"><label for="ex-scope">Applications</label><select id="ex-scope" class="input"><option>All 23</option><option>payments-api</option></select></div>
+      <div class="field"><label for="ex-period">Period</label><select id="ex-period" class="input"><option>Q4 2026 to date</option><option>Last 30 days</option></select></div>
+      <label class="small row"><input type="checkbox" checked> Gate decisions and spot checks</label>
+      <label class="small row"><input type="checkbox" checked> Test and scan results for each change</label>
+      <label class="small row"><input type="checkbox" checked> Build signatures</label>
+      <label class="small row"><input type="checkbox"> Full agent transcripts</label>
+    </div>
+  </div>
+  <div class="drawer-foot"><button class="btn" data-close>Cancel</button><button class="btn primary" data-close data-toast="Export started for 1,206 changes">Export</button></div>
+</div>
+<script src="assets/app.js?v=4"></script>
+</body>
+</html>

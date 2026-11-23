@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>payments-api · Controls · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+<style>
+  .prog { display: flex; align-items: center; gap: 10px; }
+  .prog .bar { width: 120px; height: 6px; border-radius: 3px; background: var(--fill-2); overflow: hidden; }
+  .prog .bar i { display: block; height: 100%; background: var(--ink); }
+  .ladder { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .rung { padding: 16px 18px 18px; border-left: 1px solid var(--line); cursor: pointer; position: relative; }
+  .rung:first-child { border-left: 0; }
+  .rung:hover { background: var(--fill); }
+  .rung .lbl-m { display: flex; justify-content: space-between; }
+  .rung b { display: block; font-size: 16px; font-weight: 500; letter-spacing: -.015em; margin-top: 8px; }
+  .rung p { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .rung.on { background: var(--fill); box-shadow: inset 0 -2px var(--ink); }
+  .rung.on .lbl-m span:last-child { color: var(--ink); }
+  .can { display: grid; grid-template-columns: 1fr 1fr; }
+  .can > div { padding: 16px 18px; }
+  .can > div + div { border-left: 1px solid var(--line); }
+  .can ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+  .can li { font-size: 13.5px; color: var(--text); }
+  @media (max-width: 900px) { .ladder { grid-template-columns: 1fr 1fr; } .rung:nth-child(3) { border-left: 0; } .rung:nth-child(n+3) { border-top: 1px solid var(--line); } .can { grid-template-columns: 1fr; } .can > div + div { border-left: 0; border-top: 1px solid var(--line); } }
+  .tbl select.input { height: 30px; width: auto; font-size: 13px; padding: 0 8px; }
+</style>
+</head>
+<body data-page="apps" data-tab="controls">
+<main class="page">
+  <div class="stack" style="gap:16px">
+    <div class="panel">
+      <div class="panel-head"><h2>What the factory may do on payments-api</h2><span class="soft">Changing this needs Priya Raman and AppSec</span></div>
+      <div class="ladder" id="ladder">
+        <div class="rung"><div class="lbl-m"><span>Step 1</span><span></span></div><b>Watch</b><p>Reads Jira and the repo. Writes a report of what it would have done. Opens nothing.</p></div>
+        <div class="rung"><div class="lbl-m"><span>Step 2</span><span></span></div><b>Propose</b><p>Posts specs and draft fixes as comments in Jira. A person opens every PR.</p></div>
+        <div class="rung on"><div class="lbl-m"><span>Step 3</span><span>Current</span></div><b>Open PRs</b><p>Opens PRs that stop at every gate. A person approves each one.</p></div>
+        <div class="rung"><div class="lbl-m"><span>Step 4</span><span></span></div><b>Pass review on its own</b><p>Only for kinds of work you name below, after 50 clean changes. Spot-checked.</p></div>
+      </div>
+      <div class="panel-foot">Started in Watch on 3 Sep · moved to Open PRs on 1 Oct after the 30-day report · any revert drops a kind of work back to review.</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Access on this app</h2><span class="soft">Enforced by short-lived credentials, not by the agent's instructions</span></div>
+      <div class="can">
+        <div>
+          <div class="lbl-m">Can</div>
+          <ul>
+            <li class="cando"><span class="yes">✓</span><span>Read <code>northstar/payments-api</code> and Jira project PAY</span></li>
+            <li class="cando"><span class="yes">✓</span><span>Push to its own branches and open PRs</span></li>
+            <li class="cando"><span class="yes">✓</span><span>Run tests in an isolated sandbox with no internet, except package mirrors</span></li>
+            <li class="cando"><span class="yes">✓</span><span>Read staging logs and Sentry issues</span></li>
+          </ul>
+        </div>
+        <div>
+          <div class="lbl-m">Cannot</div>
+          <ul>
+            <li class="cando"><span class="no">✕</span><span>See any secret, key or <code>.env</code> file. Secrets are scanned out before it reads the repo</span></li>
+            <li class="cando"><span class="no">✕</span><span>Merge to main, change branch rules or CI settings</span></li>
+            <li class="cando"><span class="no">✕</span><span>Touch production. Releases go through Argo CD after the release gate</span></li>
+            <li class="cando"><span class="no">✕</span><span>Edit hidden tests, read customer data, or turn off a scanner</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Gates on this line</h2><button class="btn sm">Add gate</button></div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>Gate</th><th>Signed by</th><th>Every change stops here, except</th><th class="right">Average wait</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><div class="row"><span class="gate-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span><span class="t">Spec approval</span></div></td><td><div class="row"><span class="avatar">PR</span>Priya Raman, product owner</div></td><td>Dependency updates, CI fixes, bug fixes that come with a failing test</td><td class="right num">2.1 h</td><td class="right"><button class="btn sm">Edit</button></td></tr>
+            <tr><td><div class="row"><span class="gate-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span><span class="t">Code review</span></div></td><td><div class="row"><span class="avatar">DO</span>Dev Okafor, tech lead</div><div class="s">Critical code needs a second reviewer</div></td><td>Kinds of work with a clean record, see below</td><td class="right num">1.4 h</td><td class="right"><button class="btn sm">Edit</button></td></tr>
+            <tr><td><div class="row"><span class="gate-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span><span class="t">Release</span></div></td><td><div class="row"><span class="avatar">SO</span>Sam Ortiz, release manager</div></td><td>Releases made only of automatic changes, outside critical code</td><td class="right num">35 min</td><td class="right"><button class="btn sm">Edit</button></td></tr>
+            <tr><td><div class="row"><span class="gate-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span><span class="t">Production action</span></div></td><td><div class="row"><span class="avatar">ON</span>SRE on call</div></td><td>Restarting pods and rolling back, which have passed their drills</td><td class="right num">6 min</td><td class="right"><button class="btn sm">Edit</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Passing code review on its own</h2><span class="soft">After 50 clean changes in a row. A revert or a deleted test resets the count.</span><button class="btn sm primary" data-toast="Saved. Dev and AppSec asked to confirm">Save</button></div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>Kind of work</th><th>Normal code</th><th>Critical code</th><th>Record</th></tr></thead>
+          <tbody>
+            <tr><td class="t">Dependency patches</td><td><select class="input" aria-label="Dependency patches, normal code"><option selected>Passes on its own</option><option>Needs review</option></select></td><td><select class="input" aria-label="Dependency patches, critical code"><option selected>Needs review</option></select></td><td><div class="prog"><span class="bar"><i style="width:100%"></i></span><span class="small num">212 clean</span></div></td></tr>
+            <tr><td class="t">Broken CI</td><td><select class="input" aria-label="Broken CI, normal code"><option selected>Passes on its own</option><option>Needs review</option></select></td><td><select class="input" aria-label="Broken CI, critical code"><option selected>Needs review</option></select></td><td><div class="prog"><span class="bar"><i style="width:100%"></i></span><span class="small num">88 clean</span></div></td></tr>
+            <tr><td class="t">Bug fixes with a failing test</td><td><select class="input" aria-label="Bug fixes, normal code"><option selected>Passes on its own</option><option>Needs review</option></select></td><td><select class="input" aria-label="Bug fixes, critical code"><option selected>Needs review</option></select></td><td><div class="prog"><span class="bar"><i style="width:100%"></i></span><span class="small num">57 clean</span></div></td></tr>
+            <tr><td class="t">Scanner fixes</td><td><select class="input" aria-label="Scanner fixes, normal code"><option selected>Passes on its own</option><option>Needs review</option></select></td><td><select class="input" aria-label="Scanner fixes, critical code"><option selected>Needs review</option></select></td><td><div class="prog"><span class="bar"><i style="width:100%"></i></span><span class="small num">61 clean</span></div></td></tr>
+            <tr><td class="t">Dependency major versions</td><td><select class="input" aria-label="Major versions, normal code"><option>Passes on its own</option><option selected>Needs review</option></select></td><td><select class="input" aria-label="Major versions, critical code"><option selected>Needs review</option></select></td><td><div class="prog"><span class="bar"><i style="width:36%"></i></span><span class="small num">18 of 50</span></div></td></tr>
+            <tr><td class="t">Refactoring</td><td><select class="input" aria-label="Refactoring, normal code"><option>Passes on its own</option><option selected>Needs review</option></select></td><td><select class="input" aria-label="Refactoring, critical code"><option selected>Needs review</option></select></td><td><div class="prog"><span class="bar"><i style="width:44%"></i></span><span class="small num">22 of 50</span></div></td></tr>
+            <tr><td class="t">Features</td><td><select class="input" aria-label="Features, normal code"><option selected>Needs review</option></select></td><td><select class="input" aria-label="Features, critical code"><option selected>Needs 2 reviewers</option></select></td><td class="small muted">Always reviewed, company rule</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid g2">
+      <div class="panel">
+        <div class="panel-head"><h2>Critical code</h2><button class="btn sm">Edit</button></div>
+        <ul class="list">
+          <li><code>internal/auth/**</code></li>
+          <li><code>internal/refunds/**</code></li>
+          <li><code>internal/crypto/**</code></li>
+          <li><code>db/migrations/**</code></li>
+        </ul>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Spot checks</h2></div>
+        <div class="panel-body">
+          <dl class="kv">
+            <dt>Changes that passed on their own</dt><dd><select id="spot" class="input" style="width:140px"><option>1 in 10 checked</option><option>1 in 5 checked</option><option>1 in 20 checked</option></select></dd>
+            <dt>Waiting</dt><dd>4 · <a href="app-approvals.html">Open</a></dd>
+            <dt>Passed, 90 days</dt><dd class="num">99.2%</dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="assets/app.js?v=4"></script>
+<script>
+  document.querySelectorAll('#ladder .rung').forEach(r => r.addEventListener('click', () => {
+    const t = document.getElementById('toast'); t.textContent = 'Change sent to Priya Raman and AppSec for approval'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2400);
+  }));
+</script>
+</body>
+</html>

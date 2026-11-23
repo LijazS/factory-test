@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+<style>
+  .mini-head { display: flex; gap: 4px; font-size: 12px; color: var(--muted); }
+  .mini-head span, .mini span { width: 44px; min-width: 0; padding: 0; text-align: center; flex: none; }
+  .apptools { display: flex; gap: 4px; margin-top: 6px; }
+</style>
+</head>
+<body data-page="home">
+<main class="page">
+  <div class="page-head">
+    <div class="grow"><h1>Home</h1><div class="sub">23 applications on the line · 14 agents working · 7 gates waiting for people</div></div>
+  </div>
+
+  <div class="grid g-main">
+    <div class="stack">
+      <div class="panel">
+        <div class="panel-head"><h2>Waiting for you</h2><a class="small" href="approvals.html">Assigned to me</a></div>
+        <ul class="list">
+          <li class="click" data-href="app-design.html"><span class="gate-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span><div class="grow"><div class="t">Partial refunds on card payments</div><div class="s">Spec approval · payments-api · PAY-412</div></div><span class="small muted">22m</span><a class="btn sm primary" href="app-design.html">Review</a></li>
+          <li class="click" data-href="app-design.html"><span class="gate-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span><div class="grow"><div class="t">Paginate refund history</div><div class="s">Spec approval · payments-api · PAY-433</div></div><span class="small muted">1h</span><a class="btn sm" href="app-design.html">Review</a></li>
+          <li class="click" data-href="approvals.html"><span class="gate-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span><div class="grow"><div class="t">Let low-risk bug fixes pass code review on their own</div><div class="s">Control change · customer-portal · 52 clean changes in a row</div></div><span class="small muted">1d</span><a class="btn sm" href="approvals.html">Review</a></li>
+          <li class="click" data-href="app-prs.html"><span class="gate-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span><div class="grow"><div class="t">Spot check: PR 2280 passed code review on its own</div><div class="s">Spot check · payments-api</div></div><span class="small muted">2h</span><a class="btn sm" href="app-prs.html">Check</a></li>
+        </ul>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Lines</h2><a class="small" href="apps.html">All 23 applications</a></div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>Application</th><th><div class="mini-head"><span>In</span><span>Spec</span><span title="Spec approval">Gate</span><span>Build</span><span>Verify</span><span title="Code review">Gate</span><span>Stage</span><span title="Release">Gate</span><span>Prod</span></div></th><th>Mode</th><th class="right">Shipped, 7d</th></tr></thead>
+            <tbody>
+              <tr class="click" data-href="app-overview.html"><td><div class="t">payments-api</div><div class="apptools"><span class="tile sm"><img src="assets/icons/github.svg" alt=""></span><span class="tile sm"><img src="assets/icons/jira.svg" alt=""></span><span class="tile sm"><img src="assets/icons/argo.svg" alt=""></span></div></td><td><div class="mini"><span>6</span><span>2</span><span class="g">2</span><span>5</span><span>3</span><span class="g">2</span><span>1</span><span class="g">1</span><span>1</span></div></td><td><span class="chip plain">Open PRs</span></td><td class="right num">64</td></tr>
+              <tr class="click"><td><div class="t">customer-portal</div><div class="apptools"><span class="tile sm"><img src="assets/icons/github.svg" alt=""></span><span class="tile sm"><img src="assets/icons/jira.svg" alt=""></span><span class="tile sm"><img src="assets/icons/argo.svg" alt=""></span></div></td><td><div class="mini"><span>9</span><span>3</span><span class="g">1</span><span>7</span><span>4</span><span class="g z">0</span><span>2</span><span class="g z">0</span><span>1</span></div></td><td><span class="chip plain">Pass on its own</span></td><td class="right num">88</td></tr>
+              <tr class="click"><td><div class="t">ledger-service</div><div class="apptools"><span class="tile sm"><img src="assets/icons/gitlab.svg" alt=""></span><span class="tile sm"><img src="assets/icons/jira.svg" alt=""></span><span class="tile sm"><img src="assets/icons/argo.svg" alt=""></span></div></td><td><div class="mini"><span>4</span><span class="z">0</span><span class="g z">0</span><span>2</span><span class="b">1</span><span class="g">3</span><span class="z">0</span><span class="g z">0</span><span class="z">0</span></div></td><td><span class="chip plain">Open PRs</span></td><td class="right num">21</td></tr>
+              <tr class="click"><td><div class="t">mobile-bff</div><div class="apptools"><span class="tile sm"><img src="assets/icons/github.svg" alt=""></span><span class="tile sm"><img src="assets/icons/jira.svg" alt=""></span><span class="tile sm"><img src="assets/icons/argo.svg" alt=""></span></div></td><td><div class="mini"><span>3</span><span>1</span><span class="g z">0</span><span>4</span><span>2</span><span class="g z">0</span><span>1</span><span class="g">1</span><span>1</span></div></td><td><span class="chip plain">Propose</span></td><td class="right num">57</td></tr>
+              <tr class="click"><td><div class="t">fraud-scoring</div><div class="apptools"><span class="tile sm"><img src="assets/icons/github.svg" alt=""></span><span class="tile sm"><img src="assets/icons/jira.svg" alt=""></span><span class="tile sm"><img src="assets/icons/aws.svg" alt=""></span></div></td><td><div class="mini"><span>2</span><span class="z">0</span><span class="g z">0</span><span>1</span><span class="z">0</span><span class="g">1</span><span class="z">0</span><span class="g z">0</span><span class="b">1</span></div></td><td><span class="chip plain">Watch</span></td><td class="right num">19</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="panel-foot"><span class="mini"><span class="g">2</span></span> Waiting at a gate for a person <span class="mini"><span class="b">1</span></span> Failed or incident</div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="panel">
+        <div class="panel-head"><h2>Results since 1 Sep</h2><button class="btn sm" data-toast="Report sent to your inbox as PDF">Export</button></div>
+        <div class="figs" style="grid-template-columns:1fr 1fr">
+          <div class="fig"><div class="l">Security findings fixed</div><div class="v">1,184</div><div class="d">Open highs 212 → 31</div></div>
+          <div class="fig"><div class="l">Time to fix a high</div><div class="v">2.4<span class="u">days</span></div><div class="d">Was 41 days</div></div>
+          <div class="fig"><div class="l">Jira issues closed</div><div class="v">640</div><div class="d">Bugs and small changes</div></div>
+          <div class="fig"><div class="l">Engineer hours saved</div><div class="v">3,900</div><div class="d">Estimated from review time</div></div>
+          <div class="fig"><div class="l">Reverted</div><div class="v">0.6<span class="u">%</span></div><div class="d">Your team's own rate: 1.1%</div></div>
+          <div class="fig"><div class="l">Spend</div><div class="v">$41k</div><div class="d">$35 per change</div></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Every change</h2></div>
+        <ul class="list">
+          <li class="small"><span class="yes">✓</span>Approved by a named person, or passed review on its own under a rule a person set</li>
+          <li class="small"><span class="yes">✓</span>Scanned, tested against hidden tests, and signed</li>
+          <li class="small"><span class="yes">✓</span>Has a receipt you can hand to an auditor</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="assets/app.js?v=4"></script>
+</body>
+</html>

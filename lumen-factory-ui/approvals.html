@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Assigned to me · Lumen Factory</title>
+<link rel="stylesheet" href="assets/app.css?v=4">
+<style>
+  .inbox { display: grid; grid-template-columns: 420px minmax(0, 1fr); gap: 16px; align-items: start; }
+  #list li.sel { background: var(--tint); box-shadow: inset 3px 0 0 var(--accent); }
+  .app-tag { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .elsewhere { display: flex; gap: 8px; align-items: center; }
+  @media (max-width: 1000px) { .inbox { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body data-page="approvals">
+<main class="page">
+  <div class="page-head">
+    <div class="grow"><h1>Assigned to me</h1><div class="sub">Gates where you are the named signer, on the 3 applications you sign for. Each application's full queue is on its Approvals tab.</div></div>
+    <div class="elsewhere small muted"><span class="tile sm"><img src="assets/icons/github.svg" alt=""></span><span class="tile sm"><img src="assets/icons/slack.svg" alt=""></span>You can also approve in GitHub and Slack</div>
+  </div>
+
+  <div class="inbox">
+    <div class="panel">
+      <div class="grp-h">payments-api · 3</div>
+      <ul class="list" id="list">
+        <li class="click sel"><span class="gate-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span><div class="grow"><div class="t">Partial refunds on card payments</div><div class="s">Spec approval · PAY-412</div></div><span class="small muted">22m</span></li>
+        <li class="click"><span class="gate-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span><div class="grow"><div class="t">Paginate refund history</div><div class="s">Spec approval · PAY-433</div></div><span class="small muted">1h</span></li>
+        <li class="click" data-href="app-prs.html"><span class="gate-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span><div class="grow"><div class="t">Spot check: PR 2280 passed code review on its own</div><div class="s">Spot check, 1 in 10</div></div><span class="small muted">2h</span></li>
+      </ul>
+      <div class="grp-h">customer-portal · 1</div>
+      <ul class="list">
+        <li class="click"><span class="gate-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span><div class="grow"><div class="t">Let low-risk bug fixes pass code review on their own</div><div class="s">Control change · 52 clean in a row</div></div><span class="small muted">1d</span></li>
+      </ul>
+      <div class="panel-foot">Nothing waiting on kyc-gateway.</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <span class="gate-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></span>
+        <h2>Spec approval</h2>
+        <span class="app-tag">payments-api · PAY-412</span>
+        <a class="small" href="app-design.html">Open full spec</a>
+      </div>
+      <div class="panel-body stack" style="gap:22px">
+        <h2 style="font-size:20px;letter-spacing:-.025em">Partial refunds on card payments</h2>
+        <dl class="kv">
+          <dt>Signed so far</dt><dd><span class="row"><span class="avatar">DO</span>Dev Okafor, tech lead, 12m ago</span></dd>
+          <dt>Waiting for</dt><dd>You, product owner</dd>
+          <dt>Touches</dt><dd><code>internal/refunds</code> (critical), <code>api/v2</code>, one migration</dd>
+          <dt>Estimate</dt><dd>4 tasks, ~600 lines, $38 to $65</dd>
+        </dl>
+        <div>
+          <div class="lbl-m">Proposal</div>
+          <p class="measure" style="margin-top:6px;color:var(--text)">Store each refund in a new <code>refunds</code> table and lock the payment row while checking the running total. New endpoint <code>POST /v2/payments/{id}/refunds</code> with an idempotency key. Off by default behind <code>refunds.partial</code>, then 3 pilot merchants.</p>
+        </div>
+        <div>
+          <div class="lbl-m">Review by other models</div>
+          <p class="measure small muted" style="margin-top:6px">4 passed. One note: the row lock limits throughput to about 200 refunds a second per payment. Today's peak is 3.</p>
+        </div>
+        <div class="field"><label for="ap-comment">Comment</label><textarea id="ap-comment" class="input" placeholder="Optional. Posted to Jira and sent to the spec agent."></textarea></div>
+        <div class="btns">
+          <button class="btn sign" data-toast="Spec approved. 4 tasks created in Jira">Approve spec</button>
+          <button class="btn" data-toast="Sent back with your comment">Request changes</button>
+          <button class="btn danger" data-toast="Rejected">Reject</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="assets/app.js?v=4"></script>
+<script>
+  document.querySelectorAll('#list li').forEach(li => li.addEventListener('click', () => {
+    document.querySelectorAll('#list li').forEach(x => x.classList.toggle('sel', x === li));
+  }));
+</script>
+</body>
+</html>
