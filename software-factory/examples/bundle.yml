@@ -1,0 +1,63 @@
+# bundles/dev/bundle.yml — manifest for the dev (build) bundle.
+# Validated against schemas/bundle.schema.json.
+
+name: dev
+version: 1.3.0
+stage: build
+description: Implements an approved spec as vertical slices, tests first, one PR per affected repo.
+
+runtime:
+  agent: claude-code              # adapter in runtime/claude-code/run.sh
+  model_role: worker              # planner | worker
+  escalate_to_planner_for_tier: 2
+  max_turns: 80
+  timeout_minutes: 45
+
+prompt: prompt.md                 # template with {{work_item}}, {{spec}}, {{slices}}, {{repo_commands}}
+
+agents:                           # copied to .claude/agents/ before the run
+  - agents/slice-implementer.md
+  - agents/test-writer.md
+  - agents/self-reviewer.md
+
+skills:                           # copied to .claude/skills/
+  - skills/vertical-slices
+  - skills/test-first
+  - skills/pr-description
+
+inputs:
+  required: [work_item, spec_path, slices, target_repos]
+  optional: [review_comments]
+
+outputs:
+  produces: [changes, checks, summary]
+
+permissions:
+  repos: target                   # none | factory | target
+  can_edit:
+    deny_paths:
+      - ".github/workflows/**"
+      - "**/.env*"
+      - "**/*.pem"
+  max_files_changed: 40
+  max_lines_changed: 800
+  allow_new_dependencies: list_in_pr   # forbid | list_in_pr | allow
+
+tools:
+  mcp: [code-search, github-readonly]  # defined in mcp.json
+  shell: allowlist                     # only build/test/lint commands from factory.yml + read-only git
+  network: model-only                  # model-only | staging | internet
+
+checks:                                # deterministic gates after the agent; all must pass
+  - build
+  - tests
+  - lint
+  - slop-guard
+
+runner:
+  labels_from: runners.build
+
+tests:                                 # golden cases run in engine CI
+  - tests/simple-endpoint
+  - tests/needs-human-ambiguous-spec
+  - tests/policy-violation-edits-workflow

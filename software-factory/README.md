@@ -1,0 +1,120 @@
+# Software Factory
+
+**An agentic, "lights-on" software factory that runs a product's whole lifecycle — requirements, specs, code, tests, staging, vulnerability scanning, pen testing, fixes and releases — inside the client's own GitHub, with humans approving every decision that matters.**
+
+---
+
+## The one-paragraph pitch
+
+Every company has more work than engineers: feature requests waiting for specs, bugs waiting for someone to reproduce them, security alerts nobody fixes, pen-test reports that sit in a drawer. The Software Factory turns each of those into a GitHub issue and runs it through an assembly line of AI agents. Agents write the spec, the code, the tests and the fixes, and open pull requests. Humans do what humans are best at: approving the spec, reviewing and merging the code, and approving the release. Everything happens in the client's own GitHub organisation, on their own runners, with their own AI models, so their code never leaves their hands.
+
+## Why "lights-on"
+
+A "lights-off" factory lets agents ship code nobody has read. Current models are good at passing tests but bad at keeping a codebase maintainable over months, and teams that tried lights-off have had to rewrite large parts by hand. This factory keeps humans at three gates and spends agent effort where results can be checked by a machine:
+
+| Gate | Who | What they decide |
+|---|---|---|
+| 1. Spec approval | Product owner / tech lead | "Yes, this is what we want built, and this is how." |
+| 2. Code review & merge | Engineers (existing code owners) | "This code is correct and maintainable." |
+| 3. Release approval | Release manager | "This goes to production now." |
+
+Everything between the gates is automated.
+
+## How it works (in five steps)
+
+```mermaid
+flowchart LR
+    A["Request<br/>(GitHub issue or Jira)"] --> B["Spec<br/>written by agents"]
+    B --> G1{{"Human approves spec"}}
+    G1 --> C["Code + tests<br/>PRs in each repo"]
+    C --> G2{{"Human reviews & merges"}}
+    G2 --> D["Staging<br/>scan + pen test"]
+    D -->|"findings become new issues"| A
+    D --> G3{{"Human approves release"}}
+    G3 --> E["Production"]
+```
+
+1. **Intake.** A request arrives as a GitHub issue (or from Jira automatically). Bugs, vulnerabilities and pen-test findings arrive the same way.
+2. **Spec.** A spec bundle turns the request into a short, reviewable spec: problem, acceptance criteria, affected repos, design, test plan. It is opened as a pull request in the factory repo. Merging that PR is the approval.
+3. **Build.** A dev bundle implements the spec in small slices and opens a pull request in every affected repo (one per microservice). A "slop guard" checks every PR for the shortcuts AI tends to take.
+4. **Verify.** After merge, the app's normal CI deploys to staging. The factory then runs vulnerability scans and an AI pen test against staging. Every real finding comes with proof and becomes a new issue, which goes back to step 2 or straight to a fix.
+5. **Release.** When staging is clean, a human approves the release in GitHub and the factory triggers the production deployment.
+
+## What the client installs
+
+Three things, all inside their GitHub organisation:
+
+1. **A factory repo** (created from our template) — the control room for one or more applications. It holds the issues, the config file, the specs, the workflow runs and the dashboard.
+2. **A private GitHub App** (created in one click from the dashboard) — the agents use it to open PRs in the app repos the client chooses, and people use it to sign in to the dashboard. Their app repos need no changes.
+3. **A config file, `factory.yml`** — lists the apps and repos, how to build and test them, where staging is, and which AI model to use.
+
+Monorepo or twenty microservices — it is the same factory repo; a microservice app is just one app entry with several repos.
+
+## One dashboard for everything
+
+Each factory has a dashboard on GitHub Pages. From it you can set the factory up, raise requests, read and approve specs, review and merge code across all repos, run scans and pen tests, triage findings, approve releases, roll back, change settings and see the metrics. It has no server of its own. You sign in with the **same GitHub App** the factory uses ("Sign in with Acme Factory"), so the dashboard acts *as you*: you can only do what you are already allowed to do in GitHub, and GitHub records every approval under your name. The agents use that same App *as itself* inside workflows to write specs and code.
+
+```mermaid
+flowchart LR
+    U["You, in the dashboard"] -->|"Sign in with Acme Factory"| ACT["Your clicks<br/>(as you, via the App)"]
+    ACT -->|"approve · merge · release · settings"| GH["GitHub<br/>factory repo + app repos"]
+    ACT -->|"start a stage"| WF["Factory workflows"]
+    WF -->|"agent work, as the App"| GH
+```
+
+A step-by-step walkthrough of using it, from first-time setup to a feature reaching production, is in [docs/DASHBOARD.md §0](docs/DASHBOARD.md#0-how-you-use-it--a-walkthrough).
+
+## What "bundles" are
+
+A **bundle** is a packaged, versioned team of agents for one job: their instructions, skills, tools (MCP servers), checks and guardrails. Each stage of the factory uses its own bundle:
+
+| Bundle | Job |
+|---|---|
+| `intake` | Clean up and classify incoming requests; detect duplicates |
+| `spec` | Write the spec and split it into slices |
+| `dev` | Write the code and tests; open PRs |
+| `slop-guard` | Catch swallowed errors, loosened types, skipped tests, oversized diffs |
+| `bugfix` | Reproduce the bug with a failing test first, then fix it |
+| `vuln-scan` | Run SAST, dependency, secret, IaC and container scans; normalise findings |
+| `pentest` | Attack staging in a sandbox; report only findings with working proof |
+| `sec-fix` | Turn a finding's proof into a regression test, then patch |
+| `release` | Write release notes and trigger the deployment |
+| `report` | Weekly metrics: merge rate, rework, time to fix |
+
+Bundles are swappable. A client can pin versions, replace one with their own, or add new ones (for example, our pipeline-migration bundle).
+
+## Why a client would buy it
+
+- **Outcomes, not a toolkit.** Free agent plugins give capabilities; someone still has to wire, govern, measure and maintain them. The factory delivers verified PRs with an audit trail.
+- **Their code stays with them.** Their GitHub, their runners, their models (Bedrock, Vertex or API key).
+- **Native GitHub governance.** Approvals use branch protection, required reviewers and environments they already trust.
+- **Measurable.** A weekly report shows what was fixed, what was merged and what needed rework.
+
+## Where to read next
+
+| Document | What's in it |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Every component in depth: repos, GitHub App, workflows, state model, bundle runtime, UI, runners, models, security |
+| [docs/DASHBOARD.md](docs/DASHBOARD.md) | The Pages dashboard: how to use it (walkthrough), sign-in with the factory App, every screen and action, roles, security, build order |
+| [docs/BUNDLES.md](docs/BUNDLES.md) | Bundle format and every bundle's inputs, outputs, tools and guardrails |
+| [docs/FLOWS.md](docs/FLOWS.md) | Flowcharts and sequence diagrams for every flow |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decision records: what we chose, the alternatives, and what is still open |
+| [docs/PLAN.md](docs/PLAN.md) | Phased build plan with exit criteria, metrics and risks |
+| [docs/CLIENT-SETUP.md](docs/CLIENT-SETUP.md) | Step-by-step onboarding for a client |
+| [examples/](examples/) | Example `factory.yml`, workflows, bundle manifest, issue template, GitHub App manifest, sign-in helper, pen-test authorization |
+| [diagrams/](diagrams/) | Every diagram from the docs as a standalone SVG, for slides and sharing |
+
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| **Factory repo** | The client's central control repo for one or more apps |
+| **Engine** | Our reusable workflows, actions, bundles and UI that the factory repo runs |
+| **App repo** | A client repo containing application code (one or many per app) |
+| **Bundle** | A versioned package of agents, skills, tools and checks for one stage |
+| **Bundle runner** | The common action that loads a bundle and runs it safely |
+| **Work item** | One factory issue: a feature, bug, vulnerability, finding or migration |
+| **Gate** | A human approval point (spec, merge, release) |
+| **Factory App** | The client's private GitHub App: agents use it as themselves; people sign in to the dashboard with it |
+| **Sign-in helper** | A tiny function in the client's cloud that completes "Sign in with the factory App" |
+| **Lights-on** | Humans read and approve the code; agents never merge or release on their own |

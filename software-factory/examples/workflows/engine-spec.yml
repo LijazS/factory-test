@@ -1,0 +1,87 @@
+# .github/workflows/spec.yml — in the ENGINE (reusable workflow).
+# Sketch: shows structure and safety rules, not every detail.
+#
+# Note: inside a reusable workflow, "uses: ./actions/..." would resolve against the
+# CALLER's repo, so engine actions are referenced with the full repo path.
+
+name: spec
+
+on:
+  workflow_call:
+    inputs:
+      issue_number:
+        type: string
+        required: true
+      requested_by:
+        type: string
+        required: true
+
+concurrency:
+  group: factory-item-${{ inputs.issue_number }}
+  cancel-in-progress: false
+
+jobs:
+  spec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check requester permission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ inputs.requested_by }}
+          REPO: ${{ github.repository }}
+        run: |
+          perm=$(gh api "repos/$REPO/collaborators/$ACTOR/permission" --jq .permission)
+          case "$perm" in admin|maintain|write) ;; *) echo "Not allowed: $ACTOR ($perm)"; exit 1;; esac
+
+      - uses: actions/checkout@v4          # factory repo (config, specs)
+
+      - id: config
+        uses: acme/factory-engine/actions/load-config@v1
+
+      - id: token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.config.outputs.repos_for_item_csv }}   # factory repo + affected app repos
+          # Narrow the token: agents never get admin, secrets or environment permissions,
+          # even though the App has them (for signed-in admins using the dashboard).
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+          permission-actions: write
+
+      - uses: acme/factory-engine/actions/set-status@v1
+        with:
+          issue: ${{ inputs.issue_number }}
+          stage: spec-drafting
+
+      - name: Model credentials (Bedrock via OIDC)
+        if: steps.config.outputs.model_provider == 'bedrock'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets[steps.config.outputs.role_arn_secret] }}
+          aws-region: ${{ steps.config.outputs.model_region }}
+
+      - id: run
+        uses: acme/factory-engine/actions/bundle-runner@v1
+        with:
+          bundle: ${{ steps.config.outputs.bundle_spec }}       # e.g. core/spec@1
+          issue: ${{ inputs.issue_number }}
+          read_token: ${{ steps.token.outputs.token }}          # used by the runner for read-only checkout, never given to the agent
+
+      - name: Publish spec PR (runner-side, validated result only)
+        uses: acme/factory-engine/actions/publish@v1
+        with:
+          result: ${{ steps.run.outputs.result_path }}
+          token: ${{ steps.token.outputs.token }}
+          kind: spec-pr
+
+      - uses: acme/factory-engine/actions/set-status@v1
+        if: always()
+        with:
+          issue: ${{ inputs.issue_number }}
+          stage: ${{ steps.run.outputs.next_stage || 'needs-human' }}
+          result: ${{ steps.run.outputs.result_path }}

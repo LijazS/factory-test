@@ -1,0 +1,271 @@
+# Decisions
+
+Architecture decision records (ADRs). Each records what we chose, what else we considered, and why. Status is **Decided**, **Open** (needs input before or during the build), or **Deferred** (not needed for v1).
+
+Use this file to make and revisit decisions. When a decision changes, add a new ADR that supersedes the old one instead of editing history.
+
+| # | Decision | Status |
+|---|---|---|
+| 001 | GitHub-native, no backend in v1 | Decided |
+| 002 | One central factory repo per client | Decided |
+| 003 | Issues as state store; labels show status, events drive transitions | Decided |
+| 004 | Spec approval = merging a spec PR | Decided |
+| 005 | Release approval = GitHub environment reviewers | Decided |
+| 006 | Each client creates their own private GitHub App | Decided |
+| 007 | Engine distributed as a mirror in the client org | Decided (revisit with ADR-014) |
+| 008 | Claude Code headless as default agent runtime, behind an adapter | Decided |
+| 009 | Bring-your-own model, OIDC auth | Decided |
+| 010 | Runner publishes; agents never hold write tokens | Decided |
+| 011 | Reconciler polling instead of app-repo webhooks | Decided |
+| 012 | UI sign-in: token paste v1, OAuth helper v2 | Superseded by 019 |
+| 013 | Default pen-test engine | Open |
+| 014 | Business model | Open |
+| 015 | Which bundle ships first | Open |
+| 016 | Air-gapped / GitHub Enterprise Server | Deferred |
+| 017 | GitLab / Bitbucket support | Deferred |
+| 018 | Dashboard is a full control surface, still backend-free | Decided |
+| 019 | Dashboard signs in with the factory's own GitHub App | Decided |
+
+---
+
+## ADR-001 — GitHub-native, no backend in v1
+
+**Context.** We want fast setup, low cost, and a strong privacy story.
+
+**Options.**
+1. GitHub-native: Issues + Actions + PRs + Pages.
+2. Our own SaaS backend + database + web app.
+3. Self-hosted platform (Kubernetes chart) in the client's cloud.
+
+**Decision.** Option 1.
+
+**Why.** Clients already trust and pay for GitHub; approvals, audit, permissions and compute exist there. No servers for us to run or secure. Code never passes through us.
+
+**Trade-offs.** Polling instead of real-time; limited query power over history; UI sign-in is awkward (ADR-012). Revisit when a paying client needs analytics or real-time features GitHub cannot provide.
+
+---
+
+## ADR-002 — One central factory repo per client
+
+**Context.** Apps may be a monorepo or many microservice repos; clients have several apps.
+
+**Options.**
+1. Add factory workflows into every app repo.
+2. One central factory repo that reaches app repos through a GitHub App.
+
+**Decision.** Option 2.
+
+**Why.** App repos stay untouched (no CI changes, no reviews needed from every team to adopt). One place for issues, specs, config, dashboard and audit. Microservices and monorepos are the same config shape.
+
+**Trade-offs.** The factory cannot react instantly to app-repo events (ADR-011). Cross-repo permissions must be granted through the App.
+
+---
+
+## ADR-003 — Issues as state; labels show status; events drive transitions
+
+**Context.** We need a state store and a state machine without a database.
+
+**Decision.** Each work item is a factory issue. Stage labels and a single editable status comment (with hidden JSON metadata) show status. Transitions happen only on explicit events: human merges, environment approvals, or a workflow dispatching the next workflow with an App token.
+
+**Why.** Issues are visible, searchable and audited. Labels alone are unsafe as triggers: anyone with triage rights can add them, and label changes made with the default `GITHUB_TOKEN` do not trigger other workflows, which makes chains silently stop.
+
+**Trade-offs.** Metadata in a comment is less structured than a DB row; mitigated by a JSON schema and a single writer (`set-status` action).
+
+---
+
+## ADR-004 — Spec approval = merging a spec PR
+
+**Options.**
+1. Human adds a `spec-approved` label.
+2. Spec committed as a PR in the factory repo; merge = approval.
+3. Approval button in UI that writes to a database.
+
+**Decision.** Option 2, with `CODEOWNERS` on `specs/**` and branch protection requiring an approving review.
+
+**Why.** GitHub enforces who can approve; review comments live on the spec; the spec is versioned like code; the merge event is a reliable trigger for `build`.
+
+---
+
+## ADR-005 — Release approval = GitHub environment reviewers
+
+**Decision.** The `release` workflow job targets environment `production` with required reviewers. The workflow pauses until approved.
+
+**Why.** Native, audited, supports multiple approvers and wait timers. No custom approval system.
+
+---
+
+## ADR-006 — Each client creates their own private GitHub App
+
+**Options.**
+1. One public App owned by us, installed by all clients.
+2. Each client creates a private App from our manifest.
+
+**Decision.** Option 2.
+
+**Why.** With option 1 we would hold a private key that can write to every client's code — a security liability and a sales blocker. With option 2 the key never leaves the client's org.
+
+**Trade-offs.** Slightly more setup (one click with a manifest). We cannot see installations centrally — which is a feature for clients.
+
+---
+
+## ADR-007 — Engine distributed as a mirror in the client org
+
+**Context.** Private reusable workflows can only be called from repos in the same organisation/enterprise, not across organisations.
+
+**Options.**
+1. Public engine repo (open source / open-core), called directly.
+2. Private engine mirrored into each client org; updates arrive as reviewed PRs.
+3. Copy engine files into each factory repo.
+
+**Decision.** Option 2 for v1.
+
+**Why.** Keeps the engine private (commercial), gives clients control over upgrades, and works the same way for future air-gapped installs. Option 3 makes upgrades painful.
+
+**Revisit** if ADR-014 lands on open-core — then option 1 becomes simplest.
+
+---
+
+## ADR-008 — Claude Code headless as default runtime, behind an adapter
+
+**Decision.** Bundles ship Claude Code subagents and skills; the runner invokes the CLI in headless mode. A `runtime/<name>/run.sh` adapter contract allows other harnesses.
+
+**Why.** Mature agent harness, supports Bedrock and Vertex, matches the team's existing skills. The adapter keeps us from being locked in and lets clients with other model policies participate.
+
+---
+
+## ADR-009 — Bring-your-own model, OIDC auth
+
+**Decision.** `factory.yml → model` selects provider and model IDs (planner/worker roles). Cloud providers authenticate with OIDC; API keys only when no OIDC option exists.
+
+**Why.** Clients keep data and contracts with their model provider; no long-lived keys in GitHub; we never proxy model traffic.
+
+---
+
+## ADR-010 — The runner publishes; agents never hold write tokens
+
+**Decision.** Agents work in a local workspace and write `result.json`. The trusted runner validates against bundle permissions and policies, then creates branches/PRs/issues with a scoped App token.
+
+**Why.** Limits damage from prompt injection or a misbehaving model; makes policies enforceable in one place.
+
+---
+
+## ADR-011 — Reconciler polling instead of app-repo webhooks
+
+**Options.**
+1. Webhook server receiving App events.
+2. Small notify workflow in every app repo.
+3. Scheduled reconciler in the factory repo (+ optional notify workflows).
+
+**Decision.** Option 3.
+
+**Why.** No server (ADR-001), no mandatory app-repo changes (ADR-002). 10-minute delay is acceptable for a lifecycle measured in hours/days. A "Refresh" button covers impatience.
+
+---
+
+## ADR-012 — UI sign-in
+
+**Status.** Superseded by ADR-019.
+
+**Context.** Pages is static; the OAuth code→token exchange needs a client secret.
+
+**Decision.** v1: fine-grained personal access token pasted into the UI, stored in `sessionStorage`. v2: "Sign in with GitHub" via a tiny token-exchange function the client deploys (Cloudflare Worker / Lambda), using their own GitHub App's user authorization.
+
+**Why.** v1 has zero infrastructure and is fine for pilots with technical users. v2 is needed before wider rollout.
+
+---
+
+## ADR-013 — Default pen-test engine (Open)
+
+**Options.** Strix (Apache-2.0, web/API, PoC per finding, CI/GitHub/Jira integrations); PentAGI (MIT, broader, self-hosted, heavier); own agents + Kali MCP toolset.
+
+**Evidence so far.** Results swing with target, model and configuration: Strix reportedly scored very high on one web benchmark (not independently reproduced) but confirmed far fewer issues than PentAGI in one independent single-run test on an authenticated API using the same model.
+
+**How to decide.** Run both against OWASP Juice Shop and one real staging app, with the model the client will use. Compare confirmed findings, false positives, time, cost. Keep the bundle engine-agnostic either way.
+
+**Avoid.** ARTEX: original repo withdrawn after misuse in real attacks, AGPL-3.0 licence, and it would alarm enterprise security teams.
+
+---
+
+## ADR-014 — Business model (Open)
+
+**Options.**
+1. **Licensed product:** annual licence per app or per repo; premium bundles extra.
+2. **Outcome pricing:** per verified fix merged, or "backlog reduction" subscriptions.
+3. **Managed service:** we (or a services firm) operate the factory for the client; the factory is internal leverage.
+4. **Open-core:** engine + basic bundles free; paid governance, dashboard, premium bundles, support.
+
+**Key question to answer with 5+ buyer interviews:** "Would you pay for verified fix PRs with an audit trail, or assemble plugins yourself?"
+
+**Impacts:** ADR-007 (distribution), pricing page, what we build first (ADR-015).
+
+---
+
+## ADR-015 — Which bundle ships first (Open)
+
+**Options.**
+1. Full feature loop (intake → spec → dev) — the headline vision.
+2. Security loop (vuln-scan → sec-fix + slop-guard) — easiest to verify and sell.
+3. Pipeline migration — already partially built.
+
+**Recommendation.** Build the **framework** with the feature loop for dogfooding (it exercises every component), but **sell** the security loop first, because its results are machine-verifiable and the buyer (security lead) has budget and a backlog.
+
+---
+
+## ADR-016 — Air-gapped / GHES (Deferred)
+
+Shape already supports it (mirror, self-hosted runners, local models through an OpenAI-compatible adapter). Build when a paying regulated client requires it.
+
+## ADR-017 — Other git hosts (Deferred)
+
+GitHub-specific code is isolated in `app-token`, `checkout-targets`, `set-status`. Revisit on demand.
+
+---
+
+## ADR-018 — Dashboard is a full control surface, still backend-free
+
+**Context.** Clients want to run the whole lifecycle from one screen, not jump between GitHub, Jira and the terminal.
+
+**Options.**
+1. Read-only dashboard; actions happen in GitHub.
+2. Full control from the dashboard, calling the GitHub API directly with the person's token.
+3. Full control through our own backend.
+
+**Decision.** Option 2. Specified in [DASHBOARD.md](DASHBOARD.md).
+
+**Why.** One place to work, with no server to run. Human approvals made with the person's own token keep GitHub's audit trail accurate, and GitHub keeps enforcing every permission. Machine work is dispatched to workflows so the App token never reaches a browser.
+
+**Trade-offs.** Polling instead of push; a handful of steps must still happen on github.com (creating/installing the App, creating a token, uploading images); browser-side security (XSS, token storage) needs care — see DASHBOARD.md §9.
+
+---
+
+## ADR-019 — Dashboard signs in with the factory's own GitHub App
+
+**Status.** Decided. Supersedes ADR-012.
+
+**Context.** People should not have to create personal tokens, and every click in the dashboard should be attributed to the person who made it.
+
+**Options.**
+1. Personal tokens pasted into the dashboard.
+2. A second, separate OAuth app for the dashboard.
+3. The same factory GitHub App, issuing *user access tokens* through "Sign in with Acme Factory".
+
+**Decision.** Option 3, with a ~40-line sign-in helper in the client's cloud for the code exchange and refresh. A pasted token stays as break-glass access; a temporary setup token is used only during first-time setup.
+
+**Why.** One App to create, install and govern. User tokens are limited to what both the App and the person may do, and GitHub's audit log shows "person via Acme Factory". No personal tokens to manage. Roles come from normal GitHub access and teams.
+
+**Trade-offs.** The App needs admin-level permissions (secrets, environments, administration, Pages) for admins using the dashboard; mitigated by narrowing every workflow job's installation token so agents never hold them. A small helper must be deployed (by a workflow, during setup). Revisit if GitHub allows the code exchange from a browser without a secret.
+
+---
+
+## Decision log template
+
+```markdown
+## ADR-0XX — Title
+
+**Status.** Proposed | Decided | Superseded by ADR-0YY
+**Context.** What problem, what constraints.
+**Options.** 1. … 2. … 3. …
+**Decision.** Which option.
+**Why.** The deciding reasons.
+**Trade-offs.** What we give up; when to revisit.
+```

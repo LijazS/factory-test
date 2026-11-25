@@ -1,0 +1,136 @@
+# factory.yml — the one file that differs per client.
+# Validated against schemas/factory.schema.json on every run.
+
+version: 1
+
+engine:
+  ref: v1.4.0                     # pin exact engine version (or "v1" to follow minor updates)
+
+model:
+  provider: bedrock               # bedrock | vertex | anthropic | openai-compatible
+  region: us-east-1
+  auth: oidc                      # oidc | secret
+  role_arn_secret: FACTORY_AWS_ROLE_ARN
+  models:
+    planner: "<strong-model-id>"  # spec, design, pentest planning
+    worker: "<fast-model-id>"     # coding slices, triage, reports
+
+github_app:
+  app_id_secret: FACTORY_APP_ID
+  private_key_secret: FACTORY_APP_PRIVATE_KEY
+  client_id: Iv23liEXAMPLE000000        # public; used by the dashboard's "Sign in with Acme Factory"
+
+dashboard:
+  url: https://acme.github.io/acme-factory
+  sign_in_helper:
+    provider: aws-lambda              # aws-lambda | cloudflare-worker
+    url: https://abc123.lambda-url.us-east-1.on.aws   # written by factory-auth-helper
+  stay_signed_in: allowed             # allowed | disabled (refresh token in browser)
+
+apps:
+  # A microservice app: one app, several repos
+  - name: shop
+    owners: ["@acme/shop-leads"]          # who approves specs for this app
+    repos:
+      - name: acme/shop-frontend
+        stack: node
+        build: npm ci && npm run build
+        test: npm test
+        lint: npm run lint
+      - name: acme/shop-orders
+        stack: java
+        build: ./gradlew build -x test
+        test: ./gradlew test
+        lint: ./gradlew spotlessCheck
+      - name: acme/shop-payments
+        stack: python
+        build: pip install -r requirements.txt
+        test: pytest -q
+        lint: ruff check .
+        sensitive: true                    # forces tier 2 for any change here
+    staging:
+      base_url: https://staging.shop.acme.internal
+      version_url: /health/version         # must return the deployed commit SHA per service
+    release:
+      method: tag                          # tag | dispatch
+      tag_format: "v{date}.{n}"
+    pentest:
+      enabled: true
+      scope:
+        - staging.shop.acme.internal
+      test_accounts_secret: SHOP_STAGING_TEST_ACCOUNTS
+
+  # A monorepo app: one repo, optional sub-paths
+  - name: billing
+    owners: ["@acme/billing-leads"]
+    repos:
+      - name: acme/billing
+        stack: go
+        paths: [services/invoice, services/ledger]
+        build: go build ./...
+        test: go test ./...
+    staging:
+      base_url: https://staging.billing.acme.internal
+      version_url: /version
+    release:
+      method: dispatch
+      workflow: deploy-prod.yml
+    pentest:
+      enabled: false
+
+bundles:
+  intake:     { use: core/intake@1 }
+  spec:       { use: core/spec@1 }
+  build:      { use: core/dev@1 }
+  review:     { use: core/slop-guard@1 }
+  bugfix:     { use: core/bugfix@1 }
+  vuln_scan:  { use: core/vuln-scan@1, scanners: [codeql, osv-scanner, gitleaks, trivy] }
+  pentest:    { use: core/pentest@1, engine: strix }
+  sec_fix:    { use: core/sec-fix@1 }
+  release:    { use: core/release@1 }
+  report:     { use: core/report@1 }
+
+policies:
+  mode: shadow                    # shadow (draft PRs only) | live | paused
+  require_spec_for: [feature, chore]
+  risk_tiers:
+    tier0: [dependency-patch, typo, config-value]
+    tier2_if:
+      - repos_touched: ">=2"
+      - paths_match: ["**/migrations/**", "**/auth/**", "**/payments/**"]
+  limits:
+    max_files_changed: 40
+    max_lines_changed: 800
+  never_edit:
+    - ".github/workflows/**"
+    - "**/.env*"
+    - "**/*.pem"
+
+intake:
+  jira:
+    enabled: true
+    base_url: https://acme.atlassian.net
+    project: SHOP
+    token_secret: JIRA_API_TOKEN
+    ready_status: "Ready for Factory"
+  import_alerts: [dependabot, codeql]
+
+runners:
+  default: ubuntu-latest
+  build: ubuntu-latest
+  verify: [self-hosted, factory-verify]
+  pentest: [self-hosted, factory-pentest]
+
+budgets:
+  per_run_usd: 15
+  per_month_usd: 2000
+
+schedules:
+  reconcile: "*/10 * * * *"
+  nightly_scan: "0 20 * * *"      # UTC
+  weekly_pentest: "0 21 * * 6"
+  weekly_report: "0 3 * * 1"
+
+notifications:
+  slack_webhook_secret: SLACK_WEBHOOK_URL
+  notify_on: [spec_ready, prs_ready, needs_human, finding_high, released]

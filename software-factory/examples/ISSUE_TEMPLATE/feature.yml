@@ -1,0 +1,34 @@
+name: Feature request
+description: Ask the factory to build something new
+labels: ["type:feature", "stage:intake"]
+body:
+  - type: dropdown
+    id: app
+    attributes:
+      label: App
+      options: [shop, billing]
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are we solving, and for whom?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: How will we know it works?
+      description: One testable statement per line.
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of scope (optional)
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options: [low, normal, high, urgent]
+      default: 1

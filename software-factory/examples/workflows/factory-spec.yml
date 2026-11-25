@@ -1,0 +1,35 @@
+# .github/workflows/factory-spec.yml — in the CLIENT FACTORY REPO.
+# A thin caller: all logic lives in the engine mirror.
+
+name: factory-spec
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Work item issue number
+        required: true
+        type: string
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  spec:
+    # Run on manual/UI dispatch, or on a "/factory spec" comment on an issue (not a PR).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.issue.pull_request == null &&
+       startsWith(github.event.comment.body, '/factory spec'))
+    uses: acme/factory-engine/.github/workflows/spec.yml@v1
+    with:
+      issue_number: ${{ inputs.issue_number || github.event.issue.number }}
+      requested_by: ${{ github.actor }}
+    permissions:
+      contents: write        # push spec branch
+      issues: write          # status comment, labels
+      pull-requests: write   # open spec PR
+      id-token: write        # OIDC to the model provider
+    secrets: inherit
