@@ -1,0 +1,67 @@
+"""The GitHub App manifest and permissions.md must agree: every permission and event in manifest.json is explained there."""
+import json
+import re
+import unittest
+from pathlib import Path
+
+APP = Path(__file__).resolve().parents[2] / "github-app"
+LEVELS = {"read", "write"}
+
+
+class GitHubAppManifestTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.manifest = json.loads((APP / "manifest.json").read_text(encoding="utf-8"))
+        cls.doc = (APP / "permissions.md").read_text(encoding="utf-8")
+
+    def rows(self, section):
+        """{name: level} for the table rows of one section ("Repository permissions" or "Events")
+        whose first cell is a backticked name. The same word (issues) can be a permission and an event."""
+        _, _, rest = self.doc.partition(f"## {section}")
+        body = rest.split("\n## ")[0]
+        found = {}
+        for line in body.splitlines():
+            if not line.startswith("|"):
+                continue
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            m = re.fullmatch(r"`([a-z_]+)`", cells[0])
+            if m:
+                found[m.group(1)] = cells[1] if len(cells) > 1 else None
+        return found
+
+    def test_manifest_is_private_and_has_the_basics(self):
+        for key in ("name", "url", "description", "redirect_url", "callback_urls", "default_permissions", "default_events"):
+            self.assertIn(key, self.manifest)
+        self.assertIs(self.manifest["public"], False)
+
+    def test_minimum_permissions(self):
+        self.assertEqual(
+            self.manifest["default_permissions"],
+            {"metadata": "read", "contents": "write", "pull_requests": "write", "issues": "write", "checks": "read", "actions": "write"},
+        )
+        self.assertEqual(
+            self.manifest["default_events"],
+            ["issues", "issue_comment", "pull_request", "pull_request_review", "check_suite"],
+        )
+
+    def test_every_permission_is_documented_with_its_level(self):
+        rows = self.rows("Repository permissions")
+        for name, level in self.manifest["default_permissions"].items():
+            with self.subTest(permission=name):
+                self.assertIn(level, LEVELS)
+                self.assertIn(name, rows, f"{name} is in manifest.json but not in permissions.md")
+                self.assertEqual(rows[name], level, f"permissions.md says {rows[name]} for {name}, manifest.json says {level}")
+
+    def test_every_event_is_documented(self):
+        rows = self.rows("Events")
+        for event in self.manifest["default_events"]:
+            with self.subTest(event=event):
+                self.assertIn(event, rows, f"{event} is in manifest.json but not in permissions.md")
+
+    def test_documented_names_are_in_the_manifest(self):
+        self.assertEqual(set(self.rows("Repository permissions")), set(self.manifest["default_permissions"]))
+        self.assertEqual(set(self.rows("Events")), set(self.manifest["default_events"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
