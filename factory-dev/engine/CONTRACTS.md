@@ -129,3 +129,39 @@ Writes retry 3 times on a ref conflict (re-read, re-append). The dashboard reads
 ## 15. Dashboard v1 (gates)
 
 Writes go straight to the GitHub REST API with the signed-in user's token; the dashboard never triggers a write the user can't do themselves. Actions: new request (create issue from the feature/bug form), generate/regenerate spec (comment `/factory spec`), spec comment, spec edit (contents API on the spec branch), approve spec PR (review APPROVE), merge spec PR, revise (comment `/factory revise <text>` on the code PR), approve/merge app PRs, Refresh (dispatch `factory-reconcile.yml`). Runs tab: workflow runs for `factory-*.yml`. Activity tab: reads `factory-data`. Every write asks for confirmation and shows the API error text on failure.
+
+---
+
+# Phase 4 contracts (security loop, holdout tests)
+
+## 16. Runners (ADR-033)
+
+Jobs read their runner label from `runners.<lane>` in factory.yml (`verify`, `pentest`, `build`), default `ubuntu-latest`. A self-hosted `factory-verify` runner is optional; `factory-dev/template/runners/README.md` explains CodeBuild-hosted and ARC setups. Scanner binaries are installed per run with pinned versions (from `factory-dev/engine/bundles/vuln-scan/tools.json`), so hosted runners work.
+
+## 17. `vuln-scan` bundle (script) and `engine-scan.yml`
+
+- Trigger: schedule (`schedules.vuln_scan`, default nightly), `workflow_dispatch` (app, repo), and after an item reaches `released` (reconcile dispatches it for the changed repos).
+- One job per repo (matrix). Steps: install tools → run each enabled scanner (`bundles.vuln-scan.scanners`, default `[semgrep, osv-scanner, gitleaks, trivy-config]`) writing SARIF into `OUTPUT_DIR/sarif/` → import open Dependabot and code-scanning alerts via API into the same normalised form (skipped when the token lacks access) → `main.py` normalises and merges.
+- Normalised finding: `{fingerprint, tool, rule_id, severity (critical|high|medium|low), title, repo, path, line, package, installed_version, fixed_version, cve, message, first_seen, last_seen}`. Fingerprint = sha256 of `tool|rule_id|repo|path|normalised location` (for SCA: `package@installed_version` instead of path+line), first 16 hex chars. Gitleaks secret values are never stored: message and snippet are redacted.
+- The model is not used in Phase 4 (triage arrives later); severities come from the scanner unchanged.
+- `result.json` outputs: `findings` (current list for the repo), `sarif_path` (merged).
+- Then `findings-sync` (a step in engine-scan, script in the bundle): reads `factory-data/findings/index.json`, merges this repo's findings, and:
+  - new fingerprint with severity ≥ `bundles.vuln-scan.file_min_severity` (default high) → open a `type:vuln` issue (title `[vuln] <title> in <repo>`, body with evidence, hidden meta `{fingerprint, repo}`), add `app:` label; issue number stored in the index;
+  - known fingerprint → update `last_seen`;
+  - fingerprint in the index for this repo but not in this scan → mark `fixed_at`, comment "No longer reported by <tool>", close the issue as completed (stage `released`) if open;
+  - SCA findings for the same package in one repo share one issue (group key `repo|package`).
+- Index format: `{version: 1, updated_at, findings: {<fingerprint>: {...finding, status: open|fixed, issue, fixed_at}}}`. Writes via the record-activity Git data API helper with the same retry rule.
+
+## 18. `sec-fix` bundle
+
+Agent bundle, stage `fix`, like `bugfix`. Input adds `finding` (normalised finding). For SCA: upgrade to `fixed_version` (lowest fixing version; a major bump → `needs_human` "major upgrade needs a spec"). For SAST/secrets: patch the code; secrets are removed and the PR body tells the owner to rotate. Check `rescan_check.py`: re-runs the scanner that produced the finding on the workspace and passes only when the fingerprint is gone and the repo's test command passes. `engine-fix` picks the bundle by type: `bug` → `bugfix`, `vuln`/`pentest` → `sec-fix`.
+
+## 19. Holdout tests and `verify`
+
+- `verify.holdout_repo` in factory.yml (optional; `owner/name`). Folder layout there: `<app>/<repo-name>/` with a `run.sh` that receives `APP_DIR` (checkout of the PR head) and exits non-zero on failure.
+- `engine-verify.yml`: on factory PRs (same trigger as review); checks out the PR head and the holdout repo (App token, read-only on holdout) in a job whose outputs never reach build agents; runs `run.sh`; reports a check run `factory/verify` (success/failure, summary lists failing test names only, not test bodies). No holdout repo → check run `neutral` "no hidden tests".
+- `qa` bundle (agent, stage verify): input spec_dir + app + repo; writes starter hidden tests into `OUTPUT_DIR/holdout/<app>/<repo>/`; publish `code-pr` to the holdout repo (branch `qa/<issue>-<slug>`). Dispatched by `/factory qa` on a merged spec. Runs in a job with no app-repo write token.
+
+## 20. Dashboard v2 part 1
+
+App · Security: findings from `factory-data/findings/index.json` (filter by severity, status, tool, repo; link to issue; SBOM placeholder that says "coming with Trivy image scans"). App · QA: latest `factory/verify` check per open factory PR, link to holdout repo. Reachability and triage columns show "—" until triage exists.

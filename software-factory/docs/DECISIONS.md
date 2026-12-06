@@ -38,6 +38,7 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 030 | Phase 2 builds inside the factory repo only; other repos wait for the App in Phase 3 | Decided |
 | 031 | App tokens per job with GITHUB_TOKEN fallback; one PR per repo via a matrix; reconciler owns merge/deploy/stuck transitions | Decided |
 | 032 | Factory review posts COMMENT reviews only; humans approve | Decided |
+| 033 | Phase 4: scanners on hosted runners by default (pinned installs), findings index on factory-data, rescan closes findings, no model triage yet | Decided |
 
 ---
 
@@ -418,3 +419,10 @@ GitHub-specific code is isolated in `app-token`, `checkout-targets`, `set-status
 **Decision.** The review bundle posts COMMENT reviews only. Approval and merge stay with humans (or with branch-protection rules the client sets).
 **Why.** Keeps the human gate honest and avoids one bot approving another's work.
 **Trade-offs.** Humans still click approve even on trivial changes.
+
+## ADR-033 — Phase 4 security loop shape
+
+**Context.** The security loop needs scanners, deduplicated work items and proof of fixes. A self-hosted runner can't be set up from the build machine and many clients won't want one at first.
+**Decision.** Scanners install per run with pinned versions on whatever runner `runners.verify` names (default `ubuntu-latest`). Findings are normalised and fingerprinted into `factory-data/findings/index.json`; high/critical become `type:vuln` items; a rescan that no longer reports a fingerprint closes it. `sec-fix` proves a fix by re-running the scanner. No model triage in Phase 4. Details: CONTRACTS.md §16–§20.
+**Why.** Works on any client without new infrastructure; every claim of "fixed" is the scanner's, not the model's.
+**Trade-offs.** Slower runs (tool installs); no reachability analysis yet; private registries need a self-hosted runner.
