@@ -1,12 +1,12 @@
 name: Publish
-description: Publish a bundle result to GitHub. Kind spec-pr commits the spec folder, and kind code-pr commits the files the bundle changed in the workspace, to a branch through the Git data API and opens or updates a pull request.
+description: Publish a bundle result to GitHub. Kind spec-pr commits the spec folder, and kind code-pr commits the files the bundle changed in the workspace, to a branch through the Git data API and opens or updates a pull request. Kind review posts one pull request review as COMMENT.
 
 inputs:
   result:
     description: Path to the result.json written by bundle-runner.
     required: true
   kind:
-    description: What to publish, spec-pr or code-pr.
+    description: What to publish, spec-pr, code-pr or review.
     default: spec-pr
   issue:
     description: Issue number of the work item.
@@ -29,8 +29,17 @@ inputs:
   type:
     description: code-pr only. Work item type (feature, bug, chore ...) used at the start of the pull request title.
     default: ""
+  pr:
+    description: review only. Number of the pull request to review.
+    default: ""
+  repo:
+    description: Repository to write to, owner/name. Empty means the repository the workflow runs in.
+    default: ""
+  workspace:
+    description: Folder the changes are read from (a checked-out target repository). Empty means the workflow workspace.
+    default: ""
   token:
-    description: Token used to write branches and pull requests.
+    description: Token used to write branches and pull requests (an App token when the repo is not the current one).
     default: ${{ github.token }}
 
 outputs:
@@ -43,6 +52,15 @@ outputs:
   branch:
     description: Branch the files were committed to.
     value: ${{ steps.publish.outputs.branch }}
+  review_id:
+    description: review only. Id of the posted review.
+    value: ${{ steps.publish.outputs.review_id }}
+  verdict:
+    description: review only. approve, comment or request_changes (the review itself is always posted as COMMENT).
+    value: ${{ steps.publish.outputs.verdict }}
+  needs_human:
+    description: review only. "true" when the verdict is request_changes and a finding has severity high.
+    value: ${{ steps.publish.outputs.needs_human }}
 
 runs:
   using: composite
@@ -62,6 +80,9 @@ runs:
         PARENT_SHA: ${{ inputs.parent-sha }}
         SLUG: ${{ inputs.slug }}
         TYPE: ${{ inputs.type }}
+        REPO: ${{ inputs.repo }}
+        PR: ${{ inputs.pr }}
+        WORKSPACE: ${{ inputs.workspace }}
       with:
         github-token: ${{ inputs.token }}
         script: |

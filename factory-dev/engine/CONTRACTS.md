@@ -67,11 +67,12 @@ If the adapter leaves no result, an invalid result, or a check fails, the runner
 
 Inputs: `bundle` (e.g. `core/spec@1`), `input-json` (path), `engine-path` (default: this engine folder), `workspace` (default `$GITHUB_WORKSPACE`), `model` (optional).
 Outputs: `result_path`, `status`, `next_stage`, `summary`.
+Input keys `runtime` and `model` (non-empty strings) override `runtime.agent` and the `model` input, so a workflow can pick them from `factory.yml` (`models.<role>`, §13).
 Steps: resolve → validate bundle.yml and required inputs → prepare run dir and render prompt (with a footer giving the absolute `OUTPUT_DIR` and the `result.json` contract) → copy agents/skills into `<workspace>/.claude/` → run adapter → validate result → run checks (each `checks/<name>.py` gets env `WORKSPACE`, `OUTPUT_DIR`, `RESULT_PATH`, `INPUT_JSON`; non-zero exit fails it) → enforce `permissions.can_edit.deny_paths` and size limits on the workspace diff → write final result.
 
 ## 8. `publish` action
 
-Inputs: `result` (path), `kind` (`spec-pr`), `issue`, `token`, `base` (default: repo default branch), `draft` (true|false).
+Inputs: `result` (path), `kind` (`spec-pr`), `issue`, `token`, `base` (default: repo default branch), `draft` (true|false), `repo` (`owner/name`; default the repo the workflow runs in), `workspace` (folder to read changes from; default the workflow workspace).
 `spec-pr`: reads `outputs.spec_dir` from the result; commits every file under that folder from the workspace to branch `spec/<issue>-<slug>` through the Git data API (no git push, no `gh`); opens a PR "Spec: <work item title> (#<issue>)" or updates the existing open one for that branch. Idempotent.
 Outputs: `pr_number`, `pr_url`, `branch`.
 
@@ -80,6 +81,7 @@ Outputs: `pr_number`, `pr_url`, `branch`.
 Same inputs, plus env `PARENT_SHA` (the workspace HEAD the bundle started from; required) and optional `SLUG`.
 Collects every file the bundle changed in the workspace (`git status --porcelain`, including untracked and deleted files; never `.claude/`), creates blobs and a tree on top of `PARENT_SHA`, a commit, and moves branch `factory/<issue>-<slug>` to it: create when missing, fast-forward when it exists (no force; a non-fast-forward fails clearly). Slug: `SLUG`, else `outputs.slug`, else from the title.
 PR: title `<type>: <title> (#<issue>)`; body = `outputs.pr_body` (the bundle's "What changed / How it was tested / Slices covered") + summary + `Part of #<issue>`. Open PR for the branch is updated, never duplicated. Draft per `draft`.
+In another repo (`repo` differs from the current one) the title and body name the work item in full (`owner/factory#12`), because a bare `#12` would point at that repo's own issue 12.
 Outputs as above.
 
 ## 9. `check-permission` action
@@ -92,13 +94,13 @@ Input: `actor`, `token`. Passes only when the actor has admin, maintain or write
 
 ## 10. Tokens (ADR-031)
 
-Every engine job that writes gets a token from the client's own App with `actions/create-github-app-token`, scoped to the repos and permissions that job needs (`repositories:` + `permission-*` inputs). Secrets have fixed names `FACTORY_APP_ID` and `FACTORY_APP_PRIVATE_KEY` (callers pass `secrets: inherit`). When `FACTORY_APP_ID` is empty the job falls back to `GITHUB_TOKEN`, which only reaches the factory repo (Phase 2 behaviour, ADR-030); a target outside the factory repo then ends `needs_human` with reason "GitHub App not installed".
+Every engine job that writes (intake, spec, build legs, fix legs, link) gets a token from the client's own App with `actions/create-github-app-token`, scoped to the repos and permissions that job needs (`repositories:` + `permission-*` inputs). Secrets have fixed names `FACTORY_APP_ID` and `FACTORY_APP_PRIVATE_KEY` (callers pass `secrets: inherit`). When `FACTORY_APP_ID` is empty the job falls back to `GITHUB_TOKEN`, which only reaches the factory repo (Phase 2 behaviour, ADR-030); a target outside the factory repo then ends `needs_human` with reason "GitHub App not installed". Reusable workflows declare both secrets as optional and map them into job `env`; the token step runs `if: env.FACTORY_APP_ID != ''` and a `Pick the token` step outputs `token` (App token, else `github.token`), which every later step uses. App tokens are scoped to the factory repo plus the job's target repos, in the factory repo's owner, with only the `permission-*` the job needs (`contents`, `pull-requests`, `issues` for spec/build/fix legs; `issues`, `actions` for intake; `pull-requests`, `issues` for link). Permissions and events: `factory-dev/github-app/permissions.md`.
 
 ## 11. Multi-repo build
 
-- `resolve` job outputs a JSON list of target repos for the work item's app (`apps[].repos[].name`, plus per-repo `stack`/`build`/`test`/`lint`).
-- `build` runs as a matrix, one leg per repo (`fail-fast: false`). Each leg checks out its repo into the workspace, runs `dev`/`bugfix` with input `repo` set, and publishes one `code-pr` to that repo. Spec slices may carry `repo: <owner/name>`; a leg builds only the slices for its repo (slices without `repo` belong to every repo when the app has one repo, else to the first repo). A leg with no slices exits `success` with no PR.
-- `link` job (after the matrix): collects `{repo, pr_number, pr_url}` from every leg (artifacts `pr-<n>.json`), writes status meta `prs: ["owner/repo#n", ...]`, and edits each PR body's `<!-- factory:siblings -->…<!-- /factory:siblings -->` block with links to the others.
+- `resolve` job loads the config, picks the app (status meta `app`, else `app:` label, else the only app) and outputs `targets`: a JSON list of the app's repos (`name`, `stack`/`build`/`test`/`lint`, `index`), `multi` (more than one target) and `stop` (a reason the legs report). A revise has one target, the factory repo.
+- `build` runs as a matrix, one leg per repo (`fail-fast: false`). Each leg checks out its repo into the workspace, runs `dev`/`bugfix` with input `repo` set, and publishes one `code-pr` to that repo. Spec slices may carry `repo: <owner/name>`; the leg builds only the slices for its repo (slices without `repo` belong to the only repo of the app, else to the first repo; the leg filters `slices` before the bundle runs, and the bundle prompt repeats the rule). A leg with no slices exits `success` with no PR. A repo other than the factory repo is checked out to `targets/<owner>/<name>` (that folder is the bundle workspace and the publish workspace) and the spec folder is copied to its `.claude/factory-spec` (never published). Legs 1..n use their own concurrency group; leg 0 shares `factory-item-<issue>`. Fix legs: every repo gets a leg; a bugfix run that finds the bug is not in its repo returns `outputs.not_in_repo: true` and opens no PR.
+- `link` job (after the matrix): collects `pr-<index>.json` from every leg (artifact `factory-pr-<run_attempt>-<index>`): `{repo, pr_number, pr_url, branch, spec_dir, summary}` for a PR, or `{repo, blocked: true}` for a leg that stopped and already reported why (no file when there was nothing to build). `actions/publish/link-siblings.js` writes status meta `prs: ["owner/repo#n", ...]` (build mode only), edits each PR body's `<!-- factory:siblings -->…<!-- /factory:siblings -->` block with links to the others (appended when missing), and sets the final status: `code-review` when every leg is fine, the working stage plus `stage:needs-human` when some legs stopped but others opened PRs, and no change when only stopped legs exist.
 - **Draft until all green:** with more than one PR, every PR is opened as draft. The reconciler marks them ready only when every sibling has all check runs completed with success/neutral/skipped. Shadow mode never marks ready.
 
 ## 12. `reconcile` (engine-reconcile.yml, every 10 minutes + `workflow_dispatch` "Refresh")
@@ -115,7 +117,7 @@ Each transition goes through `set-status` (one status comment, labels), and appe
 
 ## 13. `review` bundle (engine-review.yml)
 
-Runs on factory PRs (`pull_request` opened/synchronize on head branches `factory/*`; dispatchable with `pr`). Uses runtime from `models.review` (`{runtime, model}`); the default config points at a different vendor than the builder. Inputs: `repo`, `pr`, `diff_path`, `spec_dir`. Output `result.json` with `outputs.verdict` (`approve` | `comment` | `request_changes`), `outputs.review_body`, `outputs.findings` ([{path, line, severity, message}]). `publish` kind `review` posts one PR review as **COMMENT** (the factory never approves its own work; humans approve), with findings as inline comments where the line is in the diff. A `request_changes` verdict adds `stage:needs-human` only when a finding has severity `high`.
+Runs on factory PRs (`pull_request` opened/synchronize on head branches `factory/*`; dispatchable with `pr`). Uses runtime from `models.review` (`{runtime, model}`, passed to the runner as input keys `runtime` and `model`); the template config example says it should be a different vendor than the builder (only the `claude-code` adapter exists yet). Inputs: `repo`, `pr`, `diff_path`, `spec_dir`. Output `result.json` with `outputs.verdict` (`approve` | `comment` | `request_changes`), `outputs.review_body`, `outputs.findings` ([{path, line, severity, message}]). `publish` kind `review` (inputs `pr`, optional `repo`; outputs `review_id`, `verdict`, `needs_human`) posts one PR review as **COMMENT** (the factory never approves its own work; humans approve), with findings as inline comments where the line is in the diff. A `request_changes` verdict adds `stage:needs-human` only when a finding has severity `high`.
 
 ## 14. Receipts and activity log (`record-activity` action)
 

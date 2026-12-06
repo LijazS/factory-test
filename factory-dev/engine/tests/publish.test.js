@@ -122,7 +122,7 @@ const named = (calls, name) => calls.filter((c) => c[0] === name).map((c) => c[1
 async function run(f, { result = GOOD, env = {} } = {}) {
   const root = tempWorkspace();
   fs.writeFileSync(path.join(root, 'result.json'), JSON.stringify(result));
-  const keys = ['RESULT', 'KIND', 'ISSUE', 'TITLE', 'BASE', 'DRAFT', 'GITHUB_WORKSPACE'];
+  const keys = ['RESULT', 'KIND', 'ISSUE', 'TITLE', 'BASE', 'DRAFT', 'GITHUB_WORKSPACE', 'WORKSPACE', 'REPO'];
   const old = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   for (const k of keys) delete process.env[k];
   Object.assign(process.env, { RESULT: 'result.json', KIND: 'spec-pr', ISSUE: '12', GITHUB_WORKSPACE: root, ...env });
@@ -353,7 +353,7 @@ const CODE_RESULT = {
 async function runCode(f, { root, sha, result = CODE_RESULT, env = {} }) {
   const resultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'publish-code-result-'));
   fs.writeFileSync(path.join(resultDir, 'result.json'), JSON.stringify(result));
-  const keys = ['RESULT', 'KIND', 'ISSUE', 'TITLE', 'BASE', 'DRAFT', 'GITHUB_WORKSPACE', 'PARENT_SHA', 'SLUG', 'TYPE'];
+  const keys = ['RESULT', 'KIND', 'ISSUE', 'TITLE', 'BASE', 'DRAFT', 'GITHUB_WORKSPACE', 'WORKSPACE', 'PARENT_SHA', 'SLUG', 'TYPE', 'REPO'];
   const old = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   for (const k of keys) delete process.env[k];
   Object.assign(process.env, {
@@ -502,4 +502,72 @@ test('code-pr: bad input fails before any GitHub write', async () => {
     assert.strictEqual(named(f.calls, 'createRef').length, 0);
     assert.strictEqual(named(f.calls, 'updateRef').length, 0);
   }
+});
+
+// ---- repo input (CONTRACTS.md section 8: publish to another repository) ----
+
+test('targetRepo defaults to the current repo and rejects bad names', () => {
+  const context = { repo: { owner: 'o', repo: 'r' } };
+  assert.deepStrictEqual(p.targetRepo(context, ''), { owner: 'o', repo: 'r' });
+  assert.deepStrictEqual(p.targetRepo(context, 'acme/shop-orders'), { owner: 'acme', repo: 'shop-orders' });
+  for (const bad of ['shop', 'a/b/c', '../x', 'acme/', '/shop', 'a b/c']) {
+    assert.throws(() => p.targetRepo(context, bad), /owner\/name/, bad);
+  }
+});
+
+test('codePrTitle and codePrBody can name the work item in another repo', () => {
+  assert.strictEqual(p.codePrTitle('feature', 'Coupons', 12, 'o/factory#12'), 'feature: Coupons (o/factory#12)');
+  assert.match(p.codePrBody({ issue: 12, prBody: '', summary: '', ref: 'o/factory#12' }), /Part of o\/factory#12\n$/);
+});
+
+test('code-pr with repo: every call goes to that repo and the work item is written in full', async () => {
+  const { root, sha } = tempRepo();
+  fs.writeFileSync(path.join(root, 'a.txt'), 'changed\n');
+  const f = fakeCode();
+  await runCode(f, { root, sha, env: { REPO: 'acme/shop' } });
+  assert.deepStrictEqual(f.failures, []);
+  const repoArgs = f.calls.map((c) => [c[1].owner, c[1].repo]);
+  assert.ok(repoArgs.length > 5);
+  for (const [owner, repo] of repoArgs) assert.deepStrictEqual([owner, repo], ['acme', 'shop']);
+  const [pr] = named(f.calls, 'pulls.create');
+  assert.strictEqual(pr.title, 'feature: Coupons (o/r#12)');
+  assert.match(pr.body, /Part of o\/r#12/);
+  assert.strictEqual(named(f.calls, 'pulls.list')[0].head, 'acme:factory/12-coupons');
+  assert.strictEqual(f.outputs.branch, 'factory/12-coupons');
+});
+
+test('code-pr with the current repo as repo keeps the plain #issue wording', async () => {
+  const { root, sha } = tempRepo();
+  fs.writeFileSync(path.join(root, 'a.txt'), 'changed\n');
+  const f = fakeCode();
+  await runCode(f, { root, sha, env: { REPO: 'O/R' } });
+  assert.deepStrictEqual(f.failures, []);
+  assert.strictEqual(named(f.calls, 'pulls.create')[0].title, 'feature: Coupons (#12)');
+});
+
+test('code-pr reads the changes from WORKSPACE when it is set', async () => {
+  const { root, sha } = tempRepo();
+  fs.writeFileSync(path.join(root, 'a.txt'), 'changed\n');
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'publish-other-'));
+  const f = fakeCode();
+  await runCode(f, { root: elsewhere, sha, env: { WORKSPACE: root } });
+  assert.deepStrictEqual(f.failures, []);
+  assert.strictEqual(named(f.calls, 'pulls.create').length, 1);
+});
+
+test('a bad repo fails before any GitHub write', async () => {
+  const { root, sha } = tempRepo();
+  fs.writeFileSync(path.join(root, 'a.txt'), 'changed\n');
+  const f = fakeCode();
+  await runCode(f, { root, sha, env: { REPO: 'not-a-repo' } });
+  assert.match(f.failures[0], /owner\/name/);
+  assert.strictEqual(f.calls.length, 0);
+});
+
+test('spec-pr with repo writes to that repo', async () => {
+  const f = fake();
+  await run(f, { env: { REPO: 'acme/shop' } });
+  assert.deepStrictEqual(f.failures, []);
+  assert.deepStrictEqual(named(f.calls, 'createRef').map((c) => [c.owner, c.repo]), [['acme', 'shop']]);
+  assert.strictEqual(named(f.calls, 'pulls.list')[0].head, 'acme:spec/12-coupons');
 });

@@ -1,0 +1,238 @@
+# Engine: review (reusable). Dev copy; the release pipeline moves it to factory-engine as review.yml.
+# Reviews a factory pull request against its spec with the review bundle (runtime and model from models.review in
+# factory.yml) and posts ONE review as COMMENT. It never approves; people approve (CONTRACTS.md section 13, ADR-032).
+name: engine-review
+
+on:
+  workflow_call:
+    inputs:
+      pr:
+        description: Number of the pull request to review
+        type: string
+        required: true
+      repo:
+        description: Repository that holds the pull request (owner/name). Empty means the calling repository.
+        type: string
+        default: ''
+      config_path:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+    secrets:
+      ANTHROPIC_API_KEY:
+        description: Model key for the claude-code runtime
+        required: false
+      FACTORY_APP_ID:
+        description: GitHub App id (optional; without it the job uses GITHUB_TOKEN and reaches the factory repo only)
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: GitHub App private key
+        required: false
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write        # the activity log branch (factory-data)
+      pull-requests: write
+      issues: write
+      id-token: write
+    # A new push replaces the review in progress.
+    concurrency:
+      group: factory-review-${{ inputs.pr }}
+      cancel-in-progress: true
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+    steps:
+      # The engine comes from the default branch, never from the pull request, because the PR is what we review.
+      - name: Check out the engine
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Resolve the target repository
+        id: target
+        env:
+          INPUT_REPO: ${{ inputs.repo }}
+          THIS_REPO: ${{ github.repository }}
+        run: |
+          repo="${INPUT_REPO:-$THIS_REPO}"
+          case "$repo" in
+            */*) ;;
+            *) echo "repo must look like owner/name, got '$repo'" >&2; exit 1 ;;
+          esac
+          {
+            echo "repo=$repo"
+            echo "owner=${repo%%/*}"
+            printf 'repositories<<EOF_REPOS\n%s\n%s\nEOF_REPOS\n' "${repo#*/}" "${THIS_REPO#*/}"
+          } >> "$GITHUB_OUTPUT"
+
+      # ADR-031: a token from the client's own App reaches the target repo; without the App, GITHUB_TOKEN reaches this repo only.
+      - name: Get App token
+        id: app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ steps.target.outputs.repositories }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config_path }}
+
+      - name: Check out the pull request
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.target.outputs.repo }}
+          ref: refs/pull/${{ inputs.pr }}/head
+          path: pr-head
+          token: ${{ steps.app.outputs.token || github.token }}
+          persist-credentials: false
+
+      # The pull request must not bring its own review bundle.
+      - name: Drop any review bundle override from the pull request
+        run: rm -rf pr-head/bundles/review
+
+      - name: Build bundle input
+        id: input
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ inputs.pr }}
+          TARGET_REPO: ${{ steps.target.outputs.repo }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+        with:
+          github-token: ${{ steps.app.outputs.token || github.token }}
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const [owner, name] = process.env.TARGET_REPO.split('/');
+            const target = { owner, repo: name };
+            const number = Number(process.env.PR_NUMBER);
+            const config = JSON.parse(process.env.CONFIG_JSON);
+
+            const { data: pr } = await github.rest.pulls.get({ ...target, pull_number: number });
+            if (pr.state !== 'open') throw new Error(`PR #${number} is ${pr.state}; nothing to review`);
+            const diffResponse = await github.rest.pulls.get({ ...target, pull_number: number, mediaType: { format: 'diff' } });
+            let diff = String(diffResponse.data);
+            if (diff.length > 1000000) diff = diff.slice(0, 1000000) + '\n(diff truncated at 1 MB)\n';
+            // Inside the workspace, so the agent can read it. It exists before the run, so it is not a change.
+            fs.mkdirSync(path.join('pr-head', '.factory-review'), { recursive: true });
+            fs.writeFileSync(path.join('pr-head', '.factory-review', 'pr.diff'), diff);
+
+            // Work item: the issue named by the branch factory/<issue>-<slug>, in the factory repo.
+            const match = /^factory\/([0-9]+)-/.exec(pr.head.ref);
+            const issueNumber = match ? Number(match[1]) : 0;
+            let workItem = { number, title: pr.title, body: pr.body || '', labels: [], author: pr.user ? pr.user.login : '' };
+            if (issueNumber) {
+              const { data: issue } = await github.rest.issues.get({ ...context.repo, issue_number: issueNumber });
+              workItem = {
+                number: issue.number,
+                title: issue.title,
+                body: issue.body || '',
+                labels: issue.labels.map((l) => (typeof l === 'string' ? l : l.name)),
+                author: issue.user ? issue.user.login : '',
+              };
+            }
+
+            let specDir = '';
+            if (issueNumber && fs.existsSync(path.join('pr-head', 'specs'))) {
+              const prefix = String(issueNumber).padStart(4, '0') + '-';
+              const found = fs.readdirSync(path.join('pr-head', 'specs')).filter((d) => d.startsWith(prefix)).sort();
+              if (found.length) specDir = `specs/${found[0]}`;
+            }
+
+            const review = (config.models && config.models.review) || {};
+            const runtime = typeof review.runtime === 'string' && review.runtime ? review.runtime : 'claude-code';
+            const model = typeof review.model === 'string' ? review.model : '';
+            const input = {
+              work_item: workItem,
+              config,
+              run_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              repo: process.env.TARGET_REPO,
+              pr: number,
+              diff_path: '.factory-review/pr.diff',
+              spec_dir: specDir,
+              runtime,
+              model,
+            };
+            fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'review-input.json'), JSON.stringify(input));
+            core.setOutput('bundle', (config.bundles && config.bundles.review && config.bundles.review.use) || 'core/review@1');
+            core.setOutput('runtime', runtime);
+            core.setOutput('model', model);
+            core.setOutput('issue', String(issueNumber || number));
+            core.setOutput('has_issue', issueNumber ? 'true' : 'false');
+
+      - uses: actions/setup-node@v4
+        if: steps.input.outputs.runtime == 'claude-code'
+        with:
+          node-version: '22'
+
+      - name: Install Claude Code CLI
+        if: steps.input.outputs.runtime == 'claude-code'
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Run review bundle
+        id: bundle
+        uses: ./factory-dev/engine/actions/bundle-runner
+        env:
+          # The claude-code adapter reads the key from the environment.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        with:
+          bundle: ${{ steps.input.outputs.bundle }}
+          input-json: ${{ runner.temp }}/review-input.json
+          workspace: ${{ github.workspace }}/pr-head
+          model: ${{ steps.input.outputs.model }}
+
+      - name: Post the review
+        id: publish
+        if: steps.bundle.outputs.status == 'success'
+        uses: ./factory-dev/engine/actions/publish
+        with:
+          result: ${{ steps.bundle.outputs.result_path }}
+          kind: review
+          issue: ${{ steps.input.outputs.issue }}
+          pr: ${{ inputs.pr }}
+          repo: ${{ steps.target.outputs.repo }}
+          token: ${{ steps.app.outputs.token || github.token }}
+
+      # Labels show status; only a request for changes with a high severity finding needs a person.
+      - name: Flag the work item for a person
+        if: steps.input.outputs.has_issue == 'true' && (steps.publish.outputs.needs_human == 'true' || (steps.bundle.outcome == 'success' && steps.bundle.outputs.status != 'success'))
+        uses: ./factory-dev/engine/actions/set-status
+        with:
+          issue: ${{ steps.input.outputs.issue }}
+          stage: code-review
+          labels: stage:needs-human
+          message: ${{ steps.bundle.outputs.status == 'success' && format('The factory review asks for changes, see {0}', steps.publish.outputs.pr_url) || format('The factory review could not finish. {0}', steps.bundle.outputs.summary) }}
+          github-token: ${{ steps.app.outputs.token || github.token }}
+
+      - name: Record activity
+        if: always() && steps.bundle.outcome == 'success' && steps.input.outputs.has_issue == 'true'
+        continue-on-error: true
+        uses: ./factory-dev/engine/actions/record-activity
+        with:
+          event: review
+          issue: ${{ steps.input.outputs.issue }}
+          detail: ${{ format('{0} {1}#{2}', steps.publish.outputs.verdict || steps.bundle.outputs.status, steps.target.outputs.repo, inputs.pr) }}
+          repo: ${{ github.repository }}
+          token: ${{ steps.app.outputs.token || github.token }}
+
+      - name: Upload run files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-review-${{ inputs.pr }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/factory-run
+            ${{ runner.temp }}/review-input.json
+          retention-days: 14
+          if-no-files-found: ignore
