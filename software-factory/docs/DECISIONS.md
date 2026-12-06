@@ -32,6 +32,7 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 024 | Stop the line = repository variable + cancel runs | Decided |
 | 025 | Approving directly inside Slack | Deferred |
 | 026 | Build in `factory-dev/` inside this repo, four parts (engine, dashboard, github-app, template) until the Phase 7 split | Decided |
+| 027 | Dashboard hosting on each GitHub plan: public data-free shell by default, client-hosted option | Decided |
 
 ---
 
@@ -330,6 +331,25 @@ GitHub-specific code is isolated in `app-token`, `checkout-targets`, `set-status
 **Decision.** Option 1, with four separate folders: `engine/`, `dashboard/` (Pages), `github-app/` (manifest and sign-in helper) and `template/` (client factory repo). At Phase 7, `engine`, `dashboard` and `github-app` ship as `factory-engine`, and `template` as `factory-template`. CI/CD and release SOPs: RELEASE.md.
 **Why.** Agents see the design docs, plan, progress and ADRs next to the code; one repo to push.
 **Trade-offs.** The repo mixes docs and code until Phase 7; revisit then, when the engine and template are split out.
+
+---
+
+## ADR-027 — Dashboard hosting on each GitHub plan
+
+**Status.** Decided
+**Context.** Restricting who can open a Pages site needs GitHub Enterprise Cloud. On Team the site is published from a private repo but anyone with the URL can reach it; GitHub Free organisations can publish Pages only from public repos.
+**Options.** 1. Require Enterprise Cloud. 2. Treat the dashboard as a public, data-free shell everywhere. 3. Let clients host the same static build themselves.
+**Decision.** 2 by default, 3 as an option. The built site holds only the app and public `config.json` values (DASHBOARD.md rule 4). All data loads after sign-in, with the person's own GitHub token, so GitHub's permissions decide what each person sees. The factory repo always stays private.
+
+| Client plan | Default hosting | Who can open the site |
+|---|---|---|
+| Enterprise Cloud | Pages, privately published | Only people with read access to the factory repo |
+| Team | Pages from the private factory repo | Anyone with the URL sees a sign-in screen; no data without a valid token |
+| Free (organisation) | Client-hosted build (option 3) | Depends on their host; Pages would need a public repo, which we don't allow |
+| Any, no public URL wanted | Client-hosted build: Cloudflare Pages, Azure Static Web Apps or an internal web server behind company login | Their own access control |
+
+**Why.** Works on every plan without a backend of ours, and the security comes from GitHub sign-in, not from hiding the URL.
+**Trade-offs.** On Team the URL is discoverable; that is acceptable only while rule 4 holds, so a CI check must fail if anything other than the app files and `config.json` is in the build. Client-hosted builds need the sign-in helper's allowed origin set to their host.
 
 ---
 
