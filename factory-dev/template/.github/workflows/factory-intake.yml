@@ -1,0 +1,24 @@
+name: factory-intake
+
+on:
+  issues:
+    types: [opened, reopened]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Issue number to run intake on
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  intake:
+    if: github.event_name != 'issues' || github.event.issue.user.type != 'Bot'
+    permissions:
+      contents: read
+      issues: write
+    # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+    uses: acme/factory-engine/.github/workflows/intake.yml@v1
+    with:
+      issue_number: ${{ inputs.issue_number || github.event.issue.number }}

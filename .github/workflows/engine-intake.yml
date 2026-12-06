@@ -1,0 +1,75 @@
+# Engine: intake (reusable). Dev copy; the release pipeline moves it to factory-engine as intake.yml.
+# Phase 0: a no-op. It labels the issue and posts one status comment; nothing else happens yet.
+name: engine-intake
+
+on:
+  workflow_call:
+    inputs:
+      issue_number:
+        description: Issue to take in
+        type: string
+        required: true
+      config_path:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+
+jobs:
+  intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: factory-item-${{ inputs.issue_number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config_path }}
+
+      - name: Classify (Phase 0 no-op)
+        id: classify
+        uses: actions/github-script@v7
+        env:
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          ENGINE_REF: ${{ steps.config.outputs.engine_ref }}
+          POLICY_MODE: ${{ steps.config.outputs.policy_mode }}
+        with:
+          script: |
+            const types = ['feature', 'bug', 'vuln', 'pentest', 'chore'];
+            const { data: labels } = await github.rest.issues.listLabelsOnIssue({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: Number(process.env.ISSUE_NUMBER),
+              per_page: 100,
+            });
+            const existing = labels
+              .map((l) => l.name)
+              .filter((n) => n.startsWith('type:'))
+              .map((n) => n.slice('type:'.length))
+              .find((t) => types.includes(t));
+            const type = existing || 'feature';
+            core.info(`type=${type} (${existing ? 'from label' : 'default'})`);
+            core.setOutput('type', type);
+            core.setOutput('meta', JSON.stringify({
+              app: null,
+              engine_ref: process.env.ENGINE_REF,
+              policy_mode: process.env.POLICY_MODE,
+            }));
+
+      - name: Set status
+        uses: ./factory-dev/engine/actions/set-status
+        with:
+          issue: ${{ inputs.issue_number }}
+          stage: intake
+          type: ${{ steps.classify.outputs.type }}
+          message: 'Received by the factory. Phase 0: intake is a no-op; nothing else happens yet.'
+          meta: ${{ steps.classify.outputs.meta }}
