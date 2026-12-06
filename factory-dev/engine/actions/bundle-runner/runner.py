@@ -1,0 +1,431 @@
+"""Run one bundle: resolve, check inputs, render prompt, run adapter, validate, check, enforce, write result.
+
+Follows CONTRACTS.md sections 3, 4, 5 and 7. Any failure becomes a needs_human result, never a crash.
+"""
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from pathlib import Path
+
+import yaml
+from jsonschema import Draft7Validator
+
+ENGINE_DEFAULT = Path(__file__).resolve().parents[2]
+REF_PATTERN = re.compile(r"^core/([a-z0-9][a-z0-9-]*)@(\d+)$")
+KEY_PATTERN = re.compile(r"\{\{\s*([A-Za-z0-9_]+)\s*\}\}")
+
+PROMPT_FOOTER = """
+
+---
+Runner rules (always apply):
+- Your output folder (OUTPUT_DIR) is: {out_dir}
+- Write your final answer to this exact file: {result_file}
+- It must be a JSON object with "status" (success, needs_human or failed) and "summary" (string).
+  Optional keys: "next", "outputs" (object), "labels" (strings), "questions" (strings for a human),
+  "changes" [{{repo, branch, pr}}], "findings" [{{fingerprint, severity, title, evidence}}],
+  "checks" [{{name, passed, detail}}], "metrics".
+- Use status "needs_human" with specific "questions" when you cannot finish safely.
+- Do not create branches, open pull requests or push. Only edit files in the working folder; the factory publishes.
+"""
+
+
+class FactoryError(Exception):
+    """An expected problem; the message becomes the needs_human reason."""
+
+
+# ---- resolve and load -------------------------------------------------------
+
+def parse_ref(ref):
+    """Return (name, major) for core/<name>@<major>."""
+    match = REF_PATTERN.match(ref or "")
+    if not match:
+        raise FactoryError(f"Bundle reference '{ref}' is not valid; expected core/<name>@<major>, for example core/spec@1")
+    return match.group(1), int(match.group(2))
+
+
+def _major(manifest_path):
+    data = yaml.safe_load(Path(manifest_path).read_text(encoding="utf-8"))
+    return int(str(data["version"]).split(".")[0])
+
+
+def resolve_bundle(use, workspace, engine_path):
+    """Return the bundle folder: client override if its major matches, else the engine copy."""
+    name, major = parse_ref(use)
+    override = Path(workspace) / "bundles" / name
+    if (override / "bundle.yml").is_file():
+        try:
+            if _major(override / "bundle.yml") == major:
+                return override
+        except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError) as exc:
+            raise FactoryError(f"Override bundles/{name}/bundle.yml cannot be read: {exc}")
+    engine_copy = Path(engine_path) / "bundles" / name
+    if (engine_copy / "bundle.yml").is_file():
+        return engine_copy
+    raise FactoryError(f"Bundle '{use}' not found: no bundles/{name} in the workspace (major {major}) or in the engine")
+
+
+def load_manifest(bundle_dir):
+    """Read bundle.yml and validate it against bundle.schema.json."""
+    path = Path(bundle_dir) / "bundle.yml"
+    try:
+        manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        raise FactoryError(f"Cannot read {path}: {exc}")
+    schema = json.loads((ENGINE_DEFAULT / "schemas" / "bundle.schema.json").read_text(encoding="utf-8"))
+    problems = _schema_errors(manifest, schema)
+    if problems:
+        raise FactoryError(f"{path.name} is invalid: " + "; ".join(problems))
+    return manifest
+
+
+def _schema_errors(data, schema):
+    errors = sorted(Draft7Validator(schema).iter_errors(data), key=lambda e: [str(p) for p in e.absolute_path])
+    return [f"{'.'.join(str(p) for p in e.absolute_path) or '(top level)'}: {e.message}" for e in errors]
+
+
+def check_inputs(manifest, input_obj):
+    """Raise when a required input is missing."""
+    required = (manifest.get("inputs") or {}).get("required") or []
+    missing = [key for key in required if input_obj.get(key) is None]
+    if missing:
+        raise FactoryError("Missing required input(s): " + ", ".join(missing))
+
+
+# ---- prompt and run directory ----------------------------------------------
+
+def render_prompt(template, input_obj):
+    """Replace {{key}} with the JSON of input[key]; unknown keys become null."""
+    def replace(match):
+        return json.dumps(input_obj.get(match.group(1)), indent=2, ensure_ascii=False)
+    return KEY_PATTERN.sub(replace, template)
+
+
+def _inside(base, rel):
+    """Return base/rel, refusing paths that leave base."""
+    base = Path(base).resolve()
+    path = (base / rel).resolve()
+    if base != path and base not in path.parents:
+        raise FactoryError(f"Path '{rel}' points outside the bundle folder")
+    return path
+
+
+def prepare_run(manifest, input_obj, bundle_dir, run_dir):
+    """Create a fresh run dir with input.json, rendered prompt.md and out/. Return the paths."""
+    run_dir = Path(os.path.abspath(run_dir))
+    if run_dir.exists():
+        shutil.rmtree(run_dir)
+    out_dir = run_dir / "out"
+    out_dir.mkdir(parents=True)
+
+    full_input = dict(input_obj)
+    full_input["stage"] = manifest["stage"]
+    full_input["bundle"] = {"name": manifest["name"], "version": manifest["version"]}
+    input_file = run_dir / "input.json"
+    input_file.write_text(json.dumps(full_input, indent=2), encoding="utf-8")
+
+    prompt = ""
+    if manifest.get("prompt"):
+        template_path = _inside(bundle_dir, manifest["prompt"])
+        try:
+            template = template_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise FactoryError(f"Cannot read prompt {manifest['prompt']}: {exc}")
+        prompt = render_prompt(template, full_input) + PROMPT_FOOTER.format(out_dir=out_dir, result_file=out_dir / "result.json")
+    prompt_file = run_dir / "prompt.md"
+    prompt_file.write_text(prompt, encoding="utf-8")
+    return {"run_dir": run_dir, "out_dir": out_dir, "input_file": input_file, "prompt_file": prompt_file}
+
+
+def copy_agents_and_skills(manifest, bundle_dir, workspace):
+    """Copy listed agents and skills into <workspace>/.claude/. Return the copied relative paths."""
+    claude = Path(workspace) / ".claude"
+    copied = []
+    for rel in manifest.get("agents") or []:
+        src = _inside(bundle_dir, rel)
+        if not src.is_file():
+            raise FactoryError(f"Agent file {rel} not found in the bundle")
+        dest = claude / "agents" / src.name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest)
+        copied.append(f".claude/agents/{src.name}")
+    for rel in manifest.get("skills") or []:
+        src = _inside(bundle_dir, rel)
+        if not src.is_dir():
+            raise FactoryError(f"Skill folder {rel} not found in the bundle")
+        dest = claude / "skills" / src.name
+        shutil.copytree(src, dest, dirs_exist_ok=True)
+        copied.append(f".claude/skills/{src.name}")
+    return copied
+
+
+# ---- adapter and result -----------------------------------------------------
+
+def run_adapter(manifest, bundle_dir, workspace, paths, engine_path, model=""):
+    """Run runtime/<agent>/run.sh. The exit code is informational; return it."""
+    runtime = manifest["runtime"]
+    adapter = Path(engine_path) / "runtime" / runtime["agent"] / "run.sh"
+    if not adapter.is_file():
+        raise FactoryError(f"Runtime adapter not found: {adapter}")
+    minutes = runtime.get("timeout_minutes", 30)
+    env = dict(os.environ)
+    env.update({
+        "BUNDLE_DIR": str(bundle_dir),
+        "WORKSPACE": str(workspace),
+        "INPUT_JSON": str(paths["input_file"]),
+        "OUTPUT_DIR": str(paths["out_dir"]),
+        "PROMPT_FILE": str(paths["prompt_file"]),
+        "MAX_TURNS": str(runtime.get("max_turns", 30)),
+        "TIMEOUT_MINUTES": str(minutes),
+        "MODEL": model or "",
+    })
+    try:
+        proc = subprocess.run(["bash", str(adapter)], env=env, cwd=str(workspace), timeout=(minutes + 2) * 60)
+    except subprocess.TimeoutExpired:
+        raise FactoryError(f"Runtime adapter '{runtime['agent']}' did not finish within {minutes} minutes")
+    return proc.returncode
+
+
+def validate_result(result_path):
+    """Return (result, problems). result is the parsed dict when it could be read, else None."""
+    path = Path(result_path)
+    if not path.is_file():
+        return None, ["the bundle left no result.json"]
+    try:
+        result = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return None, [f"result.json is not valid JSON: {exc}"]
+    schema = json.loads((ENGINE_DEFAULT / "schemas" / "result.schema.json").read_text(encoding="utf-8"))
+    problems = _schema_errors(result, schema)
+    return (result if isinstance(result, dict) else None), (["result.json is invalid: " + "; ".join(problems)] if problems else [])
+
+
+def run_checks(manifest, bundle_dir, workspace, out_dir, result_path, input_file):
+    """Run checks/<name>.py for each named check. Return [{name, passed, detail}]."""
+    results = []
+    env = dict(os.environ, WORKSPACE=str(workspace), OUTPUT_DIR=str(out_dir), RESULT_PATH=str(result_path),
+               INPUT_JSON=str(input_file))
+    for name in manifest.get("checks") or []:
+        script = Path(bundle_dir) / "checks" / f"{name}.py"
+        if not script.is_file():
+            results.append({"name": name, "passed": False, "detail": f"checks/{name}.py not found"})
+            continue
+        try:
+            proc = subprocess.run([sys.executable, str(script)], env=env, cwd=str(workspace),
+                                  capture_output=True, text=True, timeout=900)
+            passed = proc.returncode == 0
+            detail = (proc.stdout + proc.stderr).strip()[-500:]
+        except subprocess.TimeoutExpired:
+            passed, detail = False, "timed out after 15 minutes"
+        results.append({"name": name, "passed": passed, "detail": detail})
+    return results
+
+
+# ---- permissions ------------------------------------------------------------
+
+def glob_to_regex(pattern):
+    """Translate a path glob to a regex: ** crosses folders, * and ? stay inside one folder."""
+    out, i = "", 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out += "(?:.*/)?"
+            i += 3
+        elif pattern.startswith("**", i):
+            out += ".*"
+            i += 2
+        elif pattern[i] == "*":
+            out += "[^/]*"
+            i += 1
+        elif pattern[i] == "?":
+            out += "[^/]"
+            i += 1
+        else:
+            out += re.escape(pattern[i])
+            i += 1
+    return re.compile(out + r"\Z")
+
+
+def is_denied(path, deny_paths):
+    return any(glob_to_regex(p).match(path) for p in deny_paths)
+
+
+def _git(workspace, *args):
+    proc = subprocess.run(["git", "-C", str(workspace), *args], capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise FactoryError(f"Cannot inspect workspace changes (git {args[0]}): {proc.stderr.strip()}")
+    return proc.stdout
+
+
+def workspace_changes(workspace):
+    """Return {path: (lines, digest)} for every file changed against HEAD, untracked files included."""
+    status = _git(workspace, "status", "--porcelain", "-z", "-uall").split("\0")
+    paths, i = [], 0
+    while i < len(status):
+        entry = status[i]
+        i += 1
+        if len(entry) < 4:
+            continue
+        paths.append(entry[3:])
+        if entry[0] in "RC":  # the next field is the original path
+            i += 1
+    lines = {}
+    try:
+        for record in _git(workspace, "diff", "--numstat", "--no-renames", "-z", "HEAD").split("\0"):
+            parts = record.split("\t", 2)
+            if len(parts) == 3:
+                added, deleted, path = parts
+                lines[path] = (int(added) + int(deleted)) if added.isdigit() and deleted.isdigit() else 0
+    except FactoryError:
+        pass  # no commits yet: count file lines below
+    changes = {}
+    for path in paths:
+        file = Path(workspace) / path
+        data = file.read_bytes() if file.is_file() else b""
+        count = lines.get(path, data.count(b"\n") + (1 if data and not data.endswith(b"\n") else 0))
+        changes[path] = (count, hashlib.sha1(data).hexdigest())
+    return changes
+
+
+def _has_limits(permissions):
+    return bool(permissions) and bool(
+        (permissions.get("can_edit") or {}).get("deny_paths")
+        or permissions.get("max_files_changed") is not None
+        or permissions.get("max_lines_changed") is not None
+    )
+
+
+def enforce_permissions(permissions, workspace, before=None):
+    """Return a list of violations for changes made since the `before` snapshot."""
+    if not _has_limits(permissions):
+        return []
+    before = before or {}
+    after = workspace_changes(workspace)
+    changed = {path: value for path, value in after.items() if before.get(path) != value}
+    violations = []
+    denied = sorted(p for p in changed if is_denied(p, (permissions.get("can_edit") or {}).get("deny_paths") or []))
+    if denied:
+        violations.append("touched denied path(s): " + ", ".join(denied))
+    max_files = permissions.get("max_files_changed")
+    if max_files is not None and len(changed) > max_files:
+        violations.append(f"changed {len(changed)} files, limit is {max_files}")
+    max_lines = permissions.get("max_lines_changed")
+    total = sum(value[0] for value in changed.values())
+    if max_lines is not None and total > max_lines:
+        violations.append(f"changed {total} lines, limit is {max_lines}")
+    return violations
+
+
+# ---- finalize and main ------------------------------------------------------
+
+def needs_human(result, reason):
+    """Return a needs_human copy of result (or a new one) that keeps the bundle's summary."""
+    result = dict(result or {})
+    original = result.get("summary") if isinstance(result.get("summary"), str) else ""
+    note = f"Needs human: {reason}"
+    result["status"] = "needs_human"
+    result["summary"] = f"{original}\n\n{note}" if original else note
+    result.pop("next", None)
+    return result
+
+
+def finalize(result, problems, out_dir):
+    """Turn problems into needs_human, write out/result.json, return the final result."""
+    if problems:
+        result = needs_human(result, "; ".join(problems))
+    path = Path(out_dir) / "result.json"
+    path.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    return result
+
+
+def _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir):
+    bundle_dir = resolve_bundle(bundle_ref, workspace, engine_path)
+    manifest = load_manifest(bundle_dir)
+    try:
+        input_obj = json.loads(Path(input_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise FactoryError(f"Cannot read input JSON {input_path}: {exc}")
+    if not isinstance(input_obj, dict):
+        raise FactoryError("Input JSON must be an object")
+    check_inputs(manifest, input_obj)
+
+    paths = prepare_run(manifest, input_obj, bundle_dir, run_dir)
+    copy_agents_and_skills(manifest, bundle_dir, workspace)
+    permissions = manifest.get("permissions") or {}
+    before = workspace_changes(workspace) if _has_limits(permissions) else {}
+
+    code = run_adapter(manifest, bundle_dir, workspace, paths, engine_path, model)
+    print(f"adapter {manifest['runtime']['agent']} exited with {code}")
+
+    result_path = paths["out_dir"] / "result.json"
+    result, problems = validate_result(result_path)
+    if problems:
+        return finalize(result, problems, paths["out_dir"])
+
+    if result["status"] == "success":
+        checks = run_checks(manifest, bundle_dir, workspace, paths["out_dir"], result_path, paths["input_file"])
+        if checks:
+            result["checks"] = list(result.get("checks") or []) + checks
+        failed = [c["name"] for c in checks if not c["passed"]]
+        if failed:
+            problems.append("check(s) failed: " + ", ".join(failed))
+        problems += enforce_permissions(permissions, workspace, before)
+    return finalize(result, problems, paths["out_dir"])
+
+
+def run_bundle(bundle_ref, input_path, engine_path, workspace, model="", runner_temp=None):
+    """Run a bundle and always leave a result. Return (result_path, result)."""
+    try:
+        name = parse_ref(bundle_ref)[0]
+    except FactoryError:
+        name = "unknown"
+    run_dir = Path(runner_temp or tempfile.gettempdir()) / "factory-run" / name
+    try:
+        result = _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir)
+    except FactoryError as exc:
+        result = needs_human(None, str(exc))
+    except Exception as exc:  # last resort: never crash the workflow
+        result = needs_human(None, f"unexpected error: {type(exc).__name__}: {exc}")
+    if not (run_dir / "out" / "result.json").is_file() or result.get("status") == "needs_human":
+        (run_dir / "out").mkdir(parents=True, exist_ok=True)
+        finalize(result, [], run_dir / "out")
+    return run_dir / "out" / "result.json", result
+
+
+def _write_outputs(path, outputs):
+    with open(path, "a", encoding="utf-8") as f:
+        for key, value in outputs.items():
+            delimiter = "EOF_" + uuid.uuid4().hex
+            f.write(f"{key}<<{delimiter}\n{value}\n{delimiter}\n")
+
+
+def main():
+    result_path, result = run_bundle(
+        os.environ.get("BUNDLE", ""),
+        os.environ.get("INPUT_PATH", ""),
+        os.environ.get("ENGINE_PATH") or str(ENGINE_DEFAULT),
+        os.environ.get("WORKSPACE") or os.environ.get("GITHUB_WORKSPACE") or os.getcwd(),
+        os.environ.get("MODEL", ""),
+        os.environ.get("RUNNER_TEMP"),
+    )
+    outputs = {
+        "result_path": str(result_path),
+        "status": result["status"],
+        "next_stage": result.get("next", ""),
+        "summary": result.get("summary", ""),
+    }
+    github_output = os.environ.get("GITHUB_OUTPUT")
+    if github_output:
+        _write_outputs(github_output, outputs)
+    print(f"bundle {os.environ.get('BUNDLE')}: {outputs['status']} - {outputs['summary']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
