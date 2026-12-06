@@ -1,0 +1,11 @@
+{
+  "status": "needs_human",
+  "labels": [
+    "type:feature",
+    "app:shop",
+    "tier:1"
+  ],
+  "questions_contain": [
+    "Looks like a duplicate of #7"
+  ]
+}

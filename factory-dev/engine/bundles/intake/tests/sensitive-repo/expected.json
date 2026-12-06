@@ -1,0 +1,14 @@
+{
+  "status": "success",
+  "labels": [
+    "type:chore",
+    "app:shop",
+    "tier:2"
+  ],
+  "next": "spec-drafting",
+  "outputs": {
+    "type": "chore",
+    "app": "shop",
+    "tier": 2
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "work_item": {
+    "number": 12,
+    "title": "Wishlist sharing",
+    "labels": [],
+    "author": "cy",
+    "body": "### App\n\nshop\n\n### What problem are we solving, and for whom?\n\nShoppers want to share wishlists.\n\n### How will we know it works?\n\n_No response_"
+  },
+  "config": {
+    "apps": [
+      {
+        "name": "shop",
+        "criticality": "medium",
+        "repos": [
+          {
+            "name": "acme/shop",
+            "stack": "node"
+          }
+        ]
+      },
+      {
+        "name": "billing",
+        "criticality": "medium",
+        "repos": [
+          {
+            "name": "acme/billing",
+            "stack": "node"
+          }
+        ]
+      }
+    ],
+    "policies": {
+      "risk_tiers": {
+        "tier0": [
+          "dependency-patch",
+          "typo",
+          "config-value"
+        ]
+      }
+    }
+  },
+  "stage": "intake",
+  "bundle": {
+    "name": "intake",
+    "version": "1.0.0"
+  },
+  "run_url": "https://example.test/run/1"
+}

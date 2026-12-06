@@ -1,0 +1,48 @@
+{
+  "work_item": {
+    "number": 13,
+    "title": "Export orders to CSV",
+    "labels": [],
+    "author": "di",
+    "body": "### What problem are we solving, and for whom?\n\nFinance needs exports.\n\n### How will we know it works?\n\nA CSV downloads with all orders."
+  },
+  "config": {
+    "apps": [
+      {
+        "name": "shop",
+        "criticality": "medium",
+        "repos": [
+          {
+            "name": "acme/shop",
+            "stack": "node"
+          }
+        ]
+      },
+      {
+        "name": "billing",
+        "criticality": "medium",
+        "repos": [
+          {
+            "name": "acme/billing",
+            "stack": "node"
+          }
+        ]
+      }
+    ],
+    "policies": {
+      "risk_tiers": {
+        "tier0": [
+          "dependency-patch",
+          "typo",
+          "config-value"
+        ]
+      }
+    }
+  },
+  "stage": "intake",
+  "bundle": {
+    "name": "intake",
+    "version": "1.0.0"
+  },
+  "run_url": "https://example.test/run/1"
+}

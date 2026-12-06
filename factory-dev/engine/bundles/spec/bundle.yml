@@ -1,0 +1,47 @@
+# spec: turns an intake-classified work item into spec.md + slices.json for human approval (gate 1).
+name: spec
+version: 1.0.0
+stage: spec
+description: Explores the target code (read-only) and writes a spec and vertical slices for a feature or chore, listing open questions instead of guessing.
+
+runtime:
+  agent: claude-code
+  model_role: planner
+  max_turns: 60
+  timeout_minutes: 30
+
+prompt: prompt.md                 # {{work_item}}, {{config}}, {{review_comments}}
+
+agents:
+  - agents/spec-explorer.md
+
+skills:
+  - skills/spec-writing
+
+inputs:
+  required: [work_item, config]
+  optional: [review_comments]
+
+outputs:
+  produces: [outputs, questions]  # outputs.spec_dir, outputs.title
+
+permissions:
+  repos: factory
+  can_edit:
+    deny_paths:
+      - ".github/workflows/**"
+      - "**/.env*"
+      - "**/*.pem"
+  max_files_changed: 6
+  max_lines_changed: 1000
+
+tools:
+  shell: allowlist                # read-only commands
+  network: model-only
+
+checks:
+  - spec_lint
+
+tests:
+  - tests/good
+  - tests/bad-missing-section

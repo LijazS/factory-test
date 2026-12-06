@@ -1,0 +1,41 @@
+{
+  "work_item": {
+    "number": 9,
+    "title": "Login fails for plus addresses",
+    "body": "### What happened?\n\nLogin returns 500 for emails with a plus sign.\n\n### Steps to reproduce\n\n1. Open /login\n2. Enter a+b@example.com\n\n### Priority\n\nhigh",
+    "labels": [
+      "type:bug",
+      "stage:intake"
+    ],
+    "author": "bo"
+  },
+  "config": {
+    "apps": [
+      {
+        "name": "juice-shop",
+        "criticality": "low",
+        "repos": [
+          {
+            "name": "acme/juice-shop",
+            "stack": "node"
+          }
+        ]
+      }
+    ],
+    "policies": {
+      "risk_tiers": {
+        "tier0": [
+          "dependency-patch",
+          "typo",
+          "config-value"
+        ]
+      }
+    }
+  },
+  "stage": "intake",
+  "bundle": {
+    "name": "intake",
+    "version": "1.0.0"
+  },
+  "run_url": "https://example.test/run/1"
+}
