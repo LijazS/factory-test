@@ -31,7 +31,7 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 023 | Receipts and a hash-chained activity log on a protected branch | Decided |
 | 024 | Stop the line = repository variable + cancel runs | Decided |
 | 025 | Approving directly inside Slack | Deferred |
-| 026 | Build in `factory-dev/` inside this repo until the Phase 7 split | Proposed |
+| 026 | Build in `factory-dev/` inside this repo, four parts (engine, dashboard, github-app, template) until the Phase 7 split | Decided |
 
 ---
 
@@ -322,12 +322,12 @@ GitHub-specific code is isolated in `app-token`, `checkout-targets`, `set-status
 
 ---
 
-## ADR-026 — Where the build code lives (Proposed)
+## ADR-026 — Where the build code lives
 
-**Status.** Proposed
+**Status.** Decided
 **Context.** PLAN Phase 0 calls for one repo holding the engine and a factory folder, split in Phase 7. The design docs and agent instructions live in this repo.
 **Options.** 1. Build in a `factory-dev/` folder in this repo. 2. Start a separate `factory-dev` repo now.
-**Decision.** Option 1, until the user confirms or changes it.
+**Decision.** Option 1, with four separate folders: `engine/`, `dashboard/` (Pages), `github-app/` (manifest and sign-in helper) and `template/` (client factory repo). At Phase 7, `engine`, `dashboard` and `github-app` ship as `factory-engine`, and `template` as `factory-template`. CI/CD and release SOPs: RELEASE.md.
 **Why.** Agents see the design docs, plan, progress and ADRs next to the code; one repo to push.
 **Trade-offs.** The repo mixes docs and code until Phase 7; revisit then, when the engine and template are split out.
 

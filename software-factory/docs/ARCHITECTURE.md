@@ -128,6 +128,8 @@ factory-engine/
 └── docs/
 ```
 
+> During development the engine, dashboard (`ui/`), App files and template live as four separate folders in `factory-dev/` (ADR-026), and are packaged into this layout at release. See RELEASE.md.
+
 ### 3.2 Engine mirror — in the client org
 
 GitHub only lets a workflow call a **private** reusable workflow from a repo in the **same organisation or enterprise** (when that repo allows access). It cannot call a private repo in another organisation. So the client gets a private copy of the engine in their own org:

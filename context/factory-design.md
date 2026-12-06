@@ -14,6 +14,7 @@ The GitHub-native design of the factory. Start at `software-factory/README.md` f
 | `docs/DASHBOARD.md` | Pages dashboard: sign-in, every screen and action, roles, security |
 | `docs/UI-FEATURE-MAP.md` | Every prototype feature mapped to how the dashboard delivers it |
 | `docs/DECISIONS.md` | Architecture decision records (ADRs) and open questions |
+| `docs/RELEASE.md` | CI/CD, versioning, release and upgrade SOPs |
 | `docs/PLAN.md` | Phased build plan (Phase 0 to 7, plus 4b Sensors), metrics, risks |
 | `docs/CLIENT-SETUP.md` | Client onboarding steps |
 | `examples/` | `factory.yml`, workflows, `bundle.yml`, issue template, GitHub App manifest, sign-in helper, pen-test authorization |
