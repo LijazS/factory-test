@@ -56,12 +56,12 @@ flowchart LR
 
 **Goal:** a request becomes an approved spec through a PR.
 
-- [ ] `bundle-runner` v0: load bundle, run Claude Code headless, validate `result.json`, enforce timeout/turns.
-- [ ] `intake` bundle: parse forms, classify type/tier, dedupe.
-- [ ] `spec` bundle: spec.md + slices.json; spec lint check.
-- [ ] Spec PR creation, `CODEOWNERS` on `specs/**`, branch protection.
-- [ ] `/factory spec` comment command (permission-checked).
-- [ ] Model via Bedrock with OIDC (or API key for dev).
+- [x] `bundle-runner` v0: load bundle, run Claude Code headless, validate `result.json`, enforce timeout/turns.
+- [x] `intake` bundle: parse forms, classify type/tier, dedupe.
+- [x] `spec` bundle: spec.md + slices.json; spec lint check.
+- [x] Spec PR creation, `CODEOWNERS` on `specs/**`, branch protection. (Branch protection is applied by the `setup` workflow in Phase 7; set it by hand for the pilot.)
+- [x] `/factory spec` comment command (permission-checked).
+- [x] Model via Bedrock with OIDC (or API key for dev). (API key now: `ANTHROPIC_API_KEY` secret; Bedrock OIDC when a client needs it.)
 
 **Exit test:** 10 real requests → 10 spec PRs; at least 7 merged with only minor edits. Record time-to-spec and cost per spec.
 
