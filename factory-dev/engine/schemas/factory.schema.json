@@ -4,89 +4,205 @@
   "title": "factory.yml",
   "description": "The one file that differs per client. Required sections are strict; optional sections are checked for shape only and grow phase by phase.",
   "type": "object",
-  "required": ["version", "engine", "github_app", "apps"],
+  "required": [
+    "version",
+    "engine",
+    "github_app",
+    "apps"
+  ],
   "additionalProperties": false,
   "properties": {
-    "version": { "const": 1 },
+    "version": {
+      "const": 1
+    },
     "engine": {
       "type": "object",
-      "required": ["ref"],
+      "required": [
+        "ref"
+      ],
       "additionalProperties": false,
       "properties": {
-        "ref": { "type": "string", "pattern": "^v[0-9]+(\\.[0-9]+){0,2}$|^main$" }
+        "ref": {
+          "type": "string",
+          "pattern": "^v[0-9]+(\\.[0-9]+){0,2}$|^main$"
+        }
       }
     },
     "github_app": {
       "type": "object",
-      "required": ["app_id_secret", "private_key_secret"],
+      "required": [
+        "app_id_secret",
+        "private_key_secret"
+      ],
       "additionalProperties": false,
       "properties": {
-        "app_id_secret": { "$ref": "#/$defs/secretName" },
-        "private_key_secret": { "$ref": "#/$defs/secretName" },
-        "client_id": { "type": "string" }
+        "app_id_secret": {
+          "$ref": "#/$defs/secretName"
+        },
+        "private_key_secret": {
+          "$ref": "#/$defs/secretName"
+        },
+        "client_id": {
+          "type": "string"
+        }
       }
     },
-    "dashboard": { "type": "object" },
+    "dashboard": {
+      "type": "object"
+    },
     "apps": {
       "type": "array",
       "minItems": 1,
-      "items": { "$ref": "#/$defs/app" }
+      "items": {
+        "$ref": "#/$defs/app"
+      }
     },
-    "models": { "type": "object" },
-    "company_rules": { "type": "array", "items": { "type": "string" } },
+    "models": {
+      "type": "object"
+    },
+    "company_rules": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "bundles": {
       "type": "object",
       "additionalProperties": {
         "type": "object",
-        "required": ["use"],
-        "properties": { "use": { "type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9-]+@[0-9]+$" } }
+        "required": [
+          "use"
+        ],
+        "properties": {
+          "use": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+/[a-z0-9-]+@[0-9]+$"
+          }
+        }
       }
     },
     "policies": {
       "type": "object",
       "properties": {
-        "mode": { "enum": ["shadow", "live", "paused"] }
+        "mode": {
+          "enum": [
+            "shadow",
+            "live",
+            "paused"
+          ]
+        }
       }
     },
-    "intake": { "type": "object" },
-    "runners": { "type": "object" },
+    "intake": {
+      "type": "object"
+    },
+    "runners": {
+      "type": "object"
+    },
     "budgets": {
       "type": "object",
       "properties": {
-        "per_run_usd": { "type": "number", "minimum": 0 },
-        "per_month_usd": { "type": "number", "minimum": 0 }
+        "per_run_usd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "per_month_usd": {
+          "type": "number",
+          "minimum": 0
+        }
       }
     },
-    "schedules": { "type": "object", "additionalProperties": { "type": "string" } },
-    "notifications": { "type": "object" }
+    "schedules": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number"
+        ]
+      },
+      "description": "Cron strings per lane, plus stuck_hours (number, default 24) used by reconcile."
+    },
+    "notifications": {
+      "type": "object"
+    }
   },
   "$defs": {
-    "secretName": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+    "secretName": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+    },
     "app": {
       "type": "object",
-      "required": ["name", "repos"],
+      "required": [
+        "name",
+        "repos"
+      ],
       "properties": {
-        "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
-        "owners": { "type": "array", "items": { "type": "string" } },
-        "criticality": { "enum": ["critical", "high", "medium", "low"] },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "owners": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "criticality": {
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low"
+          ]
+        },
         "autonomy": {
           "type": "object",
-          "properties": { "mode": { "enum": ["watch", "propose", "open-prs", "pass-on-its-own"] } }
+          "properties": {
+            "mode": {
+              "enum": [
+                "watch",
+                "propose",
+                "open-prs",
+                "pass-on-its-own"
+              ]
+            }
+          }
         },
         "repos": {
           "type": "array",
           "minItems": 1,
           "items": {
             "type": "object",
-            "required": ["name"],
+            "required": [
+              "name"
+            ],
             "properties": {
-              "name": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
-              "stack": { "type": "string" },
-              "paths": { "type": "array", "items": { "type": "string" } },
-              "build": { "type": "string" },
-              "test": { "type": "string" },
-              "lint": { "type": "string" },
-              "sensitive": { "type": "boolean" }
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+              },
+              "stack": {
+                "type": "string"
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "build": {
+                "type": "string"
+              },
+              "test": {
+                "type": "string"
+              },
+              "lint": {
+                "type": "string"
+              },
+              "sensitive": {
+                "type": "boolean"
+              }
             }
           }
         }
