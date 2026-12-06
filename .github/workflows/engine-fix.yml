@@ -1,0 +1,405 @@
+# Engine: fix (reusable). Dev copy; the release pipeline moves it to factory-engine as fix.yml.
+# Runs the bugfix bundle (Claude Code) for a bug, vulnerability or pen-test finding, opens the code pull request
+# and moves the item to code-review (gate 2). Mode revise re-runs the bundle on an open factory/ pull request.
+# Phase 2 fixes inside the factory repo only (ADR-030).
+name: engine-fix
+
+on:
+  workflow_call:
+    inputs:
+      issue_number:
+        description: Issue to fix. May be empty in mode revise when pr_number is given (the issue is parsed from the branch name).
+        type: string
+        required: false
+        default: ''
+      mode:
+        description: build (first fix) or revise (update the open pull request from feedback)
+        type: string
+        default: build
+      requested_by:
+        description: Login of the person who asked (comment trigger). Checked for write access. Empty skips the check.
+        type: string
+        default: ''
+      config_path:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+      review_comments:
+        description: Feedback for the agent, for example the comment that asked for the run. A leading "/factory revise" is removed.
+        type: string
+        default: ''
+      pr_number:
+        description: Pull request to revise (mode revise). Empty finds the open factory/<issue>-* pull request.
+        type: string
+        default: ''
+    secrets:
+      ANTHROPIC_API_KEY:
+        description: Model key for the bugfix bundle
+        required: false
+
+jobs:
+  # Works out the issue, the pull request branch and the default branch before anything is checked out,
+  # so the fix job can use the issue number in its concurrency group.
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      skip: ${{ steps.resolve.outputs.skip }}
+      issue: ${{ steps.resolve.outputs.issue }}
+      base: ${{ steps.resolve.outputs.base }}
+      branch: ${{ steps.resolve.outputs.branch }}
+      slug: ${{ steps.resolve.outputs.slug }}
+      pr_number: ${{ steps.resolve.outputs.pr_number }}
+    steps:
+      - name: Resolve the work item
+        id: resolve
+        uses: actions/github-script@v7
+        env:
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          MODE: ${{ inputs.mode }}
+        with:
+          script: |
+            const repo = context.repo;
+            const { ISSUE_NUMBER, PR_NUMBER, MODE } = process.env;
+            if (!['build', 'revise'].includes(MODE)) throw new Error(`mode must be build or revise, got "${MODE}"`);
+
+            const skip = (why) => {
+              core.notice(`Nothing to do: ${why}`);
+              core.setOutput('skip', 'true');
+            };
+            const POSITIVE = /^[1-9][0-9]*$/;
+            let issue = ISSUE_NUMBER || '';
+            let branch = '';
+            let slug = '';
+            let prNumber = '';
+
+            const { data: repoData } = await github.rest.repos.get({ ...repo });
+
+            if (MODE === 'revise') {
+              let pr;
+              if (PR_NUMBER) {
+                if (!POSITIVE.test(PR_NUMBER)) throw new Error(`pr_number must be a positive integer, got "${PR_NUMBER}"`);
+                pr = (await github.rest.pulls.get({ ...repo, pull_number: Number(PR_NUMBER) })).data;
+              } else {
+                if (!POSITIVE.test(issue)) throw new Error('Revise needs pr_number or issue_number');
+                const open = await github.paginate(github.rest.pulls.list, { ...repo, state: 'open', per_page: 100 });
+                pr = open.find((p) => p.head.ref.startsWith(`factory/${issue}-`));
+                if (!pr) return skip(`no open factory/${issue}-* pull request to revise`);
+              }
+              if (pr.state !== 'open') return skip(`pull request #${pr.number} is not open`);
+              const m = /^factory\/([1-9][0-9]*)-([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(pr.head.ref);
+              if (!m) return skip(`pull request #${pr.number} is not a factory/<issue>-<slug> branch`);
+              if (!pr.head.repo || pr.head.repo.full_name !== `${repo.owner}/${repo.repo}`) {
+                throw new Error(`Pull request #${pr.number} comes from another repository`);
+              }
+              if (issue && issue !== m[1]) throw new Error(`Pull request #${pr.number} belongs to issue #${m[1]}, not #${issue}`);
+              issue = m[1];
+              slug = m[2];
+              branch = pr.head.ref;
+              prNumber = String(pr.number);
+            }
+            if (!POSITIVE.test(issue)) throw new Error(`Cannot tell which issue to fix (got "${issue}")`);
+
+            // Features and chores are revised by the build workflow.
+            if (MODE === 'revise') {
+              const { data } = await github.rest.issues.get({ ...repo, issue_number: Number(issue) });
+              const names = data.labels.map((l) => (typeof l === 'string' ? l : l.name));
+              if (!names.some((n) => ['type:bug', 'type:vuln', 'type:pentest'].includes(n))) {
+                return skip(`#${issue} is not a fix; the build workflow revises it`);
+              }
+            }
+
+            core.setOutput('skip', 'false');
+            core.setOutput('issue', issue);
+            core.setOutput('base', repoData.default_branch);
+            core.setOutput('branch', branch);
+            core.setOutput('slug', slug);
+            core.setOutput('pr_number', prNumber);
+
+  fix:
+    needs: resolve
+    if: needs.resolve.outputs.skip == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    concurrency:
+      group: factory-item-${{ needs.resolve.outputs.issue }}
+      cancel-in-progress: false
+    steps:
+      # Checkout comes first because the local actions below live in the checked-out tree.
+      # Always the default branch here; a revise run switches to the pull request branch after the permission check.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check permission
+        if: inputs.requested_by != ''
+        uses: ./factory-dev/engine/actions/check-permission
+        with:
+          actor: ${{ inputs.requested_by }}
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config_path }}
+
+      - name: Switch to the pull request branch
+        if: inputs.mode == 'revise'
+        env:
+          BRANCH: ${{ needs.resolve.outputs.branch }}
+        run: git checkout --detach "refs/remotes/origin/${BRANCH}"
+
+      - name: Prepare bundle input
+        id: prepare
+        uses: actions/github-script@v7
+        env:
+          ISSUE_NUMBER: ${{ needs.resolve.outputs.issue }}
+          MODE: ${{ inputs.mode }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          REVIEW_COMMENTS: ${{ inputs.review_comments }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
+          SLUG: ${{ needs.resolve.outputs.slug }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const repo = context.repo;
+            const fullName = `${repo.owner}/${repo.repo}`;
+            const { ISSUE_NUMBER, MODE, CONFIG_JSON, REVIEW_COMMENTS, PR_NUMBER } = process.env;
+            const number = Number(ISSUE_NUMBER);
+            const config = JSON.parse(CONFIG_JSON);
+
+            // A clean stop: the status step reports it and the later steps are skipped.
+            const stop = (message) => {
+              core.setOutput('proceed', 'false');
+              core.setOutput('stop_message', message);
+            };
+
+            const { data: issue } = await github.rest.issues.get({ ...repo, issue_number: number });
+            if (issue.pull_request) throw new Error(`#${number} is a pull request, not an issue`);
+            const labels = issue.labels.map((l) => (typeof l === 'string' ? l : l.name));
+
+            // The status comment keeps the stage details in a hidden JSON block (see set-status).
+            const META_PREFIX = '<!-- factory:meta ';
+            const META_SUFFIX = ' -->';
+            const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: number, per_page: 100 });
+            const status = comments.find((c) => c.user && c.user.type === 'Bot' && c.body && c.body.includes('<!-- factory:status -->'));
+            let meta = {};
+            if (status) {
+              const start = status.body.lastIndexOf(META_PREFIX);
+              const end = start === -1 ? -1 : status.body.indexOf(META_SUFFIX, start);
+              if (end !== -1) {
+                try {
+                  const value = JSON.parse(status.body.slice(start + META_PREFIX.length, end));
+                  if (value && typeof value === 'object' && !Array.isArray(value)) meta = value;
+                } catch (e) {
+                  core.warning('Could not read the status comment metadata; continuing without it');
+                }
+              }
+            }
+
+            // The app: the one the intake chose, else the only app.
+            const apps = config.apps || [];
+            const labelApp = labels.find((n) => n.startsWith('app:'));
+            const appName = meta.app || (labelApp ? labelApp.slice(4) : '');
+            let app;
+            if (appName) {
+              app = apps.find((a) => a.name === appName);
+              if (!app) return stop(`App "${appName}" is not in factory.yml.`);
+            } else if (apps.length === 1) {
+              app = apps[0];
+            } else {
+              return stop('More than one app is configured and the work item has no app. Add an app:<name> label and run again.');
+            }
+
+            // ADR-030: Phase 2 only fixes in the repository this workflow runs in.
+            const target = (app.repos || []).find((r) => String(r.name).toLowerCase() === fullName.toLowerCase());
+            if (!target) {
+              const names = (app.repos || []).map((r) => r.name).join(', ') || 'none';
+              return stop(`App "${app.name}" has no repo equal to ${fullName} (repos: ${names}). Phase 2 fixes only inside the factory repo (ADR-030); other repos need the GitHub App (Phase 3).`);
+            }
+
+            // Feedback: the asking comment plus, for a revise, the pull request's review comments.
+            const lines = [];
+            const asked = (REVIEW_COMMENTS || '').replace(/^\s*\/factory (build|revise|fix)\b/, '').trim();
+            if (asked) lines.push(asked);
+            if (MODE === 'revise' && PR_NUMBER) {
+              const pull_number = Number(PR_NUMBER);
+              const human = (c) => c.user && c.user.type !== 'Bot';
+              const inline = await github.paginate(github.rest.pulls.listReviewComments, { ...repo, pull_number, per_page: 100 });
+              for (const c of inline.filter(human)) {
+                const line = c.line || c.original_line;
+                lines.push(`${c.path}${line ? `:${line}` : ''} (${c.user.login}): ${c.body}`);
+              }
+              const reviews = await github.paginate(github.rest.pulls.listReviews, { ...repo, pull_number, per_page: 100 });
+              for (const r of reviews.filter(human)) {
+                if (r.body && r.body.trim()) lines.push(`Review by ${r.user.login} (${r.state}): ${r.body.trim()}`);
+              }
+            }
+            const reviewComments = lines.join('\n\n').slice(0, 20000);
+
+            const typeLabel = labels.find((n) => n.startsWith('type:'));
+            const input = {
+              work_item: {
+                number: issue.number,
+                title: issue.title,
+                body: issue.body || '',
+                labels,
+                author: issue.user ? issue.user.login : '',
+              },
+              config,
+              run_url: `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${context.runId}`,
+              app,
+              repo: target,
+              mode: MODE,
+              review_comments: reviewComments,
+            };
+            fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'fix-input.json'), JSON.stringify(input));
+            core.setOutput('proceed', 'true');
+            core.setOutput('bundle', (config.bundles && config.bundles.bugfix && config.bundles.bugfix.use) || 'core/bugfix@1');
+            core.setOutput('title', issue.title);
+            core.setOutput('type', typeLabel ? typeLabel.slice(5) : 'bug');
+            core.setOutput('app', app.name);
+
+      - name: Report a clean stop
+        if: steps.prepare.outcome == 'success' && steps.prepare.outputs.proceed != 'true'
+        uses: ./factory-dev/engine/actions/set-status
+        with:
+          issue: ${{ needs.resolve.outputs.issue }}
+          stage: fixing
+          message: ${{ steps.prepare.outputs.stop_message }}
+          labels: stage:needs-human
+
+      # Bundles must leave their changes uncommitted; publish builds the commit on top of this sha.
+      - name: Record the starting commit
+        id: parent
+        if: steps.prepare.outputs.proceed == 'true'
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set status
+        if: steps.prepare.outputs.proceed == 'true'
+        uses: ./factory-dev/engine/actions/set-status
+        with:
+          issue: ${{ needs.resolve.outputs.issue }}
+          stage: fixing
+          message: ${{ inputs.mode == 'revise' && 'The agent is revising the fix.' || 'The agent is working on the fix.' }}
+
+      - name: Set up Node
+        if: steps.prepare.outputs.proceed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Claude Code CLI
+        if: steps.prepare.outputs.proceed == 'true'
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Run bugfix bundle
+        id: bundle
+        if: steps.prepare.outputs.proceed == 'true'
+        uses: ./factory-dev/engine/actions/bundle-runner
+        env:
+          # The claude-code adapter reads the key from the environment.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        with:
+          bundle: ${{ steps.prepare.outputs.bundle }}
+          input-json: ${{ runner.temp }}/fix-input.json
+
+      - name: Open or update the pull request
+        id: publish
+        if: steps.prepare.outputs.proceed == 'true' && steps.bundle.outputs.status == 'success'
+        uses: ./factory-dev/engine/actions/publish
+        with:
+          result: ${{ steps.bundle.outputs.result_path }}
+          kind: code-pr
+          issue: ${{ needs.resolve.outputs.issue }}
+          title: ${{ steps.prepare.outputs.title }}
+          type: ${{ steps.prepare.outputs.type }}
+          slug: ${{ needs.resolve.outputs.slug }}
+          parent-sha: ${{ steps.parent.outputs.sha }}
+          draft: ${{ steps.config.outputs.policy_mode == 'shadow' }}
+
+      - name: Decide status
+        id: decide
+        if: steps.prepare.outputs.proceed == 'true'
+        uses: actions/github-script@v7
+        env:
+          RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
+          BUNDLE_STATUS: ${{ steps.bundle.outputs.status }}
+          PR_NUMBER: ${{ steps.publish.outputs.pr_number }}
+          PR_URL: ${{ steps.publish.outputs.pr_url }}
+          PR_BRANCH: ${{ steps.publish.outputs.branch }}
+          APP: ${{ steps.prepare.outputs.app }}
+        with:
+          script: |
+            const fs = require('fs');
+            const result = JSON.parse(fs.readFileSync(process.env.RESULT_PATH, 'utf8'));
+            const questions = result.questions || [];
+            if (process.env.BUNDLE_STATUS === 'success') {
+              core.setOutput('stage', 'code-review');
+              core.setOutput('labels', '');
+              core.setOutput('message', `Pull request ready for review: ${process.env.PR_URL}\n\n${result.summary || ''}`.trim());
+              core.setOutput('meta', JSON.stringify({
+                prs: [Number(process.env.PR_NUMBER)],
+                branch: process.env.PR_BRANCH,
+                app: process.env.APP,
+              }));
+            } else {
+              let message = result.summary || 'The fix run did not finish.';
+              if (questions.length) message += '\n\n' + questions.map((q) => `- ${q}`).join('\n');
+              core.setOutput('stage', 'fixing');
+              core.setOutput('labels', 'stage:needs-human');
+              core.setOutput('message', message);
+              core.setOutput('meta', '');
+            }
+
+      - name: Set final status
+        if: steps.prepare.outputs.proceed == 'true'
+        uses: ./factory-dev/engine/actions/set-status
+        with:
+          issue: ${{ needs.resolve.outputs.issue }}
+          stage: ${{ steps.decide.outputs.stage }}
+          message: ${{ steps.decide.outputs.message }}
+          labels: ${{ steps.decide.outputs.labels }}
+          meta: ${{ steps.decide.outputs.meta }}
+
+      # The publish step fails with a plain reason in the run log (no changes, branch moved ...).
+      - name: Report a publish failure
+        if: failure() && steps.publish.outcome == 'failure'
+        uses: ./factory-dev/engine/actions/set-status
+        with:
+          issue: ${{ needs.resolve.outputs.issue }}
+          stage: fixing
+          message: The fix finished but the pull request could not be published (for example no changes, or the branch moved). See the run link for the reason.
+          labels: stage:needs-human
+
+      # The runner normally reports problems through the result. This covers a crash.
+      # steps.config succeeds only after the permission check passed, so strangers cannot trigger it.
+      - name: Report a crashed run
+        if: failure() && steps.config.outcome == 'success' && steps.publish.outcome != 'failure'
+        uses: ./factory-dev/engine/actions/set-status
+        with:
+          issue: ${{ needs.resolve.outputs.issue }}
+          stage: fixing
+          message: The fix run crashed before it finished. See the run link for details.
+          labels: stage:needs-human
+
+      - name: Upload run files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-fix-${{ needs.resolve.outputs.issue }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/factory-run
+          retention-days: 14
+          if-no-files-found: ignore

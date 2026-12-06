@@ -21,6 +21,14 @@ else
   echo "skipped (no node test files in factory-dev/engine/tests)"
 fi
 
+step "Dashboard tests"
+if compgen -G "factory-dev/dashboard/tests/*.test.js" >/dev/null; then
+  node --test "factory-dev/dashboard/tests/*.test.js"
+  bash factory-dev/dashboard/tests/check-site-files.sh factory-dev/dashboard --source
+else
+  echo "skipped (no test files in factory-dev/dashboard/tests)"
+fi
+
 step "Schema and configs"
 python3 - <<'PY'
 import json, sys
@@ -31,7 +39,7 @@ schema = json.load(open("factory-dev/engine/schemas/factory.schema.json"))
 Draft7Validator.check_schema(schema)
 print("schema: valid draft-07")
 bad = False
-for path in ["factory-dev/template/factory.yml", "software-factory/examples/factory.yml"]:
+for path in ["factory-dev/template/factory.yml", "factory-dev/dogfood/factory.yml", "software-factory/examples/factory.yml"]:
     errors = list(Draft7Validator(schema).iter_errors(yaml.safe_load(open(path))))
     for e in errors:
         print(f"{path}: {'/'.join(map(str, e.path))}: {e.message}")

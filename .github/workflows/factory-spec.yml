@@ -31,7 +31,7 @@ jobs:
       issue_number: ${{ inputs.issue_number || github.event.issue.number }}
       # Dispatch already needs write access; a comment can come from anyone, so the engine checks the commenter.
       requested_by: ${{ github.event_name == 'issue_comment' && github.actor || '' }}
-      config_path: factory-dev/template/factory.yml
+      config_path: factory-dev/dogfood/factory.yml
       # The engine strips the leading "/factory spec" and uses the rest as reviewer feedback.
       review_comments: ${{ github.event_name == 'issue_comment' && github.event.comment.body || '' }}
     secrets: inherit

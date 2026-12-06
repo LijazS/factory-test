@@ -1,0 +1,31 @@
+# Dogfood config: this repo runs its own factory (ADR-030).
+# Callers in .github/workflows/factory-*.yml point here; clients use their own factory.yml from the template.
+
+version: 1
+
+engine:
+  ref: main
+
+github_app:
+  app_id_secret: FACTORY_APP_ID
+  private_key_secret: FACTORY_APP_PRIVATE_KEY
+
+apps:
+  - name: factory
+    criticality: low
+    autonomy:
+      mode: open-prs
+    repos:
+      - name: lijaz-s/factory-ui-eg
+        stack: python
+        test: bash factory-dev/scripts/check.sh
+
+policies:
+  mode: shadow
+  limits:
+    max_files_changed: 40
+    max_lines_changed: 800
+
+budgets:
+  per_run_usd: 5
+  per_month_usd: 100

@@ -49,7 +49,7 @@ jobs:
           Draft7Validator.check_schema(schema)
           print("schema: valid draft-07")
           bad = 0
-          for path in ["factory-dev/template/factory.yml", "software-factory/examples/factory.yml"]:
+          for path in ["factory-dev/template/factory.yml", "factory-dev/dogfood/factory.yml", "software-factory/examples/factory.yml"]:
               errors = list(Draft7Validator(schema).iter_errors(yaml.safe_load(open(path))))
               for e in errors:
                   print(f"{path}: {'/'.join(map(str, e.path))}: {e.message}")
