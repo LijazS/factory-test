@@ -10,7 +10,7 @@ The single place to see where the build is. Updated at the end of every phase an
 |---|---|---|---|---|---|
 | 0 | Skeleton and decisions | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #2) |
 | 1 | Intake + spec | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #5) |
-| 2 | Build in a single repo + read-only UI | Not started | | | |
+| 2 | Build in a single repo + read-only UI | In progress | 2026-12-07 | | |
 | 3 | Multi-repo, GitHub App, reconciler | Not started | | | |
 | 4 | Vuln-scan + sec-fix | Not started | | | |
 | 4b | Sensors: the factory starts its own work | Not started | | | |

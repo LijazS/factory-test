@@ -2,6 +2,10 @@
 
 The fixed interfaces between engine parts. Change a contract only with an ADR, and update every part that uses it in the same change. Design background: ARCHITECTURE.md §8, BUNDLES.md §1.
 
+## 0. Phase 2 scope
+
+App code lives in the factory repo itself (single repo, dogfood). `apps[].repos[].name` equal to the current repo means "this repo"; other repos need the GitHub App and arrive in Phase 3 (ADR-030).
+
 ## 1. Bundle folder
 
 ```
@@ -38,7 +42,7 @@ The runner creates `$RUNNER_TEMP/factory-run/<bundle>/` containing `input.json`,
 
 `input.json` = the object the workflow passes in, plus `stage` and `bundle` {name, version} added by the runner. Workflows always include:
 `work_item` {`number`, `title`, `body`, `labels` [], `author`}, `config` (the full factory.yml as JSON), `run_url`.
-Stage-specific keys are added by the stage workflow (for example `review_comments`).
+Stage-specific keys are added by the stage workflow (for example `review_comments`). Build and fix stages add `app` (the app object from config), `repo` (the repo object, with build/test/lint commands), `spec_dir` and `slices` (build), `mode` (`build` or `revise`).
 
 ## 5. Runtime adapters
 
@@ -55,7 +59,7 @@ Required: `status` (success|needs_human|failed), `summary` (string).
 Optional: `next` (next stage value, e.g. `spec-review`), `outputs` (object; bundle-specific, e.g. `{"spec_dir": "specs/0042-coupons"}`),
 `labels` (array of label names to add, e.g. `tier:1`, `app:shop`), `questions` (array of strings for a human),
 `changes` [{repo, branch, pr}], `findings` [{fingerprint, severity, title, evidence}], `checks` [{name, passed, detail}],
-`metrics` {input_tokens, output_tokens, cost_usd, duration_s}.
+`metrics` {input_tokens, output_tokens, cost_usd, duration_s}. The claude-code adapter fills `metrics` from the CLI's JSON; the runner turns a run over `budgets.per_run_usd` into `needs_human`.
 
 If the adapter leaves no result, an invalid result, or a check fails, the runner writes `status: needs_human` with the reason, keeping the bundle's summary when there is one.
 
@@ -70,6 +74,13 @@ Steps: resolve → validate bundle.yml and required inputs → prepare run dir a
 Inputs: `result` (path), `kind` (`spec-pr`), `issue`, `token`, `base` (default: repo default branch), `draft` (true|false).
 `spec-pr`: reads `outputs.spec_dir` from the result; commits every file under that folder from the workspace to branch `spec/<issue>-<slug>` through the Git data API (no git push, no `gh`); opens a PR "Spec: <work item title> (#<issue>)" or updates the existing open one for that branch. Idempotent.
 Outputs: `pr_number`, `pr_url`, `branch`.
+
+### 8.1 `code-pr` (Phase 2)
+
+Same inputs, plus env `PARENT_SHA` (the workspace HEAD the bundle started from; required) and optional `SLUG`.
+Collects every file the bundle changed in the workspace (`git status --porcelain`, including untracked and deleted files; never `.claude/`), creates blobs and a tree on top of `PARENT_SHA`, a commit, and moves branch `factory/<issue>-<slug>` to it: create when missing, fast-forward when it exists (no force; a non-fast-forward fails clearly). Slug: `SLUG`, else `outputs.slug`, else from the title.
+PR: title `<type>: <title> (#<issue>)`; body = `outputs.pr_body` (the bundle's "What changed / How it was tested / Slices covered") + summary + `Part of #<issue>`. Open PR for the branch is updated, never duplicated. Draft per `draft`.
+Outputs as above.
 
 ## 9. `check-permission` action
 
