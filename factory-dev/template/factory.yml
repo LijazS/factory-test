@@ -28,3 +28,8 @@ apps:
 
 policies:
   mode: shadow                     # draft PRs only until the factory has a track record
+
+models:
+  # Who reviews the builder's pull requests (engine-review). Use a different vendor than the builder, so one
+  # model's blind spots are not shared. Runtimes available today: claude-code (needs ANTHROPIC_API_KEY).
+  review: { runtime: claude-code, model: "" }   # empty model = the CLI default

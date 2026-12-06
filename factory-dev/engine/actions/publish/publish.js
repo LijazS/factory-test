@@ -10,6 +10,16 @@ const SPEC_DIR_RE = /^specs\/[0-9]{4}-[a-z0-9-]+$/;
 const MAX_FILES = 50;
 const MAX_FILE_BYTES = 1024 * 1024;
 
+const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+// "owner/name" -> {owner, repo}; empty means the repository the workflow runs in.
+function targetRepo(context, input) {
+  if (!input) return context.repo;
+  if (!REPO_RE.test(input) || input.split('/').some((part) => /^\.+$/.test(part))) throw new Error(`repo must look like owner/name, got "${input}"`);
+  const [owner, repo] = input.split('/');
+  return { owner, repo };
+}
+
 // result: parsed result.json. Returns the spec dir, or throws with a clear message.
 function validateResult(result) {
   if (!result || typeof result !== 'object' || Array.isArray(result)) {
@@ -138,7 +148,7 @@ async function openOrUpdatePr({ github, repo, base, branch, title, body, draft }
 
 // One handler per kind. Add later kinds here.
 async function publishSpecPr({ github, context, core, result, issue, env }) {
-  const repo = context.repo;
+  const repo = targetRepo(context, env.repo);
   const specDir = validateResult(result);
   const files = listSpecFiles(env.workspace, specDir);
   const branch = branchFor(issue, specDir);
@@ -204,16 +214,17 @@ function codeBranch(issue, slug) {
   return `factory/${issue}-${slug}`;
 }
 
-function codePrTitle(type, title, issue) {
+// ref is how the work item is written outside the factory repo ("owner/factory#12"); default "#12".
+function codePrTitle(type, title, issue, ref) {
   const t = typeof type === 'string' && /^[a-z][a-z-]{0,19}$/.test(type) ? type : 'feature';
-  return `${t}: ${title} (#${issue})`;
+  return `${t}: ${title} (${ref || `#${issue}`})`;
 }
 
-function codePrBody({ issue, prBody, summary }) {
+function codePrBody({ issue, prBody, summary, ref }) {
   const parts = [];
   if (typeof prBody === 'string' && prBody.trim()) parts.push(prBody.trim().slice(0, MAX_PR_BODY));
   if (summary) parts.push(summary);
-  parts.push(`Part of #${issue}`);
+  parts.push(`Part of ${ref || `#${issue}`}`);
   return parts.join('\n\n') + '\n';
 }
 
@@ -297,7 +308,10 @@ function collectChanges(workspace, parentSha) {
 }
 
 async function publishCodePr({ github, context, core, result, issue, env }) {
-  const repo = context.repo;
+  const repo = targetRepo(context, env.repo);
+  // In another repository a bare #12 would point at that repository's own issue 12.
+  const sameRepo = repo.owner.toLowerCase() === context.repo.owner.toLowerCase() && repo.repo.toLowerCase() === context.repo.repo.toLowerCase();
+  const ref = sameRepo ? '' : `${context.repo.owner}/${context.repo.repo}#${issue}`;
   if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('result must be a JSON object');
   if (result.status !== 'success') {
     throw new Error(`Nothing to publish: result status is "${result.status}", expected "success"`);
@@ -309,7 +323,7 @@ async function publishCodePr({ github, context, core, result, issue, env }) {
   const title = outputs.title || env.title || 'work item';
   const slug = pickSlug(env.slug, outputs.slug, title);
   const branch = codeBranch(issue, slug);
-  const prTitle = codePrTitle(env.type, title, issue);
+  const prTitle = codePrTitle(env.type, title, issue, ref);
 
   // Nothing is written to GitHub until the changes are known to be valid.
   const changes = collectChanges(env.workspace, env.parentSha);
@@ -351,27 +365,28 @@ async function publishCodePr({ github, context, core, result, issue, env }) {
     base,
     branch,
     title: prTitle,
-    body: codePrBody({ issue, prBody: outputs.pr_body, summary: result.summary }),
+    body: codePrBody({ issue, prBody: outputs.pr_body, summary: result.summary, ref }),
     draft: env.draft,
   });
 
   core.setOutput('pr_number', String(pr.number));
   core.setOutput('pr_url', pr.html_url);
   core.setOutput('branch', branch);
-  core.info(`Code PR #${pr.number} on ${branch}: ${pr.html_url} (${changes.length} files)`);
+  core.info(`Code PR ${repo.owner}/${repo.repo}#${pr.number} on ${branch}: ${pr.html_url} (${changes.length} files)`);
 }
 
-const KINDS = { 'spec-pr': publishSpecPr, 'code-pr': publishCodePr };
+const KINDS = { 'spec-pr': publishSpecPr, 'code-pr': publishCodePr, review: require('./review').publishReview };
 
 async function main({ github, context, core }) {
   try {
-    const { RESULT, KIND, ISSUE, TITLE, BASE, DRAFT, GITHUB_WORKSPACE, PARENT_SHA, SLUG, TYPE } = process.env;
+    const { RESULT, KIND, ISSUE, TITLE, BASE, DRAFT, GITHUB_WORKSPACE, WORKSPACE, PARENT_SHA, SLUG, TYPE, REPO, PR } = process.env;
     const handler = KINDS[KIND || 'spec-pr'];
     if (!handler) throw new Error(`Unknown kind "${KIND}". Supported: ${Object.keys(KINDS).join(', ')}`);
     if (!/^[1-9][0-9]*$/.test(ISSUE || '')) throw new Error(`issue must be a positive integer, got "${ISSUE}"`);
     if (!['true', 'false', '', undefined].includes(DRAFT)) throw new Error(`draft must be true or false, got "${DRAFT}"`);
     if (!RESULT) throw new Error('result path is required');
-    const workspace = GITHUB_WORKSPACE || process.cwd();
+    // WORKSPACE is the folder to publish from (a checked-out target repo); GITHUB_WORKSPACE is the default.
+    const workspace = WORKSPACE || GITHUB_WORKSPACE || process.cwd();
 
     let result;
     try {
@@ -393,6 +408,8 @@ async function main({ github, context, core }) {
         parentSha: PARENT_SHA || '',
         slug: SLUG || '',
         type: TYPE || '',
+        repo: REPO || '',
+        pr: PR || '',
       },
     });
   } catch (e) {
@@ -401,6 +418,7 @@ async function main({ github, context, core }) {
 }
 
 module.exports = {
+  targetRepo,
   validateResult,
   branchFor,
   prTitle,

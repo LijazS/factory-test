@@ -1,0 +1,38 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-review.yml).
+# Reviews every factory pull request (head branch factory/*) when it opens or gets new commits; "pr" runs it by hand.
+name: factory-review
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number to review
+        type: string
+        required: true
+      repo:
+        description: Repository of the pull request (owner/name). Empty means this repository.
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  review:
+    # Only factory branches of this repo: a fork's pull request never gets our secrets.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (startsWith(github.head_ref, 'factory/') &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    uses: ./.github/workflows/engine-review.yml
+    with:
+      pr: ${{ inputs.pr || github.event.pull_request.number }}
+      repo: ${{ inputs.repo || '' }}
+      config_path: factory-dev/dogfood/factory.yml
+    secrets: inherit
