@@ -51,6 +51,37 @@ function planLabels(current, stage, type) {
   return { add, remove };
 }
 
+const NEUTRAL_COLOR = 'ededed';
+
+// "a, b,,a" -> ['a', 'b']. Extra labels are free-form (app:*, tier:*) except type:* and stage:*, which must be factory labels.
+function parseExtraLabels(text) {
+  const names = [];
+  for (const raw of (text || '').split(',')) {
+    const name = raw.trim();
+    if (!name || names.includes(name)) continue;
+    if (name.length > 50 || /[\r\n]/.test(name)) throw new Error(`Invalid label name "${name}"`);
+    if (/^(type|stage):/.test(name) && !labelSpec(name)) throw new Error(`Unknown factory label "${name}"`);
+    names.push(name);
+  }
+  return names;
+}
+
+// current: label names on the issue. app:* and tier:* hold one value, so a new value replaces the old one.
+// Returns {add, remove}.
+function planExtraLabels(current, extras) {
+  const add = [];
+  const remove = [];
+  for (const name of extras) {
+    if (!current.includes(name)) add.push(name);
+    const prefix = /^(app|tier):/.exec(name);
+    if (!prefix) continue;
+    for (const old of current) {
+      if (old.startsWith(prefix[0]) && old !== name) remove.push(old);
+    }
+  }
+  return { add, remove };
+}
+
 function renderComment({ stage, message, meta, runUrl, updated }) {
   const time = updated || new Date().toISOString();
   const run = runUrl ? `[run](${runUrl})` : '-';
@@ -103,20 +134,21 @@ function parseMetaInput(text) {
   return value;
 }
 
-async function ensureLabel(github, repo, name) {
+async function ensureLabel(github, repo, name, neutral) {
   try {
     await github.rest.issues.getLabel({ ...repo, name });
   } catch (e) {
     if (e.status !== 404) throw e;
     const spec = labelSpec(name);
-    if (!spec) throw new Error(`Label "${name}" is not a factory label`);
-    await github.rest.issues.createLabel({ ...repo, name, color: spec.color, description: spec.description });
+    if (!spec && !neutral) throw new Error(`Label "${name}" is not a factory label`);
+    const { color, description } = spec || { color: NEUTRAL_COLOR, description: '' };
+    await github.rest.issues.createLabel({ ...repo, name, color, description });
   }
 }
 
 async function main({ github, context, core }) {
   try {
-    const { ISSUE, STAGE, TYPE, MESSAGE, META } = process.env;
+    const { ISSUE, STAGE, TYPE, MESSAGE, META, LABELS } = process.env;
     if (!/^[1-9][0-9]*$/.test(ISSUE || '')) throw new Error(`issue must be a positive integer, got "${ISSUE}"`);
     const issue = Number(ISSUE);
     const newMeta = parseMetaInput(META);
@@ -124,9 +156,19 @@ async function main({ github, context, core }) {
 
     const issueData = await github.rest.issues.get({ ...repo, issue_number: issue });
     const current = issueData.data.labels.map((l) => (typeof l === 'string' ? l : l.name));
-    const plan = planLabels(current, STAGE, TYPE);
+    const base = planLabels(current, STAGE, TYPE);
+    const extra = planExtraLabels(current, parseExtraLabels(LABELS));
+    const plan = {
+      add: [...new Set([...base.add, ...extra.add])],
+      remove: [...new Set([...base.remove, ...extra.remove])],
+    };
+    // needs-human is cleared by any status update that doesn't ask for it again.
+    const extraNames = parseExtraLabels(LABELS);
+    if (current.includes('stage:needs-human') && !extraNames.includes('stage:needs-human')) {
+      plan.remove.push('stage:needs-human');
+    }
 
-    for (const name of plan.add) await ensureLabel(github, repo, name);
+    for (const name of plan.add) await ensureLabel(github, repo, name, extra.add.includes(name));
     if (plan.add.length) await github.rest.issues.addLabels({ ...repo, issue_number: issue, labels: plan.add });
     for (const name of plan.remove) {
       try {
@@ -158,4 +200,4 @@ async function main({ github, context, core }) {
   }
 }
 
-module.exports = { loadLabels, labelSpec, planLabels, renderComment, parseMeta, isStatusComment, main };
+module.exports = { loadLabels, labelSpec, planLabels, parseExtraLabels, planExtraLabels, renderComment, parseMeta, isStatusComment, main };

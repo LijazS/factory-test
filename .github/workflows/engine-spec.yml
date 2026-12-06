@@ -1,0 +1,185 @@
+# Engine: spec (reusable). Dev copy; the release pipeline moves it to factory-engine as spec.yml.
+# Runs the spec bundle (Claude Code), opens the spec pull request and moves the item to spec-review (gate 1).
+name: engine-spec
+
+on:
+  workflow_call:
+    inputs:
+      issue_number:
+        description: Issue to write a spec for
+        type: string
+        required: true
+      requested_by:
+        description: Login of the person who asked (comment trigger). Checked for write access. Empty skips the check.
+        type: string
+        default: ''
+      config_path:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+      review_comments:
+        description: Reviewer feedback for a re-draft. A leading "/factory spec" is removed.
+        type: string
+        default: ''
+    secrets:
+      ANTHROPIC_API_KEY:
+        description: Model key for the spec bundle
+        required: false
+
+jobs:
+  spec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    concurrency:
+      group: factory-item-${{ inputs.issue_number }}
+      cancel-in-progress: false
+    steps:
+      # Checkout comes first because the local actions below live in the checked-out tree.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check permission
+        if: inputs.requested_by != ''
+        uses: ./factory-dev/engine/actions/check-permission
+        with:
+          actor: ${{ inputs.requested_by }}
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config_path }}
+
+      - name: Set status
+        uses: ./factory-dev/engine/actions/set-status
+        with:
+          issue: ${{ inputs.issue_number }}
+          stage: spec-drafting
+          message: The agent is writing the spec.
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Build bundle input
+        id: input
+        uses: actions/github-script@v7
+        env:
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          REVIEW_COMMENTS: ${{ inputs.review_comments }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const repo = context.repo;
+            const number = Number(process.env.ISSUE_NUMBER);
+            const config = JSON.parse(process.env.CONFIG_JSON);
+
+            const { data: issue } = await github.rest.issues.get({ ...repo, issue_number: number });
+            if (issue.pull_request) throw new Error(`#${number} is a pull request, not an issue`);
+
+            const reviewComments = (process.env.REVIEW_COMMENTS || '').replace(/^\s*\/factory spec\b/, '').trim();
+            const input = {
+              work_item: {
+                number: issue.number,
+                title: issue.title,
+                body: issue.body || '',
+                labels: issue.labels.map((l) => (typeof l === 'string' ? l : l.name)),
+                author: issue.user ? issue.user.login : '',
+              },
+              config,
+              run_url: `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${context.runId}`,
+              review_comments: reviewComments,
+            };
+            fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'spec-input.json'), JSON.stringify(input));
+            core.setOutput('bundle', (config.bundles && config.bundles.spec && config.bundles.spec.use) || 'core/spec@1');
+            core.setOutput('title', issue.title);
+
+      - name: Run spec bundle
+        id: bundle
+        uses: ./factory-dev/engine/actions/bundle-runner
+        env:
+          # The claude-code adapter reads the key from the environment.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        with:
+          bundle: ${{ steps.input.outputs.bundle }}
+          input-json: ${{ runner.temp }}/spec-input.json
+
+      - name: Open the spec pull request
+        id: publish
+        if: steps.bundle.outputs.status == 'success'
+        uses: ./factory-dev/engine/actions/publish
+        with:
+          result: ${{ steps.bundle.outputs.result_path }}
+          kind: spec-pr
+          issue: ${{ inputs.issue_number }}
+          title: ${{ steps.input.outputs.title }}
+          draft: ${{ steps.config.outputs.policy_mode == 'shadow' }}
+
+      - name: Decide status
+        id: decide
+        uses: actions/github-script@v7
+        env:
+          RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
+          BUNDLE_STATUS: ${{ steps.bundle.outputs.status }}
+          PR_NUMBER: ${{ steps.publish.outputs.pr_number }}
+          PR_URL: ${{ steps.publish.outputs.pr_url }}
+          PR_BRANCH: ${{ steps.publish.outputs.branch }}
+        with:
+          script: |
+            const fs = require('fs');
+            const result = JSON.parse(fs.readFileSync(process.env.RESULT_PATH, 'utf8'));
+            const questions = result.questions || [];
+            if (process.env.BUNDLE_STATUS === 'success') {
+              const number = Number(process.env.PR_NUMBER);
+              core.setOutput('stage', 'spec-review');
+              core.setOutput('labels', '');
+              core.setOutput('message', `Spec ready for review: ${process.env.PR_URL}\n\n${result.summary || ''}`.trim());
+              core.setOutput('meta', JSON.stringify({ spec_pr: number, spec_branch: process.env.PR_BRANCH }));
+            } else {
+              let message = result.summary || 'The spec run did not finish.';
+              if (questions.length) message += '\n\n' + questions.map((q) => `- ${q}`).join('\n');
+              core.setOutput('stage', 'spec-drafting');
+              core.setOutput('labels', 'stage:needs-human');
+              core.setOutput('message', message);
+              core.setOutput('meta', '');
+            }
+
+      - name: Set final status
+        uses: ./factory-dev/engine/actions/set-status
+        with:
+          issue: ${{ inputs.issue_number }}
+          stage: ${{ steps.decide.outputs.stage }}
+          message: ${{ steps.decide.outputs.message }}
+          labels: ${{ steps.decide.outputs.labels }}
+          meta: ${{ steps.decide.outputs.meta }}
+
+      # The runner normally reports problems through the result. This covers a crash.
+      # steps.config succeeds only after the permission check passed, so strangers cannot trigger it.
+      - name: Report a crashed run
+        if: failure() && steps.config.outcome == 'success'
+        uses: ./factory-dev/engine/actions/set-status
+        with:
+          issue: ${{ inputs.issue_number }}
+          stage: spec-drafting
+          message: The spec run crashed before it finished. See the run link for details.
+          labels: stage:needs-human
+
+      - name: Upload run files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-spec-${{ inputs.issue_number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/factory-run
+          retention-days: 14
+          if-no-files-found: ignore

@@ -1,5 +1,6 @@
 # Engine: intake (reusable). Dev copy; the release pipeline moves it to factory-engine as intake.yml.
-# Phase 0: a no-op. It labels the issue and posts one status comment; nothing else happens yet.
+# Phase 1: runs the intake bundle (type, app, tier, duplicates, questions), sets the status and labels,
+# and starts the spec workflow for tier 1 and 2 features and chores.
 name: engine-intake
 
 on:
@@ -13,6 +14,10 @@ on:
         description: Path to factory.yml in the calling repo
         type: string
         default: factory.yml
+      spec_workflow:
+        description: File name of the caller's spec workflow, started when intake finishes
+        type: string
+        default: factory-spec.yml
 
 jobs:
   intake:
@@ -21,6 +26,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: write
     concurrency:
       group: factory-item-${{ inputs.issue_number }}
       cancel-in-progress: false
@@ -35,41 +41,116 @@ jobs:
         with:
           config-path: ${{ inputs.config_path }}
 
-      - name: Classify (Phase 0 no-op)
-        id: classify
+      - name: Build bundle input
+        id: input
         uses: actions/github-script@v7
         env:
           ISSUE_NUMBER: ${{ inputs.issue_number }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const repo = context.repo;
+            const number = Number(process.env.ISSUE_NUMBER);
+            const config = JSON.parse(process.env.CONFIG_JSON);
+
+            const { data: issue } = await github.rest.issues.get({ ...repo, issue_number: number });
+            if (issue.pull_request) throw new Error(`#${number} is a pull request, not an issue`);
+
+            // Up to 100 other open issues, for duplicate detection (the list API also returns pull requests).
+            const { data: open } = await github.rest.issues.listForRepo({
+              ...repo,
+              state: 'open',
+              per_page: 100,
+            });
+            const openItems = open
+              .filter((i) => !i.pull_request && i.number !== number)
+              .map((i) => ({ number: i.number, title: i.title }));
+
+            const input = {
+              work_item: {
+                number: issue.number,
+                title: issue.title,
+                body: issue.body || '',
+                labels: issue.labels.map((l) => (typeof l === 'string' ? l : l.name)),
+                author: issue.user ? issue.user.login : '',
+              },
+              config,
+              run_url: `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${context.runId}`,
+              open_items: openItems,
+            };
+            fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'intake-input.json'), JSON.stringify(input));
+            core.setOutput('bundle', (config.bundles && config.bundles.intake && config.bundles.intake.use) || 'core/intake@1');
+
+      - name: Run intake bundle
+        id: bundle
+        uses: ./factory-dev/engine/actions/bundle-runner
+        with:
+          bundle: ${{ steps.input.outputs.bundle }}
+          input-json: ${{ runner.temp }}/intake-input.json
+
+      - name: Decide status
+        id: decide
+        uses: actions/github-script@v7
+        env:
+          RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
           ENGINE_REF: ${{ steps.config.outputs.engine_ref }}
           POLICY_MODE: ${{ steps.config.outputs.policy_mode }}
         with:
           script: |
-            const types = ['feature', 'bug', 'vuln', 'pentest', 'chore'];
-            const { data: labels } = await github.rest.issues.listLabelsOnIssue({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: Number(process.env.ISSUE_NUMBER),
-              per_page: 100,
-            });
-            const existing = labels
-              .map((l) => l.name)
-              .filter((n) => n.startsWith('type:'))
-              .map((n) => n.slice('type:'.length))
-              .find((t) => types.includes(t));
-            const type = existing || 'feature';
-            core.info(`type=${type} (${existing ? 'from label' : 'default'})`);
-            core.setOutput('type', type);
+            const fs = require('fs');
+            const result = JSON.parse(fs.readFileSync(process.env.RESULT_PATH, 'utf8'));
+            const outputs = result.outputs || {};
+            const questions = result.questions || [];
+            const ok = result.status === 'success';
+
+            let message = result.summary || '';
+            if (questions.length) message += '\n\n' + questions.map((q) => `- ${q}`).join('\n');
+
+            const labels = [...(result.labels || [])];
+            if (result.status !== 'success') labels.push('stage:needs-human');
+
+            const tier = outputs.tier === undefined ? null : outputs.tier;
+            core.setOutput('stage', ok && result.next ? result.next : 'intake');
+            core.setOutput('type', outputs.type || 'feature');
+            core.setOutput('message', message);
+            core.setOutput('labels', labels.join(','));
             core.setOutput('meta', JSON.stringify({
-              app: null,
+              app: outputs.app === undefined ? null : outputs.app,
+              tier,
               engine_ref: process.env.ENGINE_REF,
               policy_mode: process.env.POLICY_MODE,
             }));
+            // Tier 0 and the fixing path stop at the label for now (later phases).
+            // Paused factories label and stop; nothing is dispatched.
+            const paused = process.env.POLICY_MODE === 'paused';
+            core.setOutput('dispatch_spec', ok && !paused && result.next === 'spec-drafting' && tier !== 0 ? 'true' : 'false');
 
       - name: Set status
         uses: ./factory-dev/engine/actions/set-status
         with:
           issue: ${{ inputs.issue_number }}
-          stage: intake
-          type: ${{ steps.classify.outputs.type }}
-          message: 'Received by the factory. Phase 0: intake is a no-op; nothing else happens yet.'
-          meta: ${{ steps.classify.outputs.meta }}
+          stage: ${{ steps.decide.outputs.stage }}
+          type: ${{ steps.decide.outputs.type }}
+          message: ${{ steps.decide.outputs.message }}
+          labels: ${{ steps.decide.outputs.labels }}
+          meta: ${{ steps.decide.outputs.meta }}
+
+      - name: Start the spec workflow
+        if: steps.decide.outputs.dispatch_spec == 'true'
+        uses: actions/github-script@v7
+        env:
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          SPEC_WORKFLOW: ${{ inputs.spec_workflow }}
+        with:
+          script: |
+            const repo = context.repo;
+            const { data } = await github.rest.repos.get({ ...repo });
+            await github.rest.actions.createWorkflowDispatch({
+              ...repo,
+              workflow_id: process.env.SPEC_WORKFLOW,
+              ref: data.default_branch,
+              inputs: { issue_number: String(process.env.ISSUE_NUMBER) },
+            });
+            core.info(`Started ${process.env.SPEC_WORKFLOW} for #${process.env.ISSUE_NUMBER} on ${data.default_branch}`);

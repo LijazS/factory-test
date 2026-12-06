@@ -3,7 +3,7 @@ name: factory-intake
 
 on:
   issues:
-    types: [opened, reopened]
+    types: [opened]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -20,7 +20,9 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: write
     uses: ./.github/workflows/engine-intake.yml
     with:
       issue_number: ${{ inputs.issue_number || github.event.issue.number }}
       config_path: factory-dev/template/factory.yml
+      spec_workflow: factory-spec.yml

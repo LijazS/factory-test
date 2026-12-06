@@ -1,0 +1,3 @@
+# Gate 1: only spec approvers can approve a spec pull request.
+# Replace OWNER/spec-approvers with your team, then turn on "Require review from Code Owners" in branch protection.
+/specs/ @OWNER/spec-approvers

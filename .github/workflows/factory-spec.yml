@@ -1,0 +1,37 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-spec.yml).
+# Started by intake (workflow_dispatch) or by a "/factory spec" comment on an issue (re-draft, with feedback).
+name: factory-spec
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Issue number to write a spec for
+        type: string
+        required: true
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  spec:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' &&
+      !github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/factory spec'))
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    uses: ./.github/workflows/engine-spec.yml
+    with:
+      issue_number: ${{ inputs.issue_number || github.event.issue.number }}
+      # Dispatch already needs write access; a comment can come from anyone, so the engine checks the commenter.
+      requested_by: ${{ github.event_name == 'issue_comment' && github.actor || '' }}
+      config_path: factory-dev/template/factory.yml
+      # The engine strips the leading "/factory spec" and uses the rest as reviewer feedback.
+      review_comments: ${{ github.event_name == 'issue_comment' && github.event.comment.body || '' }}
+    secrets: inherit
