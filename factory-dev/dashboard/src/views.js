@@ -1,7 +1,8 @@
-// The three screens. Each takes ctx = {api, config, labels, filters, rerender} and returns a DOM node.
+// The screens. Each takes ctx = {api, config, labels, filters, rerender} and returns a DOM node.
 import { GitHubError } from './api.js';
 import * as M from './model.js';
 import { h, markdown, ext, chip, stageName, note, panel } from './dom.js';
+import { confirmDialog, flash, specButton, prButtons } from './actions.js';
 
 const repoPath = (repo) => `/repos/${repo}`;
 const factoryRepo = (ctx) => `${ctx.config.owner}/${ctx.config.repo}`;
@@ -77,7 +78,7 @@ export async function boardView(ctx) {
 
 // ---------- Work item ----------
 
-function prPanel(title, entries) {
+function prPanel(ctx, title, entries, kind) {
   const rows = entries.map((e) => {
     if (e.error) {
       return h('li', {}, h('div', { class: 'pr-row' }, h('div', { class: 't' }, `#${e.ref.number} in ${e.ref.repo}`), h('div', { class: 'small muted' }, e.error)));
@@ -87,8 +88,9 @@ function prPanel(title, entries) {
     const checkKind = { passing: 'done', failing: 'bad', pending: 'run', none: 'plain', unknown: 'plain' }[s.checks];
     return h('li', {}, h('div', { class: 'pr-row' },
       h('div', { class: 't' }, ext(s.url, `#${s.number} ${s.title}`)),
-      h('div', { class: 'small muted' }, e.ref.repo),
-      h('div', { class: 'chips' }, chip(s.stateLabel, stateKind), chip(s.checksLabel, checkKind))));
+      h('div', { class: 'small muted' }, M.refKey(e.ref)),
+      h('div', { class: 'chips' }, chip(s.stateLabel, stateKind), chip(s.checksLabel, checkKind)),
+      prButtons(ctx, e, kind)));
   });
   return panel(title, h('ul', { class: 'list' }, rows));
 }
@@ -107,11 +109,12 @@ export async function itemView(ctx, number) {
     h('dt', {}, 'GitHub state'), h('dd', {}, issue.state));
 
   const right = [
+    panel('Actions', h('div', { class: 'panel-body' }, h('div', { class: 'btns' }, specButton(ctx, number, Boolean(refs.spec))))),
     panel('Details', h('div', { class: 'panel-body' }, kv)),
     panel('Labels', h('div', { class: 'panel-body' }, h('div', { class: 'chips' }, M.labelNames(issue.labels).map((n) => chip(n, 'plain'))))),
   ];
-  if (specPr) right.push(prPanel('Spec pull request', [specPr]));
-  if (codePrs.length) right.push(prPanel('Code pull requests', codePrs));
+  if (specPr) right.push(prPanel(ctx, 'Spec pull request', [specPr], 'spec'));
+  if (codePrs.length) right.push(prPanel(ctx, 'Code pull requests', codePrs, 'code'));
   if (!specPr && !codePrs.length) right.push(panel('Pull requests', h('div', { class: 'panel-body small muted' }, 'None linked yet.')));
 
   const left = [];
@@ -188,10 +191,147 @@ export async function specView(ctx, number) {
         h('td', { class: 'id' }, r.id), h('td', { class: 't' }, r.title), h('td', { class: 'mono' }, r.repo),
         h('td', {}, r.acceptance.join(', ') || '-'), h('td', {}, r.dependsOn.join(', ') || '-'))))));
 
+  const canEdit = prOpen && spec.ref === headSha && pr.raw.head.ref;
+  const actions = [h('div', { class: 'btns' }, specButton(ctx, number, true))];
+  if (pr) actions.push(prButtons(ctx, pr, 'spec') || h('p', { class: 'small muted' }, 'The spec pull request is not open.'));
+  else actions.push(h('p', { class: 'small muted' }, 'No spec pull request yet.'));
+
   return h('div', {},
     crumb,
     head(h('span', {}, `${dir}/spec.md · from ${where} · `, ext(blob, 'Open on GitHub'))),
     h('div', { class: 'stack' },
+      panel('Actions', h('div', { class: 'panel-body stack' }, actions)),
       panel('spec.md', h('div', { class: 'panel-body' }, markdown(spec.text))),
+      canEdit && specEditor(ctx, number, pr, `${dir}/spec.md`, spec.text),
       panel('Slices', sliceBody)));
+}
+
+// Edit spec.md in a textarea and commit it to the spec PR's branch (contents API, with the current blob sha).
+function specEditor(ctx, number, pr, path, text) {
+  const branch = pr.raw.head.ref;
+  const repo = (pr.raw.head.repo && pr.raw.head.repo.full_name) || pr.ref.repo;
+  const area = h('textarea', { class: 'input mono', id: 'spec-edit', rows: 24, spellcheck: 'false', 'aria-label': 'spec.md source' });
+  area.value = text;
+  const save = h('button', { class: 'btn primary', type: 'button', onclick: () => confirmDialog({
+    title: `Save spec to ${branch}?`,
+    body: `Commits ${path} to the branch of the spec pull request in ${repo}. The factory's checks run again.`,
+    confirmLabel: 'Save',
+    run: async () => ctx.api.updateFile(repo, path, {
+      branch, content: area.value, message: `Edit spec for #${number} (dashboard)`, sha: await ctx.api.fileSha(repo, path, branch),
+    }),
+    onDone: () => { flash(`Saved ${path} to ${branch}.`); ctx.rerender(); },
+  }) }, 'Save to spec branch');
+  return h('details', { class: 'panel edit' },
+    h('summary', { class: 'panel-head' }, h('h2', {}, 'Edit spec')),
+    h('div', { class: 'panel-body stack' },
+      h('p', { class: 'small muted' }, `Saves a commit to ${branch}. The page stops refreshing itself while this editor is open.`),
+      area, h('div', { class: 'btns' }, save)));
+}
+
+// ---------- New request ----------
+
+export function newRequestView(ctx) {
+  const repo = `${ctx.config.owner}/${ctx.config.repo}`;
+  const values = { title: '' };
+  let type = 'feature';
+  const fields = h('div', { class: 'form' });
+  const problems = h('div', { class: 'note bad', role: 'alert', hidden: true });
+
+  const control = (f) => {
+    const id = `req-${f.id}`;
+    let el;
+    if (f.kind === 'dropdown') {
+      el = h('select', { class: 'input', id }, f.options.map((o) => h('option', { value: o, selected: o === (values[f.id] || f.value) }, o)));
+    } else {
+      el = h(f.kind === 'textarea' ? 'textarea' : 'input', { class: 'input', id, rows: f.kind === 'textarea' ? 4 : null, required: f.required });
+      el.value = values[f.id] || '';
+    }
+    el.addEventListener('input', () => { values[f.id] = el.value; });
+    return h('div', { class: 'field' }, h('label', { for: id }, f.label), el, f.help && h('div', { class: 'small muted' }, f.help));
+  };
+  const drawFields = () => {
+    const form = M.REQUEST_FORMS[type];
+    for (const f of form.fields) if (f.kind === 'dropdown' && !values[f.id]) values[f.id] = f.value;
+    fields.replaceChildren(form.fields.map(control));
+  };
+  const typeSel = h('select', { class: 'input', id: 'req-type' }, Object.entries(M.REQUEST_FORMS).map(([k, f]) => h('option', { value: k }, f.name)));
+  typeSel.addEventListener('change', () => { type = typeSel.value; drawFields(); });
+  const title = h('input', { class: 'input', id: 'req-title', required: true, maxlength: 200 });
+  title.addEventListener('input', () => { values.title = title.value; });
+  drawFields();
+
+  const form = h('form', { class: 'form' },
+    h('div', { class: 'two' },
+      h('div', { class: 'field' }, h('label', { for: 'req-type' }, 'Type'), typeSel),
+      h('div', { class: 'field' }, h('label', { for: 'req-title' }, 'Title'), title)),
+    fields, problems,
+    h('div', { class: 'btns' }, h('button', { class: 'btn primary', type: 'submit' }, 'Create request')));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const list = M.validateRequest(type, values);
+    problems.hidden = list.length === 0;
+    problems.replaceChildren(h('div', { class: 'grow' }, list.map((t) => h('div', {}, t))));
+    if (list.length) return;
+    const issue = M.buildIssue(type, values);
+    confirmDialog({
+      title: 'Create this request?',
+      body: `Opens issue "${issue.title}" in ${repo} with labels ${issue.labels.join(', ')}. The factory starts intake as soon as it exists.`,
+      confirmLabel: 'Create',
+      run: () => ctx.api.createIssue(repo, issue),
+      onDone: (created) => { flash(`Created #${created.number}.`); location.hash = `#/item/${created.number}`; },
+    });
+  });
+
+  return h('div', {},
+    h('div', { class: 'crumb' }, h('a', { href: '#/' }, 'Board'), ' / New request'),
+    h('div', { class: 'page-head' }, h('div', { class: 'grow' }, h('h1', {}, 'New request'), h('div', { class: 'sub' }, `Creates an issue in ${repo} with the factory's issue template fields.`))),
+    panel('Request', h('div', { class: 'panel-body' }, form)));
+}
+
+// ---------- Runs ----------
+
+const when = (iso) => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleString() : iso || '';
+};
+
+export async function runsView(ctx) {
+  const rows = (await ctx.api.listRuns(factoryRepo(ctx))).map(M.summarizeRun);
+  const body = rows.length === 0 ? h('div', { class: 'panel-body small muted' }, 'No factory runs yet. Runs of factory-*.yml workflows show here.')
+    : h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
+      h('thead', {}, h('tr', {}, ['Workflow', 'Run', 'Result', 'Branch', 'By', 'Started'].map((c) => h('th', {}, c)))),
+      h('tbody', {}, rows.map((r) => h('tr', {},
+        h('td', { class: 'id' }, r.workflow),
+        h('td', { class: 't' }, ext(r.url, r.title || `run ${r.id}`)),
+        h('td', {}, chip(r.outcome, r.kind)),
+        h('td', { class: 'mono' }, r.branch), h('td', {}, r.actor), h('td', { class: 'small' }, when(r.createdAt)))))));
+  return h('div', {},
+    h('div', { class: 'page-head' }, h('div', { class: 'grow' }, h('h1', {}, 'Runs'), h('div', { class: 'sub' }, `${factoryRepo(ctx)} · latest factory-*.yml workflow runs`))),
+    panel('Workflow runs', body));
+}
+
+// ---------- Activity ----------
+
+export async function activityView(ctx) {
+  const repo = factoryRepo(ctx);
+  const texts = await Promise.all(M.activityMonths().map((m) => ctx.api.readFile(repo, `activity/${m}.jsonl`, 'factory-data')));
+  const found = texts.filter((t) => t !== null).map(M.parseActivity);
+  const events = found.flatMap((f) => f.events).sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || ''))).slice(0, 200);
+  const skipped = found.reduce((n, f) => n + f.skipped, 0);
+  const head = h('div', { class: 'page-head' }, h('div', { class: 'grow' }, h('h1', {}, 'Activity'), h('div', { class: 'sub' }, `${repo} · branch factory-data · this month and last`)));
+  if (events.length === 0) {
+    return h('div', {}, head, note('', h('b', {}, 'No activity yet.'), ' The factory writes its log to the factory-data branch the first time it records an event. Nothing has been recorded, or this token cannot see it.'));
+  }
+  const stage = (e) => (e.stage_from || e.stage_to ? `${e.stage_from || '-'} → ${e.stage_to || '-'}` : '');
+  return h('div', {}, head,
+    panel('Latest events', h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
+      h('thead', {}, h('tr', {}, ['Time', 'Item', 'Event', 'Stage', 'By', 'Detail'].map((c) => h('th', {}, c)))),
+      h('tbody', {}, events.map((e) => h('tr', {},
+        h('td', { class: 'small' }, when(e.ts)),
+        h('td', { class: 'id' }, Number.isInteger(e.issue) && e.issue > 0 ? h('a', { href: `#/item/${e.issue}` }, `#${e.issue}`) : ''),
+        h('td', { class: 't' }, String(e.event || '')),
+        h('td', { class: 'small' }, stage(e)),
+        h('td', {}, String(e.actor || '')),
+        h('td', { class: 'small' }, String(e.detail || ''), ' ', e.run_url ? ext(e.run_url, 'run') : null))))))),
+    skipped > 0 && h('p', { class: 'small muted' }, `${skipped} line${skipped === 1 ? '' : 's'} in the log could not be read and were skipped.`));
 }

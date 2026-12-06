@@ -203,13 +203,15 @@ export function summarizePr(pr, checkRuns) {
   return { number: pr.number, title: pr.title || '', url: pr.html_url || '', state, stateLabel, checks, checksLabel };
 }
 
-// location.hash -> {view: 'board'} | {view: 'item', number} | {view: 'spec', number}
+// location.hash -> {view: 'board'|'new'|'runs'|'activity'} | {view: 'item'|'spec', number}
 export function parseRoute(hash) {
   const path = String(hash || '').replace(/^#/, '');
   let m = /^\/item\/([1-9][0-9]*)\/spec\/?$/.exec(path);
   if (m) return { view: 'spec', number: Number(m[1]) };
   m = /^\/item\/([1-9][0-9]*)\/?$/.exec(path);
   if (m) return { view: 'item', number: Number(m[1]) };
+  m = /^\/(new|runs|activity)\/?$/.exec(path);
+  if (m) return { view: m[1] };
   return { view: 'board' };
 }
 
@@ -243,4 +245,116 @@ export function parseSlices(text) {
       dependsOn: list(s && s.depends_on),
     })),
   };
+}
+
+// ---------- Phase 3: writes, runs and activity ----------
+
+export const refKey = (ref) => `${ref.repo}#${ref.number}`;
+
+// Comment bodies the factory workflows listen for (factory-spec.yml, factory-build.yml, factory-fix.yml).
+export const SPEC_COMMAND = '/factory spec';
+export function reviseCommand(text) {
+  const t = String(text || '').trim();
+  return t ? `/factory revise ${t}` : '';
+}
+
+const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
+
+// The new-request forms. Labels match factory-dev/template/.github/ISSUE_TEMPLATE/*.yml (a test checks that),
+// and the issue body uses the same "### Label" sections GitHub writes for an issue form, which intake reads.
+export const REQUEST_FORMS = {
+  feature: {
+    name: 'Feature request',
+    labels: ['type:feature', 'stage:intake'],
+    fields: [
+      { id: 'app', label: 'App', kind: 'input', required: true, help: 'The app name from factory.yml' },
+      { id: 'problem', label: 'What problem are we solving, and for whom?', kind: 'textarea', required: true },
+      { id: 'acceptance', label: 'How will we know it works?', kind: 'textarea', required: true, help: 'One testable statement per line.' },
+      { id: 'out_of_scope', label: 'Out of scope (optional)', kind: 'textarea', required: false },
+      { id: 'priority', label: 'Priority', kind: 'dropdown', options: PRIORITIES, value: 'normal', required: false },
+    ],
+  },
+  bug: {
+    name: 'Bug report',
+    labels: ['type:bug', 'stage:intake'],
+    fields: [
+      { id: 'app', label: 'App', kind: 'input', required: true, help: 'The app name from factory.yml' },
+      { id: 'what_happened', label: 'What happened, and what did you expect?', kind: 'textarea', required: true },
+      { id: 'steps', label: 'Steps to reproduce', kind: 'textarea', required: true, help: 'The factory writes a failing test from these before fixing.' },
+      { id: 'evidence', label: 'Logs, error IDs or links (optional)', kind: 'textarea', required: false },
+      { id: 'severity', label: 'Severity', kind: 'dropdown', options: PRIORITIES, value: 'normal', required: false },
+    ],
+  },
+};
+
+// values: {title, <field id>: text}. Returns a list of problems (empty = ok).
+export function validateRequest(type, values) {
+  const form = REQUEST_FORMS[type];
+  if (!form) return ['Choose feature or bug.'];
+  const v = values || {};
+  const problems = [];
+  if (!String(v.title || '').trim()) problems.push('Title is required.');
+  for (const f of form.fields) {
+    if (f.required && !String(v[f.id] || '').trim()) problems.push(`${f.label} is required.`);
+  }
+  return problems;
+}
+
+// -> {title, body, labels} for POST /issues.
+export function buildIssue(type, values) {
+  const form = REQUEST_FORMS[type];
+  const v = values || {};
+  const body = form.fields
+    .map((f) => `### ${f.label}\n\n${String(v[f.id] || '').trim() || '_No response_'}`)
+    .join('\n\n');
+  return { title: String(v.title || '').trim(), body, labels: [...form.labels] };
+}
+
+const FACTORY_RUN_PATH = /^\.github\/workflows\/factory-[A-Za-z0-9_.-]+\.ya?ml(@|$)/;
+export const isFactoryRun = (run) => Boolean(run && typeof run.path === 'string' && FACTORY_RUN_PATH.test(run.path));
+
+// Workflow run (REST shape) -> row for the Runs tab.
+export function summarizeRun(run) {
+  const done = run.status === 'completed';
+  const outcome = done ? run.conclusion || 'unknown' : run.status === 'queued' || run.status === 'waiting' || run.status === 'pending' ? 'queued' : 'running';
+  const kind = outcome === 'success' ? 'done' : ['running', 'queued'].includes(outcome) ? 'run'
+    : ['failure', 'timed_out', 'startup_failure', 'action_required'].includes(outcome) ? 'bad' : 'plain';
+  return {
+    id: run.id,
+    workflow: String(run.path).replace(/^\.github\/workflows\//, '').replace(/@.*$/, '').replace(/\.ya?ml$/, ''),
+    title: run.display_title || run.name || '',
+    outcome: outcome.replace(/_/g, ' '),
+    kind,
+    branch: run.head_branch || '',
+    event: run.event || '',
+    actor: run.actor ? run.actor.login : '',
+    url: run.html_url || '',
+    createdAt: run.created_at || null,
+  };
+}
+
+// 'YYYY-MM' keys for the month of `now` and the one before it, newest first.
+export function activityMonths(now = new Date()) {
+  const key = (y, m) => `${y}-${String(m + 1).padStart(2, '0')}`;
+  const y = now.getUTCFullYear();
+  const m = now.getUTCMonth();
+  return [key(y, m), m === 0 ? key(y - 1, 11) : key(y, m - 1)];
+}
+
+// jsonl text -> events, newest first. Lines that are not JSON objects are skipped and counted.
+export function parseActivity(text) {
+  const events = [];
+  let skipped = 0;
+  for (const line of String(text || '').split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      const e = JSON.parse(line);
+      if (e && typeof e === 'object' && !Array.isArray(e)) events.push(e);
+      else skipped++;
+    } catch (err) {
+      skipped++;
+    }
+  }
+  events.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
+  return { events, skipped };
 }

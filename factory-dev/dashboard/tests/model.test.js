@@ -185,3 +185,108 @@ test('prRefs reads prs written by the engine', () => {
   const r = M.prRefs({ prs: [12] }, 'o/r');
   assert.deepStrictEqual(r.code.map((x) => x.number), [12]);
 });
+
+// ---------- Phase 3 ----------
+
+test('prRefs: engine-written prs with owner/repo#n strings and bare numbers, spec_pr as string', () => {
+  const r = M.prRefs({ spec_pr: 'acme/specs#4', prs: ['acme/shop#7', 'acme/api#8', 9, '#10', 'acme/shop#7'] }, 'acme/factory');
+  assert.deepEqual(r.spec, { repo: 'acme/specs', number: 4 });
+  assert.deepEqual(r.code, [
+    { repo: 'acme/shop', number: 7 },
+    { repo: 'acme/api', number: 8 },
+    { repo: 'acme/factory', number: 9 },
+    { repo: 'acme/factory', number: 10 },
+  ]);
+  assert.deepEqual(M.prRefs({ prs: ['a/b/c#1', 'acme/shop#0', 'acme/shop#x', '../b#2', 'acme/shop 5'] }, 'acme/factory').code, []);
+  assert.equal(M.refKey({ repo: 'acme/shop', number: 7 }), 'acme/shop#7');
+});
+
+test('parseRoute knows the new screens', () => {
+  assert.deepEqual(M.parseRoute('#/new'), { view: 'new' });
+  assert.deepEqual(M.parseRoute('#/runs/'), { view: 'runs' });
+  assert.deepEqual(M.parseRoute('#/activity'), { view: 'activity' });
+  assert.deepEqual(M.parseRoute('#/item/5'), { view: 'item', number: 5 });
+  assert.deepEqual(M.parseRoute('#/newer'), { view: 'board' });
+});
+
+test('revise and spec commands', () => {
+  assert.equal(M.SPEC_COMMAND, '/factory spec');
+  assert.equal(M.reviseCommand('  use a queue instead  '), '/factory revise use a queue instead');
+  assert.equal(M.reviseCommand('   '), '');
+});
+
+test('request forms match the template issue forms (labels, order, required)', () => {
+  for (const [type, file] of [['feature', 'feature.yml'], ['bug', 'bug.yml']]) {
+    const path = here(`../../template/.github/ISSUE_TEMPLATE/${file}`);
+    if (!existsSync(path)) continue; // dashboard deployed on its own
+    const yml = readFileSync(path, 'utf8');
+    const labels = [...yml.matchAll(/^\s+label: (.+)$/gm)].map((m) => m[1].trim());
+    assert.deepEqual(M.REQUEST_FORMS[type].fields.map((f) => f.label), labels, type);
+    const ids = [...yml.matchAll(/^\s+- type: \w+\n\s+id: (\w+)/gm)].map((m) => m[1]);
+    assert.deepEqual(M.REQUEST_FORMS[type].fields.map((f) => f.id), ids, type);
+    const required = yml.split(/\n  - type: /).slice(1).map((b) => /required: true/.test(b));
+    assert.deepEqual(M.REQUEST_FORMS[type].fields.map((f) => f.required), required, type);
+    const issueLabels = /^labels: \[(.+)\]$/m.exec(yml)[1].split(',').map((x) => x.trim().replace(/"/g, ''));
+    assert.deepEqual(M.REQUEST_FORMS[type].labels, issueLabels, type);
+  }
+});
+
+test('validateRequest lists missing required fields', () => {
+  assert.deepEqual(M.validateRequest('nope', {}), ['Choose feature or bug.']);
+  const p = M.validateRequest('feature', { title: ' ', app: 'shop' });
+  assert.ok(p.includes('Title is required.'));
+  assert.ok(p.some((x) => x.startsWith('What problem')));
+  assert.ok(!p.some((x) => x.startsWith('App')));
+  assert.deepEqual(M.validateRequest('bug', { title: 't', app: 'a', what_happened: 'x', steps: 'y' }), []);
+});
+
+test('buildIssue writes ### sections that the intake bundle can read back, and the type labels', () => {
+  const issue = M.buildIssue('feature', { title: ' Add export ', app: 'shop', problem: 'Ops need CSV', acceptance: 'A button\nA file', priority: 'high' });
+  assert.equal(issue.title, 'Add export');
+  assert.deepEqual(issue.labels, ['type:feature', 'stage:intake']);
+  assert.ok(issue.body.startsWith('### App\n\nshop\n\n### What problem are we solving, and for whom?\n\nOps need CSV'));
+  assert.ok(issue.body.includes('### Out of scope (optional)\n\n_No response_'));
+  assert.ok(issue.body.endsWith('### Priority\n\nhigh'));
+  const bug = M.buildIssue('bug', { title: 'Crash', app: 'a', what_happened: 'boom', steps: '1. click' });
+  assert.deepEqual(bug.labels, ['type:bug', 'stage:intake']);
+  assert.ok(bug.body.includes('### Steps to reproduce\n\n1. click'));
+});
+
+test('isFactoryRun and summarizeRun', () => {
+  assert.equal(M.isFactoryRun({ path: '.github/workflows/factory-spec.yml' }), true);
+  assert.equal(M.isFactoryRun({ path: '.github/workflows/factory-build.yml@refs/heads/main' }), true);
+  assert.equal(M.isFactoryRun({ path: '.github/workflows/ci.yml' }), false);
+  assert.equal(M.isFactoryRun({ path: '.github/workflows/not-factory-spec.yml' }), false);
+  assert.equal(M.isFactoryRun({}), false);
+  assert.equal(M.isFactoryRun(null), false);
+  const base = { id: 1, path: '.github/workflows/factory-spec.yml', display_title: '/factory spec', head_branch: 'main', event: 'issue_comment', actor: { login: 'eve' }, html_url: 'https://github.com/o/f/actions/runs/1', created_at: '2026-12-01T10:00:00Z' };
+  assert.deepEqual(M.summarizeRun({ ...base, status: 'completed', conclusion: 'success' }), {
+    id: 1, workflow: 'factory-spec', title: '/factory spec', outcome: 'success', kind: 'done', branch: 'main', event: 'issue_comment', actor: 'eve', url: base.html_url, createdAt: base.created_at,
+  });
+  assert.equal(M.summarizeRun({ ...base, status: 'completed', conclusion: 'timed_out' }).kind, 'bad');
+  assert.equal(M.summarizeRun({ ...base, status: 'completed', conclusion: 'timed_out' }).outcome, 'timed out');
+  assert.equal(M.summarizeRun({ ...base, status: 'completed', conclusion: 'cancelled' }).kind, 'plain');
+  assert.deepEqual([M.summarizeRun({ ...base, status: 'in_progress' }).outcome, M.summarizeRun({ ...base, status: 'in_progress' }).kind], ['running', 'run']);
+  assert.equal(M.summarizeRun({ ...base, status: 'queued' }).outcome, 'queued');
+  assert.equal(M.summarizeRun({ id: 2, path: '.github/workflows/factory-fix.yml@refs/heads/x', status: 'queued' }).workflow, 'factory-fix');
+});
+
+test('activityMonths: this month and last, across a year boundary', () => {
+  assert.deepEqual(M.activityMonths(new Date('2026-12-07T10:00:00Z')), ['2026-12', '2026-11']);
+  assert.deepEqual(M.activityMonths(new Date('2027-01-02T00:00:00Z')), ['2027-01', '2026-12']);
+});
+
+test('parseActivity: newest first, bad lines skipped and counted', () => {
+  const text = [
+    '{"ts":"2026-12-01T10:00:00Z","issue":4,"event":"stage","stage_to":"spec-review"}',
+    '',
+    'not json',
+    '[1,2]',
+    '{"ts":"2026-12-02T09:00:00Z","issue":4,"event":"merged"}',
+  ].join('\n');
+  const { events, skipped } = M.parseActivity(text);
+  assert.deepEqual(events.map((e) => e.event), ['merged', 'stage']);
+  assert.equal(skipped, 2);
+  assert.deepEqual(M.parseActivity(''), { events: [], skipped: 0 });
+  assert.deepEqual(M.parseActivity(null), { events: [], skipped: 0 });
+});

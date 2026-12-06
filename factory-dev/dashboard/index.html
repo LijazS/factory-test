@@ -13,15 +13,17 @@
 <header class="top">
   <div class="top-in">
     <a class="brand" href="#/"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="word" id="brand-word">Factory</span></a>
-    <nav class="topnav" aria-label="Main"><a href="#/" id="nav-board">Board</a></nav>
+    <nav class="topnav" aria-label="Main"><a href="#/" id="nav-board">Board</a><a href="#/new" id="nav-new">New request</a><a href="#/runs" id="nav-runs">Runs</a><a href="#/activity" id="nav-activity">Activity</a></nav>
     <div class="top-right">
       <span class="small muted" id="stamp" role="status"></span>
-      <button class="btn sm" id="refresh-btn" type="button" hidden>Refresh</button>
+      <button class="btn sm" id="reload-btn" type="button" hidden title="Reload this page's data">Reload</button>
+      <button class="btn sm" id="refresh-btn" type="button" hidden title="Run the factory's reconcile workflow now">Refresh</button>
       <button class="btn sm" id="signout-btn" type="button" hidden>Sign out</button>
       <button class="btn sm" id="theme-btn" type="button" aria-label="Switch light or dark">&#9680;</button>
     </div>
   </div>
 </header>
+<div class="page" id="flash" role="status" hidden></div>
 <main class="page" id="app" aria-live="polite"><p class="muted">Loading&hellip;</p></main>
 <noscript><main class="page"><p>This dashboard needs JavaScript.</p></main></noscript>
 <script type="module" src="src/app.js"></script>

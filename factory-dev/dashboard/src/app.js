@@ -1,9 +1,10 @@
-// Dashboard v0 (read-only). Hash routes: #/ board, #/item/<n>, #/item/<n>/spec.
+// Dashboard v1. Hash routes: #/ board, #/item/<n>, #/item/<n>/spec, #/new, #/runs, #/activity.
 // All data comes from api.github.com with the token the person pasted (kept in sessionStorage only).
 import { createApi, GitHubError } from './api.js';
 import { parseRoute } from './model.js';
 import { h, note } from './dom.js';
-import { boardView, itemView, specView } from './views.js';
+import { boardView, itemView, specView, newRequestView, runsView, activityView } from './views.js';
+import { refreshFactory } from './actions.js';
 
 const TOKEN_KEY = 'factory-dashboard-token';
 const THEME_KEY = 'factory-theme';
@@ -56,7 +57,7 @@ function signInView() {
   const form = h('form', { class: 'form' },
     h('div', { class: 'field' }, h('label', { for: 'token-input' }, 'Personal access token'), input),
     h('p', { class: 'small muted', id: 'token-help' },
-      `Use a fine-grained token with read access to ${ctx.config.owner}/${ctx.config.repo} (Contents, Issues, Pull requests, Checks: read) and to the app repositories you want to see.`),
+      `Use a fine-grained token with access to ${ctx.config.owner}/${ctx.config.repo} (Contents, Issues, Pull requests, Checks, Actions: read) and to the app repositories you want to see. To act from the dashboard it also needs write on Issues, Pull requests and Contents (and Actions to run Refresh). Buttons you cannot use show GitHub's error.`),
     h('div', { class: 'btns' }, h('button', { class: 'btn primary', type: 'submit' }, 'Sign in')));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -71,7 +72,7 @@ function signInView() {
     h('div', { class: 'panel-body' },
       form,
       h('p', { class: 'small muted' }, 'The token stays in this tab (sessionStorage) and is sent only to api.github.com. Closing the tab forgets it. Nothing is stored on a server.'),
-      h('p', { class: 'small muted' }, '"Sign in with the factory App" comes in v4. Until then, this paste form is how the read-only dashboard signs in.'))));
+      h('p', { class: 'small muted' }, '"Sign in with the factory App" comes in v4. Until then, this paste form is how the dashboard signs in.'))));
 }
 
 // ---------- render loop ----------
@@ -79,7 +80,13 @@ function signInView() {
 function setChrome(signedIn) {
   $('signout-btn').hidden = !signedIn;
   $('refresh-btn').hidden = !signedIn;
-  $('nav-board').setAttribute('aria-current', 'page');
+  $('reload-btn').hidden = !signedIn;
+  const view = parseRoute(location.hash).view;
+  const navFor = { board: 'board', item: 'board', spec: 'board', new: 'new', runs: 'runs', activity: 'activity' }[view];
+  for (const name of ['board', 'new', 'runs', 'activity']) {
+    if (name === navFor) $(`nav-${name}`).setAttribute('aria-current', 'page');
+    else $(`nav-${name}`).removeAttribute('aria-current');
+  }
   if (ctx.config) {
     $('brand-word').textContent = ctx.config.title || 'Factory';
     document.title = `${ctx.config.title || 'Factory'} dashboard`;
@@ -119,6 +126,9 @@ async function render() {
   try {
     const node = route.view === 'item' ? await itemView(ctx, route.number)
       : route.view === 'spec' ? await specView(ctx, route.number)
+      : route.view === 'new' ? newRequestView(ctx)
+      : route.view === 'runs' ? await runsView(ctx)
+      : route.view === 'activity' ? await activityView(ctx)
       : await boardView(ctx);
     if (id !== renderId) return; // a newer render started
     main.replaceChildren(node);
@@ -159,16 +169,20 @@ async function init() {
     try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) { /* storage blocked: theme just isn't remembered */ } // slop-guard: allow swallowed-exceptions
   });
   $('signout-btn').addEventListener('click', signOut);
-  $('refresh-btn').addEventListener('click', () => render());
+  $('reload-btn').addEventListener('click', () => render());
+  $('refresh-btn').addEventListener('click', () => { if (ctx.api && ctx.config) refreshFactory(ctx); });
   window.addEventListener('hashchange', () => render());
 
-  // Refresh every 60 s while the tab is visible (and nobody has a dropdown open).
+  // Reload every 60 s while the tab is visible and nobody is typing, choosing or confirming something.
+  const busy = () => {
+    const tag = document.activeElement ? document.activeElement.tagName : '';
+    return ['SELECT', 'INPUT', 'TEXTAREA'].includes(tag) || Boolean(document.querySelector('dialog[open], details[open]')) || parseRoute(location.hash).view === 'new';
+  };
   setInterval(() => {
-    const busy = document.activeElement && document.activeElement.tagName === 'SELECT';
-    if (document.visibilityState === 'visible' && getToken() && !busy) render();
+    if (document.visibilityState === 'visible' && getToken() && !busy()) render();
   }, REFRESH_MS);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && getToken() && lastUpdated && Date.now() - lastUpdated > REFRESH_MS) render();
+    if (document.visibilityState === 'visible' && getToken() && lastUpdated && Date.now() - lastUpdated > REFRESH_MS && !busy()) render();
   });
 
   ctx.config = await loadConfig();

@@ -1,7 +1,10 @@
 // Tiny GitHub REST client. The token is sent only to api.github.com and is never logged or put in errors.
 
+import { isFactoryRun } from './model.js';
+
 const API_BASE = 'https://api.github.com';
 const API_VERSION = '2022-11-28';
+const REVIEW_EVENTS = ['APPROVE', 'COMMENT', 'REQUEST_CHANGES'];
 
 export class GitHubError extends Error {
   constructor(status, message) {
@@ -36,6 +39,37 @@ function describeError(status, headers, what) {
   return `GitHub returned ${status} for ${what}.`;
 }
 
+// UTF-8 text -> base64, as the contents API wants.
+export function toBase64(text) {
+  let bin = '';
+  for (const b of new TextEncoder().encode(String(text))) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+// Message for a failed write: GitHub's own text, so the person sees why (403 and 404 usually mean no permission).
+function describeWriteError(status, headers, body, path) {
+  if (status === 401 || status === 429 || (status === 403 && headers.get('x-ratelimit-remaining') === '0')) return describeError(status, headers, path);
+  const parts = [];
+  if (body && typeof body.message === 'string') parts.push(body.message);
+  if (body && Array.isArray(body.errors)) {
+    for (const e of body.errors) parts.push(typeof e === 'string' ? e : (e && (e.message || e.code)) || '');
+  }
+  const said = parts.filter(Boolean).join('; ').slice(0, 400);
+  const hint = status === 403 || status === 404 ? ' Your account or token may not be allowed to do this.' : '';
+  return `GitHub refused this (${status}).${said ? ` GitHub said: ${said}.` : ''}${hint}`;
+}
+
+function checkRepo(repo) {
+  const parts = String(repo).split('/');
+  if (parts.length !== 2 || parts.some((p) => !/^[\w.-]+$/.test(p) || p === '.' || p === '..')) throw new GitHubError(0, `Not a repository name: ${repo}`);
+  return `/repos/${repo}`;
+}
+function checkNumber(n) {
+  if (!Number.isInteger(n) || n <= 0) throw new GitHubError(0, `Not an issue or pull request number: ${n}`);
+  return n;
+}
+const encodePath = (p) => String(p).split('/').map(encodeURIComponent).join('/');
+
 // opts: {token, fetchImpl, base}. fetchImpl is injectable for tests.
 export function createApi({ token, fetchImpl, base = API_BASE } = {}) {
   const doFetch = fetchImpl || ((...args) => globalThis.fetch(...args));
@@ -49,17 +83,19 @@ export function createApi({ token, fetchImpl, base = API_BASE } = {}) {
     return url;
   }
 
+  const headersFor = (accept) => ({ Accept: accept, Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': API_VERSION });
+  function noteRateLimit(res) {
+    const remaining = res.headers.get('x-ratelimit-remaining');
+    if (remaining !== null) api.rateLimit = { remaining: Number(remaining), reset: Number(res.headers.get('x-ratelimit-reset')) || null };
+  }
+
   // Returns {value, next}. accept 'raw' returns text; default returns JSON.
   async function request(path, { raw = false } = {}) {
     const url = urlFor(path);
     const accept = raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json';
     const key = `${accept}|${url}`;
     const hit = cache.get(key);
-    const headers = {
-      Accept: accept,
-      Authorization: `Bearer ${token}`,
-      'X-GitHub-Api-Version': API_VERSION,
-    };
+    const headers = headersFor(accept);
     if (hit && hit.etag) headers['If-None-Match'] = hit.etag;
     let res;
     try {
@@ -67,8 +103,7 @@ export function createApi({ token, fetchImpl, base = API_BASE } = {}) {
     } catch (e) {
       throw new GitHubError(0, 'Could not reach api.github.com. Check your connection.');
     }
-    const remaining = res.headers.get('x-ratelimit-remaining');
-    if (remaining !== null) api.rateLimit = { remaining: Number(remaining), reset: Number(res.headers.get('x-ratelimit-reset')) || null };
+    noteRateLimit(res);
     if (res.status === 304 && hit) return { value: hit.value, next: hit.next };
     if (!res.ok) throw new GitHubError(res.status, describeError(res.status, res.headers, path.replace(/\?.*$/, '').replace(base, '')));
     const value = raw ? await res.text() : await res.json();
@@ -92,5 +127,65 @@ export function createApi({ token, fetchImpl, base = API_BASE } = {}) {
     }
     return items;
   };
+
+  // ---------- writes: never cached; failures carry GitHub's message ----------
+
+  async function send(method, path, body) {
+    const url = urlFor(path);
+    const headers = headersFor('application/vnd.github+json');
+    const init = { method, headers };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(body);
+    }
+    let res;
+    try {
+      res = await doFetch(url, init);
+    } catch (e) {
+      throw new GitHubError(0, 'Could not reach api.github.com. Check your connection.');
+    }
+    noteRateLimit(res);
+    const text = res.status === 204 ? '' : await res.text();
+    let value = null;
+    try {
+      value = text ? JSON.parse(text) : null;
+    } catch (e) { // slop-guard: allow swallowed-exceptions
+      value = null; // a non-JSON body: the status code still decides success
+    }
+    if (!res.ok) throw new GitHubError(res.status, describeWriteError(res.status, res.headers, value, path.replace(base, '')));
+    return value;
+  }
+
+  api.createIssue = async (repo, { title, body, labels }) => send('POST', `${checkRepo(repo)}/issues`, { title, body, labels });
+  api.comment = async (repo, number, body) => send('POST', `${checkRepo(repo)}/issues/${checkNumber(number)}/comments`, { body });
+  api.reviewPr = async (repo, number, event, body = '') => {
+    if (!REVIEW_EVENTS.includes(event)) throw new GitHubError(0, `Not a review event: ${event}`);
+    return send('POST', `${checkRepo(repo)}/pulls/${checkNumber(number)}/reviews`, body ? { event, body } : { event });
+  };
+  api.mergePr = async (repo, number, { method } = {}) => send('PUT', `${checkRepo(repo)}/pulls/${checkNumber(number)}/merge`, method ? { merge_method: method } : {});
+  // sha is the blob sha of the file now on the branch (see fileSha).
+  api.updateFile = async (repo, path, { branch, sha, content, message }) =>
+    send('PUT', `${checkRepo(repo)}/contents/${encodePath(path)}`, { message, content: toBase64(content), sha, branch });
+  api.dispatchWorkflow = async (repo, file, ref, inputs) => {
+    if (!/^[\w.-]+\.ya?ml$/.test(file)) throw new GitHubError(0, `Not a workflow file name: ${file}`);
+    return send('POST', `${checkRepo(repo)}/actions/workflows/${file}/dispatches`, inputs && Object.keys(inputs).length ? { ref, inputs } : { ref });
+  };
+
+  // ---------- reads for the new screens ----------
+
+  api.fileSha = async (repo, path, ref) => (await api.get(`${checkRepo(repo)}/contents/${encodePath(path)}?ref=${encodeURIComponent(ref)}`)).sha;
+  // File text from a branch or sha; null when the file or the branch does not exist.
+  api.readFile = async (repo, path, ref) => {
+    try {
+      return await api.getText(`${checkRepo(repo)}/contents/${encodePath(path)}?ref=${encodeURIComponent(ref)}`);
+    } catch (e) {
+      if (e instanceof GitHubError && e.status === 404) return null;
+      throw e;
+    }
+  };
+  // Recent workflow runs, newest first, only for factory-*.yml workflows.
+  api.listRuns = async (repo, { perPage = 100 } = {}) =>
+    (await api.get(`${checkRepo(repo)}/actions/runs?per_page=${perPage}`)).workflow_runs.filter(isFactoryRun);
+  api.defaultBranch = async (repo) => (await api.get(checkRepo(repo))).default_branch;
   return api;
 }
