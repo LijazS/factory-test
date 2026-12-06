@@ -10,7 +10,7 @@ Who should do it: a GitHub organisation owner (for the App) plus a platform engi
 
 | Need | Why |
 |---|---|
-| GitHub Team or Enterprise plan | Private-repo Pages, environments with required reviewers, private reusable workflows |
+| GitHub Team or Enterprise plan | Private-repo Pages, environments with required reviewers, private reusable workflows. On GitHub Free, host the dashboard build yourself (ADR-027) |
 | Model access (Bedrock, Vertex, or API key) | Agents need a model |
 | An AWS/GCP role for OIDC (recommended) | No long-lived cloud keys in GitHub |
 | A staging environment with a version endpoint | Factory detects deployments and tests there |

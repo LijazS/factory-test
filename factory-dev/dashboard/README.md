@@ -17,6 +17,8 @@ The GitHub Pages dashboard: the factory floor where people see orders, stations,
 
 ## Rules
 
+- **No client data in the build.** Only app files and public `config.json` values; everything else loads after sign-in. CI fails the build if anything else is in it (ADR-027).
+- The same build must run on Pages or any static host (ADR-027).
 - Keep it dependency-light and buildable to plain static files.
 - Reuse the prototype's look (`lumen-factory-ui/assets/app.css`) rather than inventing a new one.
 

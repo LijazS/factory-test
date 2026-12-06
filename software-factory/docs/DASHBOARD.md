@@ -109,7 +109,7 @@ flowchart LR
 
 - `factory-pages.yml` runs when the engine version or the `dashboard` section of `factory.yml` changes. It downloads the prebuilt dashboard for that engine version, writes a small `config.json` (owner, factory repo name, the App's **client ID** and the **sign-in helper URL** — both public values, **no secrets**) and deploys to Pages.
 - One dashboard per factory repo. A person with access to several factories can switch between them from the header (the list is stored in their browser).
-- Pages for a private repo needs a paid GitHub plan. Restricting *who can open the site* needs GitHub Enterprise Cloud; elsewhere the site is reachable but empty without a valid token (rule 4).
+- Pages for a private repo needs a paid GitHub plan. Restricting *who can open the site* needs GitHub Enterprise Cloud; elsewhere the site is reachable but empty without a valid token (rule 4). Hosting per plan, including client-hosted builds for Free organisations or clients who want no public URL: DECISIONS.md, ADR-027.
 
 ---
 
