@@ -1,0 +1,12 @@
+{
+  "status": "success",
+  "summary": "Added slugify with two tests.",
+  "next": "code-review",
+  "outputs": {
+    "slug": "add-slugify-helper",
+    "pr_body": "## What changed\nAdded `slugify` to `app.py`.\n\n## How it was tested\n`python3 -m unittest discover`: 2 tests pass.\n\n## Slices covered\n- 1: Slugify helper\n",
+    "slices_done": [
+      1
+    ]
+  }
+}

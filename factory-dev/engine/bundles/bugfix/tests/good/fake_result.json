@@ -1,0 +1,15 @@
+{
+  "status": "success",
+  "summary": "Fixed the divisor in average.",
+  "next": "code-review",
+  "outputs": {
+    "slug": "fix-average",
+    "pr_body": "## What changed\nThe divisor was `len + 1`; now `len`.\n\n## Failing before / Passing after\nRepro command: `python3 -m unittest test_calc`\n- Before: FAILS (`AssertionError: 2.0 != 3`)\n- After: PASSES\n\n## How it was tested\n`python3 -m unittest discover`: all pass.\n",
+    "repro": {
+      "test_files": [
+        "test_calc.py"
+      ],
+      "command": "python3 -m unittest test_calc"
+    }
+  }
+}

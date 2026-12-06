@@ -33,4 +33,34 @@ if [ "$code" -eq 124 ]; then
 else
   fallback_result "The agent finished (exit code $code) without writing result.json."
 fi
+
+# Copy cost, tokens and duration from the CLI's JSON into result.metrics (only the fields that exist).
+add_metrics() {
+  [ -f "$OUTPUT_DIR/claude.json" ] && [ -f "$OUTPUT_DIR/result.json" ] || return 0
+  python3 - "$OUTPUT_DIR/claude.json" "$OUTPUT_DIR/result.json" <<'PY' || true
+import json, sys
+try:
+    cli = json.load(open(sys.argv[1]))
+    result = json.load(open(sys.argv[2]))
+    if isinstance(cli, list):  # some CLI versions print an event list; the last item is the summary
+        cli = cli[-1] if cli else {}
+    assert isinstance(cli, dict) and isinstance(result, dict)
+except Exception:
+    sys.exit(0)
+usage = cli.get("usage") if isinstance(cli.get("usage"), dict) else {}
+found = {
+    "cost_usd": cli.get("total_cost_usd"),
+    "input_tokens": usage.get("input_tokens"),
+    "output_tokens": usage.get("output_tokens"),
+    "duration_s": cli["duration_ms"] / 1000 if isinstance(cli.get("duration_ms"), (int, float)) else None,
+}
+found = {k: v for k, v in found.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+if found:
+    metrics = result.get("metrics") if isinstance(result.get("metrics"), dict) else {}
+    metrics.update(found)
+    result["metrics"] = metrics
+    json.dump(result, open(sys.argv[2], "w"), indent=2)
+PY
+}
+add_metrics
 exit "$code"

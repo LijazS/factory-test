@@ -207,11 +207,11 @@ def validate_result(result_path):
     return (result if isinstance(result, dict) else None), (["result.json is invalid: " + "; ".join(problems)] if problems else [])
 
 
-def run_checks(manifest, bundle_dir, workspace, out_dir, result_path, input_file):
+def run_checks(manifest, bundle_dir, workspace, out_dir, result_path, input_file, engine_path=None):
     """Run checks/<name>.py for each named check. Return [{name, passed, detail}]."""
     results = []
     env = dict(os.environ, WORKSPACE=str(workspace), OUTPUT_DIR=str(out_dir), RESULT_PATH=str(result_path),
-               INPUT_JSON=str(input_file))
+               INPUT_JSON=str(input_file), ENGINE_PATH=str(engine_path or ENGINE_DEFAULT))
     for name in manifest.get("checks") or []:
         script = Path(bundle_dir) / "checks" / f"{name}.py"
         if not script.is_file():
@@ -301,6 +301,18 @@ def _has_limits(permissions):
     )
 
 
+def with_policy_denies(permissions, input_obj):
+    """Add factory.yml policies.never_edit to the bundle's deny_paths (company rules can only narrow)."""
+    policy = ((input_obj.get("config") or {}).get("policies") or {}).get("never_edit") or []
+    if not policy:
+        return permissions
+    merged = dict(permissions)
+    can_edit = dict(merged.get("can_edit") or {})
+    can_edit["deny_paths"] = list(can_edit.get("deny_paths") or []) + [p for p in policy if isinstance(p, str)]
+    merged["can_edit"] = can_edit
+    return merged
+
+
 def enforce_permissions(permissions, workspace, before=None):
     """Return a list of violations for changes made since the `before` snapshot."""
     if not _has_limits(permissions):
@@ -320,6 +332,25 @@ def enforce_permissions(permissions, workspace, before=None):
     if max_lines is not None and total > max_lines:
         violations.append(f"changed {total} lines, limit is {max_lines}")
     return violations
+
+
+# ---- budget -----------------------------------------------------------------
+
+def _usd(value):
+    return f"${value:.2f}" if value >= 0.01 else f"${value:.4f}"
+
+
+def over_budget(result, input_obj):
+    """Return "over budget ($x > $y)" when metrics.cost_usd exceeds config.budgets.per_run_usd, else ""."""
+    config = input_obj.get("config")
+    budgets = config.get("budgets") if isinstance(config, dict) else None
+    limit = budgets.get("per_run_usd") if isinstance(budgets, dict) else None
+    metrics = result.get("metrics")
+    cost = metrics.get("cost_usd") if isinstance(metrics, dict) else None
+    numbers = [v for v in (limit, cost) if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    if len(numbers) == 2 and cost > limit:
+        return f"over budget ({_usd(cost)} > {_usd(limit)})"
+    return ""
 
 
 # ---- finalize and main ------------------------------------------------------
@@ -357,7 +388,7 @@ def _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir):
 
     paths = prepare_run(manifest, input_obj, bundle_dir, run_dir)
     copy_agents_and_skills(manifest, bundle_dir, workspace)
-    permissions = manifest.get("permissions") or {}
+    permissions = with_policy_denies(manifest.get("permissions") or {}, input_obj)
     before = workspace_changes(workspace) if _has_limits(permissions) else {}
 
     code = run_adapter(manifest, bundle_dir, workspace, paths, engine_path, model)
@@ -368,8 +399,13 @@ def _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir):
     if problems:
         return finalize(result, problems, paths["out_dir"])
 
+    over = over_budget(result, input_obj)
+    if over and result["status"] == "success":
+        return finalize(result, [over], paths["out_dir"])
+
     if result["status"] == "success":
-        checks = run_checks(manifest, bundle_dir, workspace, paths["out_dir"], result_path, paths["input_file"])
+        checks = run_checks(manifest, bundle_dir, workspace, paths["out_dir"], result_path, paths["input_file"],
+                            engine_path)
         if checks:
             result["checks"] = list(result.get("checks") or []) + checks
         failed = [c["name"] for c in checks if not c["passed"]]
