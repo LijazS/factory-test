@@ -1,0 +1,29 @@
+# factory.yml — the one file that differs per client.
+# Validated against engine/schemas/factory.schema.json on every run.
+# Phase 0 minimum: grow it as later phases add sections (full example: software-factory/examples/factory.yml).
+
+version: 1
+
+engine:
+  ref: v1                          # follow minor updates of engine v1
+
+github_app:
+  app_id_secret: FACTORY_APP_ID
+  private_key_secret: FACTORY_APP_PRIVATE_KEY
+
+apps:
+  # Provisional test app (PLAN Phase 0): OWASP Juice Shop for security work.
+  # Replace OWNER with the org that holds your fork; add a small app of your own next to it.
+  - name: juice-shop
+    criticality: low
+    autonomy:
+      mode: watch
+    repos:
+      - name: OWNER/juice-shop
+        stack: node
+        build: npm ci
+        test: npm test
+        lint: npm run lint
+
+policies:
+  mode: shadow                     # draft PRs only until the factory has a track record

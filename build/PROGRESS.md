@@ -8,7 +8,7 @@ The single place to see where the build is. Updated at the end of every phase an
 
 | Phase | Name | Status | Started | Finished | Exit test |
 |---|---|---|---|---|---|
-| 0 | Skeleton and decisions | Not started | | | |
+| 0 | Skeleton and decisions | In progress | 2026-12-07 | | |
 | 1 | Intake + spec | Not started | | | |
 | 2 | Build in a single repo + read-only UI | Not started | | | |
 | 3 | Multi-repo, GitHub App, reconciler | Not started | | | |
@@ -20,9 +20,13 @@ The single place to see where the build is. Updated at the end of every phase an
 
 Status values: Not started · In progress · Blocked · Done.
 
+## Overnight run (approved by the owner, 2026-12-07 01:30 IST)
+
+The owner asked for an unattended overnight build, phase by phase: Opus plans, orchestrates and reviews; Sonnet subagents code. Open decisions are taken provisionally and logged here and in ISSUES.md; nothing is pushed (the build machine can't reach github.com). Check-ins at 04:00, 06:45 and 09:15 IST resume the run if it stopped.
+
 ## Where the last session stopped
 
-Nothing yet.
+Phase 0 in progress: schema, template config, labels and issue templates done; actions, intake workflow and CI being built.
 
 ## Phase log
 

@@ -5,14 +5,14 @@ The product: everything that runs inside the client's GitHub Actions.
 ## Contents (target layout, ARCHITECTURE.md §3.1)
 
 ```
-.github/workflows/   reusable workflows (workflow_call): intake, spec, build, verify, fix, release, reconcile, report, sensors
+(repo root) .github/workflows/engine-*.yml   reusable workflows during development (ADR-028)
 actions/             composite actions: load-config, app-token, bundle-runner, set-status, checkout-targets, publish
 bundles/             agent bundles: intake, spec, dev, slop-guard, bugfix, vuln-scan, pentest, sec-fix, release, report
 schemas/             factory.schema.json, bundle.schema.json, result.schema.json
 runner-images/       Dockerfiles for verify and pentest runners
 ```
 
-Note: inside this monorepo the reusable workflows live under `engine/.github/workflows/` as source. GitHub only runs workflows from the repo root, so tests call them through fixture workflows in the root `.github/workflows/` until the Phase 7 split.
+Note (ADR-028): GitHub only calls reusable workflows from the repo root, so during development they live in the root `.github/workflows/` as `engine-<stage>.yml`, and reference actions as `./factory-dev/engine/actions/<name>`. The dogfood caller `.github/workflows/factory-intake.yml` runs them in this repo. The release pipeline moves and rewrites them for `factory-engine`.
 
 ## Read before changing
 

@@ -20,7 +20,7 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 012 | UI sign-in: token paste v1, OAuth helper v2 | Superseded by 019 |
 | 013 | Default pen-test engine | Open |
 | 014 | Business model | Open |
-| 015 | Which bundle ships first | Open |
+| 015 | Which bundle ships first | Provisional: build with the feature loop, sell the security loop (CVE in, verified fix out) |
 | 016 | Air-gapped / GitHub Enterprise Server | Deferred |
 | 017 | GitLab / Bitbucket support | Deferred |
 | 018 | Dashboard is a full control surface, still backend-free | Decided |
@@ -33,6 +33,7 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 025 | Approving directly inside Slack | Deferred |
 | 026 | Build in `factory-dev/` inside this repo, four parts (engine, dashboard, github-app, template) until the Phase 7 split | Decided |
 | 027 | Dashboard hosting on each GitHub plan: public data-free shell by default, client-hosted option | Decided |
+| 028 | Development layout: engine reusable workflows in root `.github/workflows/engine-*.yml`; actions referenced by local path | Decided |
 
 ---
 
@@ -208,7 +209,7 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 
 ---
 
-## ADR-015 — Which bundle ships first (Open)
+## ADR-015 — Which bundle ships first (Provisional)
 
 **Options.**
 1. Full feature loop (intake → spec → dev) — the headline vision.
@@ -216,6 +217,8 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 3. Pipeline migration — already partially built.
 
 **Recommendation.** Build the **framework** with the feature loop for dogfooding (it exercises every component), but **sell** the security loop first, because its results are machine-verifiable and the buyer (security lead) has budget and a backlog.
+
+**Provisional decision (Phase 0, Dec 2026).** Take the recommendation; the first loop to sell is the security loop, starting with "CVE in, verified fix out" (SELF-RUNNING.md, Phase 4b). Taken during the approved overnight build; the owner confirms or changes it.
 
 ---
 
@@ -350,6 +353,17 @@ GitHub-specific code is isolated in `app-token`, `checkout-targets`, `set-status
 
 **Why.** Works on every plan without a backend of ours, and the security comes from GitHub sign-in, not from hiding the URL.
 **Trade-offs.** On Team the URL is discoverable; that is acceptable only while rule 4 holds, so a CI check must fail if anything other than the app files and `config.json` is in the build. Client-hosted builds need the sign-in helper's allowed origin set to their host.
+
+---
+
+## ADR-028 — Development layout for engine workflows and actions
+
+**Status.** Decided
+**Context.** GitHub only runs or calls workflows from the repo root `.github/workflows/`, so reusable workflows can't live under `factory-dev/engine/`. Inside a reusable workflow, a local action path resolves against the caller's checkout.
+**Options.** 1. Keep workflow sources in `factory-dev/engine/` and generate root copies. 2. Keep engine reusable workflows in the root with an `engine-` prefix, and reference actions as `./factory-dev/engine/actions/<name>`.
+**Decision.** Option 2. The dogfood caller `.github/workflows/factory-intake.yml` runs them in this repo. At release, the pipeline moves `engine-*.yml` to `factory-engine/.github/workflows/` (dropping the prefix) and rewrites action paths to `<org>/factory-engine/actions/<name>@<tag>` (RELEASE.md).
+**Why.** No generated copies to keep in sync; works with plain GitHub features.
+**Trade-offs.** One rewrite step at release; covered by the release dry run.
 
 ---
 

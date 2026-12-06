@@ -32,7 +32,7 @@ Branch protection on `main`: all CI green, one review, no direct pushes.
 1. **Freeze.** Pick the commit; open a release PR that updates `CHANGELOG.md` (Added / Changed / Fixed / Breaking / Permission changes / Template changes).
 2. **Verify.** `e2e` green on that commit; ADRs for any behaviour change are Decided.
 3. **Tag.** Merge the release PR, tag `vX.Y.Z`, move `vX`. Third-party actions pinned by SHA.
-4. **Publish.** Release workflow: builds the dashboard, packages the github-app files, creates a signed GitHub release with artifacts and notes, pushes the engine to `factory-engine` and syncs `template/` to `factory-template`.
+4. **Publish.** Release workflow: moves `.github/workflows/engine-*.yml` into the engine (dropping the prefix) and rewrites `./factory-dev/engine/actions/<name>` to `<org>/factory-engine/actions/<name>@<tag>` (ADR-028), builds the dashboard, packages the github-app files, creates a signed GitHub release with artifacts and notes, pushes the engine to `factory-engine` and syncs `template/` to `factory-template`.
 5. **Client upgrade.** Each client's `sync-engine` workflow opens a PR in their engine mirror; they review and merge (section 4).
 6. **Announce.** Release notes to clients, highlighting breaking, permission and template changes.
 
