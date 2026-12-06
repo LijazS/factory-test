@@ -2,14 +2,14 @@
 
 The single place to see where the build is. Updated at the end of every phase and whenever a session stops mid-phase. The plan itself is `software-factory/docs/PLAN.md`.
 
-**Current phase:** 1 — Intake + spec
+**Current phase:** 2 — Build in a single repo + read-only UI
 
 ## Phases
 
 | Phase | Name | Status | Started | Finished | Exit test |
 |---|---|---|---|---|---|
 | 0 | Skeleton and decisions | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #2) |
-| 1 | Intake + spec | In progress | 2026-12-07 | | |
+| 1 | Intake + spec | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #5) |
 | 2 | Build in a single repo + read-only UI | Not started | | | |
 | 3 | Multi-repo, GitHub App, reconciler | Not started | | | |
 | 4 | Vuln-scan + sec-fix | Not started | | | |
@@ -26,11 +26,18 @@ The owner asked for an unattended overnight build, phase by phase: Opus plans, o
 
 ## Where the last session stopped
 
-Phase 1 in progress: contracts written (factory-dev/engine/CONTRACTS.md); bundle-runner, publish/check-permission actions and intake/spec bundles being built in parallel.
+Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phase 1 built and checked locally. Starting Phase 2.
 
 ## Phase log
 
 Newest first. One entry per finished phase: what was built, exit-test evidence, decisions made (ADR numbers), issues opened.
+
+### Phase 1 — 2026-12-07 (overnight run)
+
+- **Built:** `CONTRACTS.md`; `bundle.schema.json`, `result.schema.json`; `bundle-runner` action with `claude-code`, `script` and `fake` adapters; `publish` (spec PR via the Git data API) and `check-permission` actions; `intake` script bundle (types, app, tier, duplicates, missing fields); `spec` agent bundle with explorer agent, spec-writing skill and `spec_lint` check; `engine-intake` now runs the intake bundle and dispatches `factory-spec`; `engine-spec` runs the spec bundle and opens a spec PR (draft in shadow mode); dogfood and template callers; `/factory spec` comment command; template CODEOWNERS.
+- **Checks:** `check.sh` passes: 58 Python tests, 37 Node tests, schemas and configs valid, YAML parses. actionlint and zizmor not run locally.
+- **Review fixes:** needs-human overlay now clears on the next normal update; `failed` intake results also get needs-human; nothing is dispatched when `policies.mode` is `paused`; intake no longer re-runs on reopen; ci-engine also watches caller workflows; status comments only trusted from bots.
+- **Exit test:** not run (needs GitHub and a model key). Owner: add `ANTHROPIC_API_KEY` secret, open 10 real feature issues, expect 10 spec PRs (ISSUES #5).
 
 ### Phase 0 — 2026-12-07 (overnight run)
 
