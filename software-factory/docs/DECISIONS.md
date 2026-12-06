@@ -34,6 +34,8 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 026 | Build in `factory-dev/` inside this repo, four parts (engine, dashboard, github-app, template) until the Phase 7 split | Decided |
 | 027 | Dashboard hosting on each GitHub plan: public data-free shell by default, client-hosted option | Decided |
 | 028 | Development layout: engine reusable workflows in root `.github/workflows/engine-*.yml`; actions referenced by local path | Decided |
+| 029 | Dashboard v0 is plain HTML and ES modules, no framework or build step | Decided (revisit at v1) |
+| 030 | Phase 2 builds inside the factory repo only; other repos wait for the App in Phase 3 | Decided |
 
 ---
 
@@ -364,6 +366,27 @@ GitHub-specific code is isolated in `app-token`, `checkout-targets`, `set-status
 **Decision.** Option 2. The dogfood caller `.github/workflows/factory-intake.yml` runs them in this repo. At release, the pipeline moves `engine-*.yml` to `factory-engine/.github/workflows/` (dropping the prefix) and rewrites action paths to `<org>/factory-engine/actions/<name>@<tag>` (RELEASE.md).
 **Why.** No generated copies to keep in sync; works with plain GitHub features.
 **Trade-offs.** One rewrite step at release; covered by the release dry run.
+
+---
+
+## ADR-029 — Dashboard v0 without a framework
+
+**Status.** Decided (revisit at dashboard v1)
+**Context.** DASHBOARD.md §10 suggests Vite, React and TypeScript. The build machine has no package registry access, and v0 is read-only.
+**Options.** 1. Vite + React as planned. 2. Plain HTML, CSS and ES modules, reusing the prototype's `app.css`.
+**Decision.** Option 2 for v0: no dependencies, no build step, logic in small modules tested with `node --test`. Markdown is rendered by a small escaping renderer (no raw HTML).
+**Why.** Works offline, deploys as-is to Pages or any static host (ADR-027), easy to read.
+**Trade-offs.** More hand-written UI code; at v1 (gate actions) decide again whether React earns its weight.
+
+---
+
+## ADR-030 — Phase 2 builds inside the factory repo
+
+**Status.** Decided
+**Context.** Writing to other repos needs the factory GitHub App (Phase 3). Phase 2's goal is a reviewed PR with tests.
+**Decision.** In Phase 2 the dev and bugfix bundles work on app code inside the factory repo (dogfood), using `GITHUB_TOKEN`. An app repo that isn't the current repo ends with `needs_human` and a clear reason.
+**Why.** Proves the build loop end to end without the App.
+**Trade-offs.** Multi-repo checkout, scoped App tokens and per-repo PRs arrive in Phase 3.
 
 ---
 
