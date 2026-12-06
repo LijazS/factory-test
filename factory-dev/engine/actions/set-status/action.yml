@@ -1,0 +1,41 @@
+name: Set work item status
+description: Set the stage (and type) labels on a factory issue and create or update its single status comment.
+
+inputs:
+  issue:
+    description: Issue number.
+    required: true
+  stage:
+    description: Stage value, for example intake or spec-drafting (see labels.json).
+    required: true
+  type:
+    description: Optional type value, for example feature or bug.
+    default: ""
+  message:
+    description: Optional one-paragraph text shown in the status comment.
+    default: ""
+  meta:
+    description: Optional JSON object string merged into the metadata stored in the status comment.
+    default: ""
+  github-token:
+    description: Token used to edit labels and comments.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set status
+      uses: actions/github-script@v7
+      env:
+        # GITHUB_ACTION_PATH inside this step would point at github-script, so pass this action's path explicitly.
+        ACTION_PATH: ${{ github.action_path }}
+        ISSUE: ${{ inputs.issue }}
+        STAGE: ${{ inputs.stage }}
+        TYPE: ${{ inputs.type }}
+        MESSAGE: ${{ inputs.message }}
+        META: ${{ inputs.meta }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const s = require(process.env.ACTION_PATH + '/set_status.js');
+          await s.main({ github, context, core });

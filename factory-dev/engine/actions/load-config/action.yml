@@ -1,0 +1,42 @@
+name: Load factory config
+description: Read factory.yml, validate it against the engine schema and expose the values workflows need.
+
+inputs:
+  config-path:
+    description: Path to factory.yml, relative to the workspace.
+    default: factory.yml
+  schema-path:
+    description: Path to factory.schema.json. Empty means the schema shipped next to this action.
+    default: ""
+
+outputs:
+  engine_ref:
+    description: Engine version the factory follows (for example v1 or main).
+    value: ${{ steps.load.outputs.engine_ref }}
+  policy_mode:
+    description: policies.mode (shadow, live or paused); shadow when unset.
+    value: ${{ steps.load.outputs.policy_mode }}
+  apps_csv:
+    description: Comma-separated app names.
+    value: ${{ steps.load.outputs.apps_csv }}
+  repos_csv:
+    description: Comma-separated repo names (OWNER/NAME), unique, in config order.
+    value: ${{ steps.load.outputs.repos_csv }}
+  config_json:
+    description: The whole config as compact JSON.
+    value: ${{ steps.load.outputs.config_json }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install Python dependencies
+      shell: bash
+      run: pip install --quiet pyyaml jsonschema
+
+    - name: Load and validate factory.yml
+      id: load
+      shell: bash
+      env:
+        CONFIG_PATH: ${{ inputs.config-path }}
+        SCHEMA_PATH: ${{ inputs.schema-path }}
+      run: python3 "$GITHUB_ACTION_PATH/load_config.py"
