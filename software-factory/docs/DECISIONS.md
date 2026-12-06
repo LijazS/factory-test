@@ -31,6 +31,7 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 023 | Receipts and a hash-chained activity log on a protected branch | Decided |
 | 024 | Stop the line = repository variable + cancel runs | Decided |
 | 025 | Approving directly inside Slack | Deferred |
+| 026 | Build in `factory-dev/` inside this repo until the Phase 7 split | Proposed |
 
 ---
 
@@ -318,6 +319,17 @@ GitHub-specific code is isolated in `app-token`, `checkout-targets`, `set-status
 **Context.** The prototype mentions approving in Slack. Slack's interactive buttons call an HTTPS endpoint.
 
 **Decision (for now).** Slack messages link to the dashboard / GitHub review; approval happens there. Later: extend the sign-in helper with a Slack interaction endpoint that maps the Slack user to their GitHub user and submits the review **as them** using a user token they previously granted.
+
+---
+
+## ADR-026 — Where the build code lives (Proposed)
+
+**Status.** Proposed
+**Context.** PLAN Phase 0 calls for one repo holding the engine and a factory folder, split in Phase 7. The design docs and agent instructions live in this repo.
+**Options.** 1. Build in a `factory-dev/` folder in this repo. 2. Start a separate `factory-dev` repo now.
+**Decision.** Option 1, until the user confirms or changes it.
+**Why.** Agents see the design docs, plan, progress and ADRs next to the code; one repo to push.
+**Trade-offs.** The repo mixes docs and code until Phase 7; revisit then, when the engine and template are split out.
 
 ---
 
