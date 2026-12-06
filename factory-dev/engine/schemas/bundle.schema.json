@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://factory.example/schemas/bundle.schema.json",
+  "title": "bundle.yml",
+  "description": "Manifest of an agent bundle (CONTRACTS.md section 2). Extra keys are allowed so bundles can grow.",
+  "type": "object",
+  "required": ["name", "version", "stage", "description", "runtime"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "stage": { "enum": ["intake", "spec", "build", "fix", "verify", "release", "report"] },
+    "description": { "type": "string", "minLength": 1 },
+    "runtime": {
+      "type": "object",
+      "required": ["agent"],
+      "properties": {
+        "agent": { "enum": ["claude-code", "script", "fake"] },
+        "model_role": { "enum": ["planner", "worker"] },
+        "max_turns": { "type": "integer", "minimum": 1 },
+        "timeout_minutes": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "prompt": { "$ref": "#/definitions/relPath" },
+    "agents": { "type": "array", "items": { "$ref": "#/definitions/relPath" } },
+    "skills": { "type": "array", "items": { "$ref": "#/definitions/relPath" } },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "required": { "type": "array", "items": { "type": "string" } },
+        "optional": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "outputs": {
+      "type": "object",
+      "properties": { "produces": { "type": "array", "items": { "type": "string" } } }
+    },
+    "permissions": {
+      "type": "object",
+      "properties": {
+        "repos": { "enum": ["none", "factory", "target"] },
+        "can_edit": {
+          "type": "object",
+          "properties": { "deny_paths": { "type": "array", "items": { "type": "string" } } }
+        },
+        "max_files_changed": { "type": "integer", "minimum": 0 },
+        "max_lines_changed": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "tools": {
+      "type": "object",
+      "properties": { "shell": { "type": "string" }, "network": { "type": "string" } }
+    },
+    "checks": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" } },
+    "tests": { "type": "array", "items": { "type": "string" } }
+  },
+  "if": { "properties": { "runtime": { "properties": { "agent": { "const": "claude-code" } } } } },
+  "then": { "required": ["prompt"] },
+  "definitions": {
+    "relPath": { "type": "string", "minLength": 1, "not": { "pattern": "(^/|\\.\\.)" } }
+  }
+}

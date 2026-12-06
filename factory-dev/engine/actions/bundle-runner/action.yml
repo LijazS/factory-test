@@ -1,0 +1,51 @@
+name: Run a bundle
+description: Resolve a bundle, run it through its runtime adapter, validate the result, run checks and enforce permissions.
+
+inputs:
+  bundle:
+    description: Bundle reference, for example core/spec@1.
+    required: true
+  input-json:
+    description: Path to the JSON file the workflow built for this run.
+    required: true
+  engine-path:
+    description: Engine folder. Empty means the engine this action belongs to.
+    default: ""
+  workspace:
+    description: Folder the bundle works in.
+    default: ${{ github.workspace }}
+  model:
+    description: Optional model name passed to the agent.
+    default: ""
+
+outputs:
+  result_path:
+    description: Path to the final result.json.
+    value: ${{ steps.run.outputs.result_path }}
+  status:
+    description: success, needs_human or failed.
+    value: ${{ steps.run.outputs.status }}
+  next_stage:
+    description: Next stage value from the result (empty when none).
+    value: ${{ steps.run.outputs.next_stage }}
+  summary:
+    description: One-paragraph summary from the result.
+    value: ${{ steps.run.outputs.summary }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install Python dependencies
+      shell: bash
+      run: pip install --quiet pyyaml jsonschema
+
+    - name: Run bundle
+      id: run
+      shell: bash
+      env:
+        BUNDLE: ${{ inputs.bundle }}
+        INPUT_PATH: ${{ inputs.input-json }}
+        ENGINE_PATH: ${{ inputs.engine-path }}
+        WORKSPACE: ${{ inputs.workspace }}
+        MODEL: ${{ inputs.model }}
+      run: python3 "$GITHUB_ACTION_PATH/runner.py"
