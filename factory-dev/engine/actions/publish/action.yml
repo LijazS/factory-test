@@ -1,0 +1,57 @@
+name: Publish
+description: Publish a bundle result to GitHub. Kind spec-pr commits the spec folder to a branch through the Git data API and opens or updates a pull request.
+
+inputs:
+  result:
+    description: Path to the result.json written by bundle-runner.
+    required: true
+  kind:
+    description: What to publish. Only spec-pr for now.
+    default: spec-pr
+  issue:
+    description: Issue number of the work item.
+    required: true
+  title:
+    description: Work item title. Used when the result has no outputs.title.
+    default: ""
+  base:
+    description: Base branch for the pull request. Default is the repository default branch.
+    default: ""
+  draft:
+    description: Open the pull request as a draft (true or false).
+    default: "false"
+  token:
+    description: Token used to write branches and pull requests.
+    default: ${{ github.token }}
+
+outputs:
+  pr_number:
+    description: Pull request number.
+    value: ${{ steps.publish.outputs.pr_number }}
+  pr_url:
+    description: Pull request URL.
+    value: ${{ steps.publish.outputs.pr_url }}
+  branch:
+    description: Branch the files were committed to.
+    value: ${{ steps.publish.outputs.branch }}
+
+runs:
+  using: composite
+  steps:
+    - name: Publish
+      id: publish
+      uses: actions/github-script@v7
+      env:
+        # GITHUB_ACTION_PATH inside this step would point at github-script, so pass this action's path explicitly.
+        ACTION_PATH: ${{ github.action_path }}
+        RESULT: ${{ inputs.result }}
+        KIND: ${{ inputs.kind }}
+        ISSUE: ${{ inputs.issue }}
+        TITLE: ${{ inputs.title }}
+        BASE: ${{ inputs.base }}
+        DRAFT: ${{ inputs.draft }}
+      with:
+        github-token: ${{ inputs.token }}
+        script: |
+          const p = require(process.env.ACTION_PATH + '/publish.js');
+          await p.main({ github, context, core });

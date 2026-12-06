@@ -1,0 +1,25 @@
+name: Check permission
+description: Pass only when the actor has admin, maintain or write permission on the repository. Otherwise fail the job.
+
+inputs:
+  actor:
+    description: GitHub login to check, usually github.actor or the commenter.
+    required: true
+  token:
+    description: Token used to read the actor's permission.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check permission
+      uses: actions/github-script@v7
+      env:
+        # GITHUB_ACTION_PATH inside this step would point at github-script, so pass this action's path explicitly.
+        ACTION_PATH: ${{ github.action_path }}
+        ACTOR: ${{ inputs.actor }}
+      with:
+        github-token: ${{ inputs.token }}
+        script: |
+          const c = require(process.env.ACTION_PATH + '/check_permission.js');
+          await c.main({ github, context, core });
