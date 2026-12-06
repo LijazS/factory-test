@@ -1,0 +1,30 @@
+{
+  "name": "Acme Factory",
+  "url": "https://github.com/acme/acme-factory",
+  "description": "Private GitHub App for the Acme software factory. Agents use it to open branches and pull requests in the app repos; people use it to sign in to the factory dashboard.",
+  "public": false,
+  "hook_attributes": {
+    "url": "https://example.invalid/unused",
+    "active": false
+  },
+  "redirect_url": "https://acme.github.io/acme-factory/setup/app-created",
+  "callback_urls": [
+    "https://acme.github.io/acme-factory/auth/callback"
+  ],
+  "request_oauth_on_install": false,
+  "default_permissions": {
+    "metadata": "read",
+    "contents": "write",
+    "pull_requests": "write",
+    "issues": "write",
+    "checks": "read",
+    "actions": "write"
+  },
+  "default_events": [
+    "issues",
+    "issue_comment",
+    "pull_request",
+    "pull_request_review",
+    "check_suite"
+  ]
+}
