@@ -4,6 +4,13 @@ Problems, workarounds and doubts found while building. Newest first. Close an it
 
 | # | Date | Phase | Issue | Impact | Status | Resolution / link |
 |---|---|---|---|---|---|---|
+| 21 | 2026-12-07 | 3 | `software-factory/examples/github-app-manifest.json` still lists the older, wider permissions | Two manifests disagree | Open | Point docs at `factory-dev/github-app/manifest.json`; delete or update the example |
+| 20 | 2026-12-07 | 3 | Reconcile App token covers every repo in the installation (no `repositories:` scope) | Wider token than needed | Open | Load config before minting and scope to factory + configured repos |
+| 19 | 2026-12-07 | 3 | Targets owned by a different account than the factory repo stop the leg; `/factory revise` only works for PRs in the factory repo | Cross-org apps and cross-repo revise unsupported | Open | One token per owner; dispatch revise per repo |
+| 18 | 2026-12-07 | 3 | Review job asks for `contents: write` only to write `factory-data` | Wider permission on the review job | Open | Move record-activity to its own small job |
+| 17 | 2026-12-07 | 3 | No second-vendor runtime adapter yet; `models.review` defaults to claude-code | Review isn't truly independent yet | Open | Add a `codex` (or other vendor) adapter under `runtime/`; no runner change needed |
+| 16 | 2026-12-07 | 3 | Repos with no CI checks never count as green | Drafts stay draft; stuck rule flags them after 24 h | Open | Accept, or let `apps[].repos[].require_checks: false` skip the rule |
+| 15 | 2026-12-07 | 3 | Phase 3 exit test needs the App installed and a 2–3 repo feature | Can't be marked Done offline | Open | Owner creates the App from `factory-dev/github-app/manifest.json`, adds `FACTORY_APP_ID`/`FACTORY_APP_PRIVATE_KEY`, runs one multi-repo feature |
 | 14 | 2026-12-07 | 2 | Pages site loads Google Fonts (copied prototype CSS) | Extra outside request; CSP must allow fonts.googleapis.com | Open | Self-host fonts or use system fonts before the pilot |
 | 13 | 2026-12-07 | 2 | Checks API needs `checks: read`; dashboard PR status falls back to "unknown" without it | Fine-grained tokens without it show no CI state | Open | Document in the sign-in help; the App token in Phase 3 has it |
 | 12 | 2026-12-07 | 2 | `publish` commits every workspace change; build outputs like `node_modules/` could be committed if a repo lacks `.gitignore` | Huge or junk PRs | Open | Respect `.gitignore` (done) and add a size guard from `limits.max_files` |
