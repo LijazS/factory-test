@@ -18,6 +18,7 @@ apps:
     criticality: low
     autonomy:
       mode: watch
+    # version_url: https://staging.example.com/version   # optional: the reconciler marks an item done when this shows every merged commit (first 7 chars)
     repos:
       - name: OWNER/juice-shop
         stack: node

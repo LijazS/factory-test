@@ -1,0 +1,59 @@
+name: Reconcile work items
+description: Move open factory issues along by reading their pull requests (CONTRACTS.md section 12). Reads GitHub state, changes statuses through set-status, never runs bundles or changes code.
+
+inputs:
+  config:
+    description: Path to factory.yml, relative to the workspace.
+    default: factory.yml
+  token:
+    description: Token that can read pull requests and checks in every app repo and edit issues in the factory repo.
+    default: ${{ github.token }}
+  dry_run:
+    description: When 'true', log what would change and change nothing.
+    default: 'false'
+  activity:
+    description: When 'true', write the transitions to a jsonl file (output activity_file) for the record-activity action.
+    default: 'false'
+
+outputs:
+  activity_file:
+    description: Path to the activity records written by this run (only when activity is 'true').
+    value: ${{ steps.reconcile.outputs.activity_file }}
+
+runs:
+  using: composite
+  steps:
+    # Reuses load-config's code (sibling folder) so the file is validated the same way; no nested local action,
+    # because the release pipeline rewrites action paths in workflows only.
+    - name: Load config
+      shell: bash
+      env:
+        CONFIG_PATH: ${{ inputs.config }}
+      run: |
+        pip install --quiet pyyaml jsonschema
+        python3 - <<'PY'
+        import json, os, sys
+        sys.path.insert(0, os.path.join(os.environ["GITHUB_ACTION_PATH"], "..", "load-config"))
+        import load_config
+        cfg = load_config.load(os.environ["CONFIG_PATH"])
+        with open(load_config.DEFAULT_SCHEMA, encoding="utf-8") as f:
+            errors = load_config.validate(cfg, json.load(f))
+        if errors:
+            sys.exit("\n".join(errors))
+        with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+            f.write("CONFIG_JSON=" + json.dumps(cfg, separators=(",", ":")) + "\n")
+        PY
+
+    - name: Set up Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Reconcile
+      id: reconcile
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        DRY_RUN: ${{ inputs.dry_run }}
+        ACTIVITY: ${{ inputs.activity }}
+      run: node "$GITHUB_ACTION_PATH/reconcile.js"

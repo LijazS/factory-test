@@ -1,0 +1,28 @@
+# Runs every 10 minutes, and by hand from the dashboard's Refresh button.
+# Moves work items along: ready for review, deploying, done, and needs-human when stuck.
+name: factory-reconcile
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Log what would change and change nothing
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  reconcile:
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      checks: read
+    # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+    uses: acme/factory-engine/.github/workflows/reconcile.yml@v1
+    with:
+      dry_run: ${{ inputs.dry_run || false }}
+    secrets: inherit

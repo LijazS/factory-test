@@ -146,58 +146,71 @@ async function ensureLabel(github, repo, name, neutral) {
   }
 }
 
+// Applies one status update: labels, then the single status comment. Used by main (the action) and by reconcile.
+// args: {github, repo, issue, stage, type, message, meta (object), labels (string), runUrl, core}
+async function applyStatus({ github, repo, issue, stage, type, message, meta: newMeta, labels, runUrl, core }) {
+  const issueData = await github.rest.issues.get({ ...repo, issue_number: issue });
+  const current = issueData.data.labels.map((l) => (typeof l === 'string' ? l : l.name));
+  const base = planLabels(current, stage, type);
+  const extraNames = parseExtraLabels(labels);
+  const extra = planExtraLabels(current, extraNames);
+  const plan = {
+    add: [...new Set([...base.add, ...extra.add])],
+    remove: [...new Set([...base.remove, ...extra.remove])],
+  };
+  // needs-human is cleared by any status update that doesn't ask for it again.
+  if (current.includes('stage:needs-human') && !extraNames.includes('stage:needs-human')) {
+    plan.remove.push('stage:needs-human');
+  }
+
+  for (const name of plan.add) await ensureLabel(github, repo, name, extra.add.includes(name));
+  if (plan.add.length) await github.rest.issues.addLabels({ ...repo, issue_number: issue, labels: plan.add });
+  for (const name of plan.remove) {
+    try {
+      await github.rest.issues.removeLabel({ ...repo, issue_number: issue, name });
+    } catch (e) {
+      if (e.status !== 404) throw e;
+    }
+  }
+
+  const comments = await github.paginate(github.rest.issues.listComments, {
+    ...repo,
+    issue_number: issue,
+    per_page: 100,
+  });
+  // Only trust status comments written by a bot (the factory App or github-actions); a person could paste the marker.
+  const existing = comments.find((c) => c.user && c.user.type === 'Bot' && isStatusComment(c.body));
+  const merged = { ...(existing ? parseMeta(existing.body) : {}), ...(newMeta || {}) };
+  const body = renderComment({ stage, message, meta: merged, runUrl });
+
+  if (existing) {
+    await github.rest.issues.updateComment({ ...repo, comment_id: existing.id, body });
+  } else {
+    await github.rest.issues.createComment({ ...repo, issue_number: issue, body });
+  }
+  core.info(`Issue #${issue}: stage ${stage}${type ? `, type ${type}` : ''}`);
+}
+
 async function main({ github, context, core }) {
   try {
     const { ISSUE, STAGE, TYPE, MESSAGE, META, LABELS } = process.env;
     if (!/^[1-9][0-9]*$/.test(ISSUE || '')) throw new Error(`issue must be a positive integer, got "${ISSUE}"`);
-    const issue = Number(ISSUE);
-    const newMeta = parseMetaInput(META);
     const repo = context.repo;
-
-    const issueData = await github.rest.issues.get({ ...repo, issue_number: issue });
-    const current = issueData.data.labels.map((l) => (typeof l === 'string' ? l : l.name));
-    const base = planLabels(current, STAGE, TYPE);
-    const extra = planExtraLabels(current, parseExtraLabels(LABELS));
-    const plan = {
-      add: [...new Set([...base.add, ...extra.add])],
-      remove: [...new Set([...base.remove, ...extra.remove])],
-    };
-    // needs-human is cleared by any status update that doesn't ask for it again.
-    const extraNames = parseExtraLabels(LABELS);
-    if (current.includes('stage:needs-human') && !extraNames.includes('stage:needs-human')) {
-      plan.remove.push('stage:needs-human');
-    }
-
-    for (const name of plan.add) await ensureLabel(github, repo, name, extra.add.includes(name));
-    if (plan.add.length) await github.rest.issues.addLabels({ ...repo, issue_number: issue, labels: plan.add });
-    for (const name of plan.remove) {
-      try {
-        await github.rest.issues.removeLabel({ ...repo, issue_number: issue, name });
-      } catch (e) {
-        if (e.status !== 404) throw e;
-      }
-    }
-
-    const comments = await github.paginate(github.rest.issues.listComments, {
-      ...repo,
-      issue_number: issue,
-      per_page: 100,
+    await applyStatus({
+      github,
+      repo,
+      issue: Number(ISSUE),
+      stage: STAGE,
+      type: TYPE,
+      message: MESSAGE,
+      meta: parseMetaInput(META),
+      labels: LABELS,
+      runUrl: `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${context.runId}`,
+      core,
     });
-    // Only trust status comments written by a bot (the factory App or github-actions); a person could paste the marker.
-    const existing = comments.find((c) => c.user && c.user.type === 'Bot' && isStatusComment(c.body));
-    const meta = { ...(existing ? parseMeta(existing.body) : {}), ...newMeta };
-    const runUrl = `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${context.runId}`;
-    const body = renderComment({ stage: STAGE, message: MESSAGE, meta, runUrl });
-
-    if (existing) {
-      await github.rest.issues.updateComment({ ...repo, comment_id: existing.id, body });
-    } else {
-      await github.rest.issues.createComment({ ...repo, issue_number: issue, body });
-    }
-    core.info(`Issue #${issue}: stage ${STAGE}${TYPE ? `, type ${TYPE}` : ''}`);
   } catch (e) {
     core.setFailed(e.message);
   }
 }
 
-module.exports = { loadLabels, labelSpec, planLabels, parseExtraLabels, planExtraLabels, renderComment, parseMeta, isStatusComment, main };
+module.exports = { loadLabels, labelSpec, planLabels, parseExtraLabels, planExtraLabels, renderComment, parseMeta, isStatusComment, applyStatus, main };

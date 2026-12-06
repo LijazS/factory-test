@@ -1,0 +1,28 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-reconcile.yml).
+# Runs every 10 minutes, and by hand from the dashboard's Refresh button.
+name: factory-reconcile
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Log what would change and change nothing
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  reconcile:
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      checks: read
+    uses: ./.github/workflows/engine-reconcile.yml
+    with:
+      config: factory-dev/dogfood/factory.yml
+      dry_run: ${{ inputs.dry_run || false }}
+    secrets: inherit
