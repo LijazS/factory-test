@@ -290,3 +290,66 @@ test('parseActivity: newest first, bad lines skipped and counted', () => {
   assert.deepEqual(M.parseActivity(''), { events: [], skipped: 0 });
   assert.deepEqual(M.parseActivity(null), { events: [], skipped: 0 });
 });
+
+// ---------- security findings and verify check ----------
+
+const finding = (o) => ({ tool: 'semgrep', severity: 'high', title: 't', repo: 'acme/shop', status: 'open', ...o });
+const indexJson = (list) => JSON.stringify({ version: 1, findings: Object.fromEntries(list.map((f, i) => [`fp${i}`, f])) });
+
+test('parseFindings: normalises, sorts by severity, rejects bad input', () => {
+  const r = M.parseFindings(indexJson([
+    finding({ severity: 'low', title: 'b' }),
+    finding({ severity: 'critical', title: 'a', package: 'lodash', installed_version: '1', fixed_version: '2', issue: 7 }),
+    finding({ severity: 'weird', status: 'fixed' }),
+  ]));
+  assert.deepEqual(r.findings.map((f) => f.severity), ['critical', 'low', 'low']);
+  assert.equal(r.findings[0].fixedVersion, '2');
+  assert.equal(r.findings[0].issue, 7);
+  assert.equal(r.findings[0].fingerprint, 'fp1');
+  assert.match(M.parseFindings('nope').error, /not valid JSON/);
+  assert.match(M.parseFindings('{"version":1}').error, /no findings/);
+});
+
+test('filterFindings and countBySeverity', () => {
+  const list = M.parseFindings(indexJson([
+    finding({ severity: 'high', repo: 'acme/shop' }),
+    finding({ severity: 'high', repo: 'acme/api', tool: 'osv-scanner' }),
+    finding({ severity: 'low', status: 'fixed' }),
+    finding({ severity: 'medium', app: 'billing', repo: 'acme/billing' }),
+  ])).findings;
+  assert.equal(M.filterFindings(list).length, 3, 'defaults to open');
+  assert.equal(M.filterFindings(list, { status: '' }).length, 4);
+  assert.equal(M.filterFindings(list, { severity: 'high' }).length, 2);
+  assert.equal(M.filterFindings(list, { tool: 'osv-scanner' }).length, 1);
+  assert.equal(M.filterFindings(list, { repo: 'acme/api' }).length, 1);
+  assert.equal(M.filterFindings(list, { app: 'shop' }).length, 1, 'app matches repo name');
+  assert.equal(M.filterFindings(list, { app: 'billing' }).length, 1, 'app matches app field');
+  assert.deepEqual(M.countBySeverity(list), { critical: 0, high: 2, medium: 1, low: 0 });
+  assert.deepEqual(M.distinct(list, 'tool'), ['osv-scanner', 'semgrep']);
+});
+
+test('pickVerifyCheck takes the latest factory/verify run; verifyState words it', () => {
+  const runs = [
+    { name: 'ci', status: 'completed', conclusion: 'success', completed_at: '2026-12-03T00:00:00Z' },
+    { name: 'factory/verify', status: 'completed', conclusion: 'failure', completed_at: '2026-12-01T00:00:00Z' },
+    { name: 'factory/verify', status: 'completed', conclusion: 'success', completed_at: '2026-12-02T00:00:00Z', output: { title: 'All passed' }, html_url: 'https://github.com/x' },
+  ];
+  assert.equal(M.pickVerifyCheck(runs).conclusion, 'success');
+  assert.equal(M.pickVerifyCheck([runs[0]]), null);
+  assert.equal(M.pickVerifyCheck(null), null);
+  assert.deepEqual(M.verifyState(null), { label: 'not run', kind: 'plain', title: '', url: '' });
+  assert.equal(M.verifyState(runs[2]).title, 'All passed');
+  assert.equal(M.verifyState(runs[2]).kind, 'done');
+  assert.equal(M.verifyState(runs[1]).kind, 'bad');
+  assert.equal(M.verifyState({ name: 'factory/verify', status: 'in_progress' }).label, 'running');
+  assert.equal(M.verifyState({ status: 'completed', conclusion: 'neutral' }).kind, 'plain');
+});
+
+test('routes: security (with app) and qa; holdoutUrl', () => {
+  assert.deepEqual(M.parseRoute('#/security'), { view: 'security', app: '' });
+  assert.deepEqual(M.parseRoute('#/security?app=shop'), { view: 'security', app: 'shop' });
+  assert.deepEqual(M.parseRoute('#/qa'), { view: 'qa' });
+  assert.equal(M.holdoutUrl('acme/holdout'), 'https://github.com/acme/holdout');
+  assert.equal(M.holdoutUrl('javascript:alert(1)'), '');
+  assert.equal(M.holdoutUrl(undefined), '');
+});

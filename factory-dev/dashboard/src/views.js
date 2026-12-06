@@ -16,7 +16,7 @@ async function loadPr(ctx, ref) {
     } catch (e) {
       checks = null; // the token may lack Checks: read; shown as "unknown"
     }
-    return { ref, raw: pr, summary: M.summarizePr(pr, checks) };
+    return { ref, raw: pr, checks, summary: M.summarizePr(pr, checks) };
   } catch (e) {
     if (e instanceof GitHubError && (e.status === 403 || e.status === 404)) return { ref, error: `No access to ${ref.repo}` };
     return { ref, error: e.message };
@@ -334,4 +334,100 @@ export async function activityView(ctx) {
         h('td', {}, String(e.actor || '')),
         h('td', { class: 'small' }, String(e.detail || ''), ' ', e.run_url ? ext(e.run_url, 'run') : null))))))),
     skipped > 0 && h('p', { class: 'small muted' }, `${skipped} line${skipped === 1 ? '' : 's'} in the log could not be read and were skipped.`));
+}
+
+// ---------- Security ----------
+
+const FINDINGS_PATH = 'findings/index.json';
+
+export async function securityView(ctx, app = '') {
+  const repo = factoryRepo(ctx);
+  const text = await ctx.api.readFile(repo, FINDINGS_PATH, 'factory-data');
+  const head = h('div', { class: 'page-head' }, h('div', { class: 'grow' },
+    h('h1', {}, app ? `Security: ${app}` : 'Security'),
+    h('div', { class: 'sub' }, `${repo} · branch factory-data · ${FINDINGS_PATH}`)));
+  const sbom = panel('SBOM', h('div', { class: 'panel-body small muted' }, 'SBOMs arrive with Trivy image scans. None yet.'));
+  if (text === null) {
+    return h('div', {}, head, note('', h('b', {}, 'No findings yet.'), ' The vulnerability scan writes findings to the factory-data branch the first time it runs. It has not run, or this token cannot see it.'), sbom);
+  }
+  const parsed = M.parseFindings(text);
+  if (parsed.error) return h('div', {}, head, note('bad', parsed.error), sbom);
+
+  const all = parsed.findings.filter((f) => M.filterFindings([f], { status: '', app }).length);
+  const f = ctx.secFilters || (ctx.secFilters = { severity: '', status: 'open', tool: '', repo: '' });
+  const counts = M.countBySeverity(all);
+  const shown = M.filterFindings(all, f);
+
+  const select = (id, label, values, key) => {
+    const sel = h('select', { class: 'input', id, 'aria-label': label },
+      h('option', { value: '' }, `All ${label.toLowerCase()}s`),
+      values.map((v) => h('option', { value: v, selected: v === f[key] }, v)));
+    sel.addEventListener('change', () => { f[key] = sel.value; ctx.rerender(); });
+    return h('div', { class: 'field' }, h('label', { for: id }, label), sel);
+  };
+  const cell = (v) => v || '—';
+  const where = (x) => (x.package ? `${x.package}@${x.installedVersion}` : x.path ? `${x.path}${x.line ? `:${x.line}` : ''}` : '');
+
+  const table = shown.length === 0 ? h('div', { class: 'panel-body small muted' }, 'No findings match these filters.')
+    : h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
+      h('thead', {}, h('tr', {}, ['Severity', 'Finding', 'Where', 'Fixed in', 'Tool', 'Repo', 'Status', 'Issue', 'Reachability', 'Triage'].map((c) => h('th', {}, c)))),
+      h('tbody', {}, shown.map((x) => h('tr', {},
+        h('td', {}, chip(x.severity, x.severity === 'critical' || x.severity === 'high' ? 'bad' : 'plain')),
+        h('td', { class: 't' }, x.title),
+        h('td', { class: 'mono small' }, cell(where(x))),
+        h('td', { class: 'mono small' }, cell(x.fixedVersion)),
+        h('td', {}, x.tool), h('td', { class: 'mono small' }, x.repo),
+        h('td', {}, chip(x.status, x.status === 'fixed' ? 'done' : 'plain')),
+        h('td', { class: 'id' }, x.issue ? h('a', { href: `#/item/${x.issue}` }, `#${x.issue}`) : '—'),
+        h('td', {}, '—'), h('td', {}, '—'))))));
+
+  return h('div', {}, head,
+    h('div', { class: 'chips', id: 'sec-counts' }, M.SEVERITIES.map((s) => chip(`${s}: ${counts[s]}`, 'plain')), h('span', { class: 'small muted' }, 'open findings')),
+    h('div', { class: 'toolbar' },
+      select('f-sev', 'Severity', M.SEVERITIES, 'severity'), select('f-status', 'Status', ['open', 'fixed'], 'status'),
+      select('f-tool', 'Tool', M.distinct(all, 'tool'), 'tool'), select('f-repo', 'Repo', M.distinct(all, 'repo'), 'repo')),
+    panel(`Findings (${shown.length})`, table), sbom,
+    parsed.updatedAt && h('p', { class: 'small muted' }, `Index updated ${when(parsed.updatedAt)}.`));
+}
+
+// ---------- QA ----------
+
+const QA_MAX_ITEMS = 30;
+
+export async function qaView(ctx) {
+  const repo = factoryRepo(ctx);
+  const base = repoPath(repo);
+  const issues = (await ctx.api.getAll(`${base}/issues?state=open&sort=updated&direction=desc&per_page=100`, { maxPages: 1 }))
+    .filter((i) => !i.pull_request).slice(0, QA_MAX_ITEMS);
+  const perItem = await Promise.all(issues.map(async (issue) => {
+    try {
+      const status = M.parseStatusMeta(await ctx.api.getAll(`${base}/issues/${issue.number}/comments?per_page=100`));
+      const refs = M.prRefs(status ? status.meta : {}, repo);
+      const list = [...(refs.spec ? [refs.spec] : []), ...refs.code];
+      return (await Promise.all(list.map((r) => loadPr(ctx, r)))).map((pr) => ({ issue, pr }));
+    } catch (e) {
+      return [];
+    }
+  }));
+  const rows = perItem.flat().filter((x) => x.pr.summary && x.pr.summary.state !== 'merged' && x.pr.summary.state !== 'closed');
+
+  const holdout = M.holdoutUrl(ctx.config.holdout_repo);
+  const head = h('div', { class: 'page-head' }, h('div', { class: 'grow' },
+    h('h1', {}, 'QA'),
+    h('div', { class: 'sub' }, `Latest factory/verify check on open factory pull requests · `,
+      holdout ? ext(holdout, `Holdout repo ${ctx.config.holdout_repo}`) : 'no holdout repo in config.json')));
+  const body = rows.length === 0 ? h('div', { class: 'panel-body small muted' }, 'No open factory pull requests.')
+    : h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
+      h('thead', {}, h('tr', {}, ['Item', 'Pull request', 'Repo', 'factory/verify', 'Summary'].map((c) => h('th', {}, c)))),
+      h('tbody', {}, rows.map(({ issue, pr }) => {
+        const v = M.verifyState(M.pickVerifyCheck(pr.checks));
+        return h('tr', {},
+          h('td', { class: 'id' }, h('a', { href: `#/item/${issue.number}` }, `#${issue.number}`)),
+          h('td', { class: 't' }, ext(pr.summary.url, `#${pr.summary.number} ${pr.summary.title}`)),
+          h('td', { class: 'mono small' }, pr.ref.repo),
+          h('td', {}, chip(v.label, v.kind)),
+          h('td', { class: 'small' }, v.title ? (v.url ? ext(v.url, v.title) : v.title) : '—'));
+      }))));
+  return h('div', {}, head, panel('Open pull requests', body),
+    issues.length === QA_MAX_ITEMS && h('p', { class: 'small muted' }, `Showing the ${QA_MAX_ITEMS} most recently updated open work items.`));
 }

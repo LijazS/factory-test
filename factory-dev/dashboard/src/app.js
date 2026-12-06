@@ -1,9 +1,9 @@
-// Dashboard v1. Hash routes: #/ board, #/item/<n>, #/item/<n>/spec, #/new, #/runs, #/activity.
+// Dashboard. Hash routes: #/ board, #/item/<n>, #/item/<n>/spec, #/new, #/runs, #/activity, #/security[?app=], #/qa.
 // All data comes from api.github.com with the token the person pasted (kept in sessionStorage only).
 import { createApi, GitHubError } from './api.js';
 import { parseRoute } from './model.js';
 import { h, note } from './dom.js';
-import { boardView, itemView, specView, newRequestView, runsView, activityView } from './views.js';
+import { boardView, itemView, specView, newRequestView, runsView, activityView, securityView, qaView } from './views.js';
 import { refreshFactory } from './actions.js';
 
 const TOKEN_KEY = 'factory-dashboard-token';
@@ -82,8 +82,8 @@ function setChrome(signedIn) {
   $('refresh-btn').hidden = !signedIn;
   $('reload-btn').hidden = !signedIn;
   const view = parseRoute(location.hash).view;
-  const navFor = { board: 'board', item: 'board', spec: 'board', new: 'new', runs: 'runs', activity: 'activity' }[view];
-  for (const name of ['board', 'new', 'runs', 'activity']) {
+  const navFor = { board: 'board', item: 'board', spec: 'board', new: 'new', runs: 'runs', activity: 'activity', security: 'security', qa: 'qa' }[view];
+  for (const name of ['board', 'new', 'runs', 'activity', 'security', 'qa']) {
     if (name === navFor) $(`nav-${name}`).setAttribute('aria-current', 'page');
     else $(`nav-${name}`).removeAttribute('aria-current');
   }
@@ -117,7 +117,7 @@ async function render() {
   }
   setChrome(true);
   const route = parseRoute(location.hash);
-  const key = `${route.view}:${route.number || ''}`;
+  const key = `${route.view}:${route.number || ''}:${route.app || ''}`;
   if (key !== routeKey) {
     main.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
     window.scrollTo(0, 0);
@@ -129,6 +129,8 @@ async function render() {
       : route.view === 'new' ? newRequestView(ctx)
       : route.view === 'runs' ? await runsView(ctx)
       : route.view === 'activity' ? await activityView(ctx)
+      : route.view === 'security' ? await securityView(ctx, route.app)
+      : route.view === 'qa' ? await qaView(ctx)
       : await boardView(ctx);
     if (id !== renderId) return; // a newer render started
     main.replaceChildren(node);

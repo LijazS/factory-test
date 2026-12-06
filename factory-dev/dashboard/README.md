@@ -14,6 +14,7 @@ The GitHub Pages dashboard: the factory floor where people see orders, stations,
 - Reads issues, PRs and spec files with the signed-in person's GitHub token, straight from `api.github.com`. The token lives in `sessionStorage` only and is never sent anywhere else.
 - v0 was read-only: sign-in by token paste, board, work item page, spec viewer, PR status. v1 (CONTRACTS.md section 15) adds the gates: writes go straight to the REST API with the signed-in person's token. "Sign in with the factory App" comes in v4.
 - Screens (hash routes): `#/` board by stage, `#/item/<n>` work item, `#/item/<n>/spec` spec viewer and editor, `#/new` new request, `#/runs` factory workflow runs, `#/activity` activity log. Reloads every 60 s while the tab is visible, except while a dialog, an open editor, a form field or the new-request page is in use.
+- **v2 part 1 (CONTRACTS.md section 20).** `#/security[?app=]`: findings from `factory-data/findings/index.json` (filters: severity, status, tool, repo; counts of open findings per severity; issue link; package and fixed version; reachability and triage show "—"; SBOM note). Missing index shows an empty state. `#/qa`: for each open PR linked from the 30 most recently updated open work items, the latest `factory/verify` check (conclusion and summary title, "not run" if none) and a link to `holdout_repo` from `config.json` (optional, `owner/name`; `engine-pages` does not write it yet).
 - **Writes (v1).** Every write opens an in-page confirm dialog (`<dialog>`, never `window.confirm`) and sends nothing until confirmed; a failure shows GitHub's message in the dialog. Buttons are not hidden for lack of permission: a 403 or 404 shows the error instead.
   - New request: feature or bug form (fields from the template issue forms, a test keeps them in step) creates an issue with the `type:` and `stage:intake` labels.
   - Work item: Generate or Regenerate spec (comment `/factory spec`); on the spec PR: Approve (review), Merge, Comment; on each app PR (any repo): Approve, Merge, Revise (comment `/factory revise <text>` on that PR).
@@ -39,16 +40,16 @@ Tests: `node --test "factory-dev/dashboard/tests/*.test.js"` (also run by `bash 
 | Path | What |
 |---|---|
 | `index.html` | The single page: header, `<main>`, content security policy |
-| `config.json.example` | `{owner, repo, title}`; `engine-pages` writes the real `config.json` at deploy time |
+| `config.json.example` | `{owner, repo, title, holdout_repo?}`; `engine-pages` writes the real `config.json` at deploy time |
 | `labels.json` | Copy of `engine/labels.json` (stage order for the board); a test fails if they drift |
 | `assets/app.css` | Copied from the prototype (`lumen-factory-ui/assets/app.css`) |
 | `assets/dashboard.css` | Small additions: timeline, markdown, sign-in, dialog |
 | `src/app.js` | Config, sign-in, routing, 60 s refresh, theme toggle |
-| `src/views.js` | Board, work item, spec, new request, runs and activity screens |
+| `src/views.js` | Board, work item, spec, new request, runs, activity, security and QA screens |
 | `src/actions.js` | Confirm dialog and the write buttons (spec, approve, merge, revise, refresh) |
 | `src/dom.js` | `h()` element helper, chips, panels |
 | `src/api.js` | GitHub REST wrapper: auth headers, Link pagination, ETag cache, clear errors; write calls (issue, comment, review, merge, file update, workflow dispatch), runs and file reads |
-| `src/model.js` | Pure logic: label parsing, status meta, board grouping, PR summary, routes, request forms, runs, activity |
+| `src/model.js` | Pure logic: label parsing, status meta, board grouping, PR summary, routes, request forms, runs, activity, security findings, verify check |
 | `src/markdown.js` | Safe markdown renderer |
 | `src/theme.js` | Sets the saved theme before first paint |
 | `tests/*.test.js` | `node:test` unit tests (model, markdown, api, and views with a tiny fake DOM) |

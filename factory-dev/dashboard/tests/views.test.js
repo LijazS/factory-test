@@ -143,3 +143,24 @@ test('runs: lists factory runs, or says there are none', async () => {
   assert.match(view.textContent, /failure/);
   assert.match((await runsView({ config, api: { listRuns: async () => [] } })).textContent, /No factory runs yet/);
 });
+
+test('security view: empty state, and findings render as text with "—" placeholders', async () => {
+  const { securityView, qaView } = await import('../src/views.js');
+  const empty = await securityView({ config, api: { readFile: async () => null }, rerender() {} });
+  assert.match(empty.textContent, /No findings yet/);
+  assert.match(empty.textContent, /Trivy image scans/);
+  const text = JSON.stringify({ findings: { a: { fingerprint: 'a', tool: 'osv-scanner', severity: 'high', title: '<img onerror=x>', repo: 'acme/shop', package: 'lodash', installed_version: '1', fixed_version: '2', status: 'open', issue: 9 } } });
+  const view = await securityView({ config, api: { readFile: async () => text }, rerender() {} });
+  assert.match(view.textContent, /<img onerror=x>/);
+  assert.match(view.textContent, /lodash@1/);
+  assert.match(find(view, (e) => e.attrs.id === 'sec-counts').textContent, /high: 1/);
+  assert.ok(find(view, (e) => e.tag === 'a' && e.attrs.href === '#/item/9'));
+
+  const comments = [{ user: { type: 'Bot' }, body: '<!-- factory:status -->\n<!-- factory:meta {"code_prs":[5]} -->' }];
+  const qa = await qaView({ config: { ...config, holdout_repo: 'acme/holdout' }, rerender() {}, api: {
+    getAll: async (p) => (p.includes('/comments') ? comments : [{ number: 1, title: 'x' }]),
+    get: async (p) => (p.includes('check-runs') ? { check_runs: [] } : { number: 5, title: 'pr', state: 'open', html_url: 'https://github.com/acme/factory/pull/5', head: { sha: 'abc' } }),
+  } });
+  assert.match(qa.textContent, /not run/);
+  assert.ok(find(qa, (e) => e.tag === 'a' && e.attrs.href === 'https://github.com/acme/holdout'));
+});
