@@ -37,7 +37,8 @@ flowchart LR
 
 **Goal:** one repo that holds everything, with the shape of the final system.
 
-- [ ] Create a single repo (`factory-dev`) containing both the engine folders and a factory folder. Split later (Phase 7).
+- [ ] Fill in the `factory-dev/` skeleton: `engine/`, `dashboard/`, `github-app/`, `template/` (ADR-026; each folder's README says what goes there). Split later (Phase 7).
+- [ ] Path-filtered CI per folder (`ci-engine`, `ci-dashboard`, `ci-github-app`, `ci-template`) and branch protection on `main` ([RELEASE.md](RELEASE.md) §2).
 - [ ] Write `schemas/factory.schema.json` and a minimal `factory.yml` for one test app.
 - [ ] Choose a test app: something small you own, plus OWASP Juice Shop for security work.
 - [ ] Create stage labels and issue templates (`feature.yml`, `bug.yml`).
@@ -145,7 +146,8 @@ flowchart LR
 
 **Goal:** someone other than you can install and run it.
 
-- [ ] Split into `factory-engine` (source) and `factory-template`.
+- [ ] Split into `factory-engine` (engine + dashboard + github-app) and `factory-template` (template).
+- [ ] Release pipeline and SOPs from [RELEASE.md](RELEASE.md): changelog, signed tagged release, dashboard build and App files as artifacts, template sync, nightly `e2e` in a test org, hotfix/rollback and permission-change procedures rehearsed once.
 - [ ] Engine mirror + `sync-engine` upgrade PRs; signed releases; actions pinned by SHA.
 - [ ] `factory-setup` workflow: labels, branch protection on `specs/**`, Pages, draft `factory.yml` by scanning repos.
 - [ ] Autonomy ladder: Watch/Propose modes, track record, control-change PRs, rulesets (checks without bypass; review with App bypass), `merge` bundle, spot checks, escalation to backup signers.

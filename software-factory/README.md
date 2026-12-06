@@ -111,6 +111,7 @@ Bundles are swappable. A client can pin versions, replace one with their own, or
 | [docs/FLOWS.md](docs/FLOWS.md) | Flowcharts and sequence diagrams for every flow |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decision records: what we chose, the alternatives, and what is still open |
 | [docs/PLAN.md](docs/PLAN.md) | Phased build plan with exit criteria, metrics and risks |
+| [docs/RELEASE.md](docs/RELEASE.md) | CI/CD per part, versioning, and SOPs for release, client upgrade, hotfix/rollback and permission changes |
 | [docs/SELF-RUNNING.md](docs/SELF-RUNNING.md) | December 2026 update: sensors create work orders, proof gate, closest competing products |
 | [docs/CLIENT-SETUP.md](docs/CLIENT-SETUP.md) | Step-by-step onboarding for a client |
 | [examples/](examples/) | Example `factory.yml`, workflows, bundle manifest, issue template, GitHub App manifest, sign-in helper, pen-test authorization |

@@ -19,7 +19,9 @@ If no phase was given, take the first one in `PROGRESS.md` that isn't Done. Don'
 
 ## 3. Build
 
-- Code lives in `factory-dev/` (see ADR-026). Keep it simple: no extra services, frameworks or abstractions the docs didn't call for.
+- Code lives in `factory-dev/`, in four parts: `engine/`, `dashboard/`, `github-app/`, `template/` (ADR-026). Read the README of each part you touch first, and keep it up to date if what's in the folder changes.
+- CI and releases follow `software-factory/docs/RELEASE.md`.
+- Keep it simple: no extra services, frameworks or abstractions the docs didn't call for.
 - Work one checklist item at a time; commit after each with a clear message.
 - Hit a problem, a workaround or a doubt? Add it to `build/ISSUES.md` straight away.
 - Make a design choice the docs didn't settle? Add an ADR to `DECISIONS.md` (next number, the template at the end of that file, and a row in its table). Never edit an old ADR's decision; supersede it.

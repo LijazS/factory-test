@@ -30,6 +30,11 @@ There is no product code yet: this is docs, diagrams, examples and a static HTML
 | Factory design (`software-factory/`) | `context/factory-design.md` | Architecture, flows, bundles, dashboard behaviour, plan, setup, examples, diagrams |
 | Workbooks (root `*.md`) | `context/workbooks.md` | Product strategy, positioning, autonomy model, open design decisions |
 | Building the factory | `build/START-PHASE.md` | Starting or resuming implementation (`/phase` in Claude Code) |
+| Engine code | `factory-dev/engine/README.md` | Workflows, actions, bundles, schemas, runner images |
+| Dashboard code | `factory-dev/dashboard/README.md` | The GitHub Pages dashboard |
+| GitHub App code | `factory-dev/github-app/README.md` | App manifest, permissions, sign-in helper |
+| Template code | `factory-dev/template/README.md` | The client factory repo template |
+| CI/CD and releases | `software-factory/docs/RELEASE.md` | Pipelines, versioning, release, upgrade, hotfix and permission-change SOPs |
 
 Don't load more than you need; most tasks need one context file.
 
@@ -37,7 +42,8 @@ Don't load more than you need; most tasks need one context file.
 
 - Build one phase of `software-factory/docs/PLAN.md` at a time, following `build/START-PHASE.md`.
 - Where you are: `build/PROGRESS.md`. Problems found: `build/ISSUES.md`. Decisions: ADRs in `software-factory/docs/DECISIONS.md`.
-- Code goes in `factory-dev/` (ADR-026).
+- Code goes in `factory-dev/`, four parts with a README each: `engine/`, `dashboard/`, `github-app/`, `template/` (ADR-026; overview in `factory-dev/README.md`).
+- CI/CD and releases: `software-factory/docs/RELEASE.md`.
 
 ## Map
 
@@ -45,7 +51,7 @@ Don't load more than you need; most tasks need one context file.
 AGENTS.md / CLAUDE.md               agent instructions (this file; CLAUDE.md imports it)
 context/                            per-area context files (index above)
 build/                              build tracking: START-PHASE.md, PROGRESS.md, ISSUES.md
-factory-dev/                        build code (created in Phase 0)
+factory-dev/                        build code: engine/, dashboard/, github-app/, template/
 .claude/commands/phase.md           /phase command for Claude Code
 lumen-factory-ui/                   static HTML prototype of the dashboard
 software-factory/                   the factory design: README, docs/, diagrams/, examples/
