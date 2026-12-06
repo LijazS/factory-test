@@ -1,0 +1,44 @@
+# slop-guard: deterministic check for the shortcuts AI-written code takes to pass tests. Script, no model.
+name: slop-guard
+version: 1.0.0
+stage: verify
+description: Checks the change in the workspace for swallowed exceptions, loosened types, test tampering, hard-coded secrets, oversized diffs and unlinked TODOs. Deterministic rules only; blocking findings give needs_human.
+
+runtime:
+  agent: script                   # runs main.py (rules live in rules.py)
+  model_role: worker              # unused by script bundles
+  max_turns: 1
+  timeout_minutes: 5
+
+agents: []
+skills: []
+
+inputs:
+  required: [config]
+  optional: []                    # limits are read from config.policies.limits (max_files_changed, max_lines_changed)
+
+outputs:
+  produces: [findings, checks, metrics]
+
+permissions:
+  repos: none
+  can_edit:
+    deny_paths:
+      - ".github/workflows/**"
+      - "**/.env*"
+      - "**/*.pem"
+  max_files_changed: 0
+  max_lines_changed: 0
+
+tools:
+  shell: none
+  network: none
+
+checks: []
+
+tests:
+  - tests/clean-change
+  - tests/empty-catch
+  - tests/skipped-test
+  - tests/secret
+  - tests/oversized
