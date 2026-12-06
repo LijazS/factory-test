@@ -1,0 +1,1 @@
+{"status": "needs_human", "rules": ["swallowed-exceptions"], "evidence": ["src/app.js:4"]}
