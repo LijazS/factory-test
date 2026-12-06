@@ -124,6 +124,17 @@
     },
     "notifications": {
       "type": "object"
+    },
+    "verify": {
+      "type": "object",
+      "description": "Hidden-test settings (CONTRACTS \u00a719).",
+      "properties": {
+        "holdout_repo": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "$defs": {
