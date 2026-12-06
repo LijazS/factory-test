@@ -29,14 +29,24 @@ There is no product code yet: this is docs, diagrams, examples and a static HTML
 | Clickable prototype (`lumen-factory-ui/`) | `context/ui-prototype.md` | Changing or reviewing any HTML page, CSS or JS; mapping UI to features |
 | Factory design (`software-factory/`) | `context/factory-design.md` | Architecture, flows, bundles, dashboard behaviour, plan, setup, examples, diagrams |
 | Workbooks (root `*.md`) | `context/workbooks.md` | Product strategy, positioning, autonomy model, open design decisions |
+| Building the factory | `build/START-PHASE.md` | Starting or resuming implementation (`/phase` in Claude Code) |
 
 Don't load more than you need; most tasks need one context file.
+
+## Building
+
+- Build one phase of `software-factory/docs/PLAN.md` at a time, following `build/START-PHASE.md`.
+- Where you are: `build/PROGRESS.md`. Problems found: `build/ISSUES.md`. Decisions: ADRs in `software-factory/docs/DECISIONS.md`.
+- Code goes in `factory-dev/` (ADR-026).
 
 ## Map
 
 ```
 AGENTS.md / CLAUDE.md               agent instructions (this file; CLAUDE.md imports it)
 context/                            per-area context files (index above)
+build/                              build tracking: START-PHASE.md, PROGRESS.md, ISSUES.md
+factory-dev/                        build code (created in Phase 0)
+.claude/commands/phase.md           /phase command for Claude Code
 lumen-factory-ui/                   static HTML prototype of the dashboard
 software-factory/                   the factory design: README, docs/, diagrams/, examples/
 Lumen Factory product plan.md       product plan and autonomy model
