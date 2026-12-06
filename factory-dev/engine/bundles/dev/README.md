@@ -8,7 +8,7 @@ Implements an approved spec, slice by slice, with tests. Agent bundle (`claude-c
 
 ## What it does
 
-1. Reads `spec.md` in `spec_dir` and the slices. Works in the target repo workspace (the factory repo itself in Phase 2).
+1. Reads `spec.md` in `spec_dir` and the slices. Works in the target repo workspace (`repo` names it; the build workflow runs one run per repo of the app). Builds only the slices whose `repo:` matches (CONTRACTS.md section 11).
 2. For each slice in dependency order: writes tests from the acceptance criteria, sees them fail, implements, then runs the repo's build, test and lint commands until green.
 3. In `revise` mode it addresses every review comment on the existing branch.
 4. Returns `success` with `next: code-review` and `outputs.slug`, `outputs.pr_body` ("What changed / How it was tested / Slices covered"), `outputs.slices_done`; or `needs_human` with `questions` when blocked.

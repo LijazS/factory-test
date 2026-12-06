@@ -24,3 +24,4 @@ jobs:
     with:
       issue_number: ${{ inputs.issue_number || github.event.issue.number }}
       spec_workflow: factory-spec.yml
+    secrets: inherit

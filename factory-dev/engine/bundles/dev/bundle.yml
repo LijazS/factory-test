@@ -10,7 +10,7 @@ runtime:
   max_turns: 80
   timeout_minutes: 45
 
-prompt: prompt.md                 # {{work_item}}, {{app}}, {{repo}}, {{spec_dir}}, {{slices}}, {{mode}}, {{review_comments}}
+prompt: prompt.md                 # {{work_item}}, {{app}}, {{repo}} (the repo this run builds in), {{spec_dir}}, {{slices}}, {{mode}}, {{review_comments}}
 
 agents:
   - agents/slice-implementer.md

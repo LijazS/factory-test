@@ -25,6 +25,12 @@ on:
       ANTHROPIC_API_KEY:
         description: Model key for the spec bundle
         required: false
+      FACTORY_APP_ID:
+        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the factory GitHub App
+        required: false
 
 jobs:
   spec:
@@ -35,10 +41,38 @@ jobs:
       pull-requests: write
       issues: write
       id-token: write
+    env:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
     concurrency:
       group: factory-item-${{ inputs.issue_number }}
       cancel-in-progress: false
     steps:
+      - name: Work out the token scope
+        id: scope
+        run: echo "repositories=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Create the App token
+        id: app-token
+        if: env.FACTORY_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.FACTORY_APP_ID }}
+          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      # The App token when there is one, else GITHUB_TOKEN.
+      - name: Pick the token
+        id: token
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
+
       # Checkout comes first because the local actions below live in the checked-out tree.
       - uses: actions/checkout@v4
         with:
@@ -62,6 +96,7 @@ jobs:
           issue: ${{ inputs.issue_number }}
           stage: spec-drafting
           message: The agent is writing the spec.
+          github-token: ${{ steps.token.outputs.token }}
 
       - uses: actions/setup-node@v4
         with:
@@ -78,6 +113,7 @@ jobs:
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
           REVIEW_COMMENTS: ${{ inputs.review_comments }}
         with:
+          github-token: ${{ steps.token.outputs.token }}
           script: |
             const fs = require('fs');
             const path = require('path');
@@ -125,6 +161,7 @@ jobs:
           issue: ${{ inputs.issue_number }}
           title: ${{ steps.input.outputs.title }}
           draft: ${{ steps.config.outputs.policy_mode == 'shadow' }}
+          token: ${{ steps.token.outputs.token }}
 
       - name: Decide status
         id: decide
@@ -163,6 +200,7 @@ jobs:
           message: ${{ steps.decide.outputs.message }}
           labels: ${{ steps.decide.outputs.labels }}
           meta: ${{ steps.decide.outputs.meta }}
+          github-token: ${{ steps.token.outputs.token }}
 
       # The runner normally reports problems through the result. This covers a crash.
       # steps.config succeeds only after the permission check passed, so strangers cannot trigger it.
@@ -174,6 +212,7 @@ jobs:
           stage: spec-drafting
           message: The spec run crashed before it finished. See the run link for details.
           labels: stage:needs-human
+          github-token: ${{ steps.token.outputs.token }}
 
       - name: Upload run files
         if: always()

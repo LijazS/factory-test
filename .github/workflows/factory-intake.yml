@@ -26,3 +26,4 @@ jobs:
       issue_number: ${{ inputs.issue_number || github.event.issue.number }}
       config_path: factory-dev/dogfood/factory.yml
       spec_workflow: factory-spec.yml
+    secrets: inherit

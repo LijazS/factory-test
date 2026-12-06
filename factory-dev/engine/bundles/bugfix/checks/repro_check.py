@@ -6,6 +6,7 @@ Env: RESULT_PATH, WORKSPACE, INPUT_JSON (work item labels). Reads outputs.repro 
 2. `command` runs in WORKSPACE with the fix: it must pass.
 3. Every changed file that is not a test file is stashed (`git stash push -u`), `command` runs again:
    it must fail. The stash is always popped again, even on errors.
+A result with outputs.not_in_repo true (the bug lives in another repo of the app) passes.
 Exit 0 = ok, 1 = problem (printed). Command timeout: 20 minutes (FACTORY_COMMAND_TIMEOUT_S overrides).
 """
 import json
@@ -80,6 +81,10 @@ def main():
         return fail(f"cannot read RESULT_PATH or INPUT_JSON: {exc}")
     if result.get("status") != "success":
         print("repro_check: result is not a success, skipped")
+        return 0
+
+    if (result.get("outputs") or {}).get("not_in_repo") is True:
+        print("repro_check: the bug is not in this repo (outputs.not_in_repo), nothing to prove here")
         return 0
 
     repro = (result.get("outputs") or {}).get("repro")
