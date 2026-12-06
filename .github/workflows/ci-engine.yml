@@ -1,0 +1,76 @@
+name: ci-engine
+
+on:
+  pull_request:
+    paths:
+      - 'factory-dev/engine/**'
+      - '.github/workflows/engine-*.yml'
+      - '.github/workflows/ci-engine.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'factory-dev/engine/**'
+      - '.github/workflows/engine-*.yml'
+      - '.github/workflows/ci-engine.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Python deps
+        run: pip install pyyaml jsonschema
+      - name: Python unit tests
+        run: python -m unittest discover -s factory-dev/engine/tests -v
+      - name: Node tests
+        run: node --test "factory-dev/engine/tests/**/*.test.js" "factory-dev/engine/tests/**/*.test.mjs"
+      - name: Schema and configs
+        run: |
+          python - <<'PY'
+          import json, sys
+          import yaml
+          from jsonschema import Draft7Validator
+
+          schema = json.load(open("factory-dev/engine/schemas/factory.schema.json"))
+          Draft7Validator.check_schema(schema)
+          print("schema: valid draft-07")
+          bad = 0
+          for path in ["factory-dev/template/factory.yml", "software-factory/examples/factory.yml"]:
+              errors = list(Draft7Validator(schema).iter_errors(yaml.safe_load(open(path))))
+              for e in errors:
+                  print(f"{path}: {'/'.join(map(str, e.path))}: {e.message}")
+              print(f"{path}: {'FAIL' if errors else 'ok'}")
+              bad += bool(errors)
+          sys.exit(1 if bad else 0)
+          PY
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: actionlint
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint -color .github/workflows/*.yml factory-dev/template/.github/workflows/*.yml
+      - name: zizmor
+        run: |
+          pip install 'zizmor==1.*'
+          zizmor --format plain .github/workflows

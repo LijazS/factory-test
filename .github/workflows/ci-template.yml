@@ -1,0 +1,51 @@
+name: ci-template
+
+on:
+  pull_request:
+    paths:
+      - 'factory-dev/template/**'
+      - '.github/workflows/ci-template.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'factory-dev/template/**'
+      - '.github/workflows/ci-template.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pyyaml jsonschema
+      - name: Validate factory.yml and parse template YAML
+        run: |
+          python - <<'PY'
+          import json, pathlib, sys
+          import yaml
+          from jsonschema import Draft7Validator
+
+          schema = json.load(open("factory-dev/engine/schemas/factory.schema.json"))
+          errors = list(Draft7Validator(schema).iter_errors(yaml.safe_load(open("factory-dev/template/factory.yml"))))
+          for e in errors:
+              print(f"factory.yml: {'/'.join(map(str, e.path))}: {e.message}")
+          print("factory.yml:", "FAIL" if errors else "ok")
+          bad = bool(errors)
+          for p in sorted(pathlib.Path("factory-dev/template/.github").rglob("*")):
+              if p.suffix in (".yml", ".yaml"):
+                  try:
+                      yaml.safe_load(p.read_text())
+                      print(f"{p}: ok")
+                  except yaml.YAMLError as e:
+                      print(f"{p}: FAIL {e}")
+                      bad = True
+          sys.exit(1 if bad else 0)
+          PY

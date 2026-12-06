@@ -1,0 +1,26 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-intake.yml).
+name: factory-intake
+
+on:
+  issues:
+    types: [opened, reopened]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Issue number to run intake on
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  intake:
+    # Skip issues opened by bots (including the factory itself).
+    if: github.event_name != 'issues' || github.event.issue.user.type != 'Bot'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/engine-intake.yml
+    with:
+      issue_number: ${{ inputs.issue_number || github.event.issue.number }}
+      config_path: factory-dev/template/factory.yml
