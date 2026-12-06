@@ -1,0 +1,21 @@
+# Dogfood caller: publishes this repo's dashboard with its own engine copy (./.github/workflows/engine-pages.yml).
+name: factory-pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'factory-dev/dashboard/**'
+
+permissions: {}
+
+jobs:
+  pages:
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/engine-pages.yml
+    with:
+      dashboard_path: factory-dev/dashboard

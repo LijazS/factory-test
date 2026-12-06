@@ -1,0 +1,79 @@
+# Engine: pages (reusable). Dev copy; the release pipeline moves it to factory-engine as pages.yml.
+# Publishes the dashboard to GitHub Pages. The site holds only app files plus a public config.json
+# (owner, repo, title). Nothing else may be in it (ADR-027); the job fails if it is.
+name: engine-pages
+
+on:
+  workflow_call:
+    inputs:
+      dashboard_path:
+        description: Folder with the dashboard files, relative to the repo root
+        type: string
+        default: factory-dev/dashboard
+      title:
+        description: Name shown in the dashboard header
+        type: string
+        default: Lumen Factory
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build the site folder
+        env:
+          DASHBOARD_PATH: ${{ inputs.dashboard_path }}
+          TITLE: ${{ inputs.title }}
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          case "$DASHBOARD_PATH" in
+            /*|*..*) echo "dashboard_path must be a relative path inside the repo"; exit 1 ;;
+          esac
+          test -f "$DASHBOARD_PATH/index.html" || { echo "No index.html in $DASHBOARD_PATH"; exit 1; }
+          mkdir "$RUNNER_TEMP/site"
+          cp -R "$DASHBOARD_PATH"/. "$RUNNER_TEMP/site"/
+          # Not part of the site: tests, dev-only files, and any config.json that was committed by mistake.
+          rm -rf "$RUNNER_TEMP/site/tests" "$RUNNER_TEMP/site/package.json" "$RUNNER_TEMP/site/.gitignore" \
+                 "$RUNNER_TEMP/site/config.json.example" "$RUNNER_TEMP/site/config.json"
+          # Public values only. Never put a secret here.
+          jq -n --arg owner "$OWNER" --arg repo "$REPO" --arg title "$TITLE" \
+            '{owner: $owner, repo: $repo, title: $title}' > "$RUNNER_TEMP/site/config.json"
+          cat "$RUNNER_TEMP/site/config.json"
+
+      - name: Check the site holds only app files (ADR-027)
+        env:
+          SITE: ${{ runner.temp }}/site
+        run: |
+          set -euo pipefail
+          secrets=$(find "$SITE" -type f \( -name '*.env*' -o -name '*.pem' -o -name '*.key' \) -print)
+          other=$(find "$SITE" \( -type f ! \( -name '*.html' -o -name '*.css' -o -name '*.js' -o -name '*.json' -o -name '*.svg' -o -name '*.png' -o -name '*.ico' -o -name '*.md' \) -o -type l \) -print)
+          if [ -n "$secrets$other" ]; then
+            echo "Refusing to deploy. Files not allowed in the site (ADR-027):"
+            printf '%s\n%s\n' "$secrets" "$other" | sed '/^$/d' | sort -u
+            exit 1
+          fi
+          echo "site files ok: $(find "$SITE" -type f | wc -l) files"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

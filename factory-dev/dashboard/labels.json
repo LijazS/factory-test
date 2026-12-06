@@ -1,0 +1,36 @@
+{
+  "_comment": "Labels the factory owns (ARCHITECTURE.md §5). Created by setup and by set-status when missing. Labels show status; they never drive transitions.",
+  "type": {
+    "color": "5319e7",
+    "values": {
+      "feature": "New capability; starts at spec",
+      "bug": "Defect; starts at bugfix (repro first)",
+      "vuln": "Vulnerability finding; starts at fix",
+      "pentest": "Pen-test finding; starts at fix",
+      "chore": "Upgrade, refactor or migration; light spec"
+    }
+  },
+  "stage": {
+    "color": "0e8a16",
+    "values": {
+      "intake": "Received, being classified",
+      "spec-drafting": "Agent is writing the spec",
+      "spec-review": "Spec PR waiting for approval (gate 1)",
+      "building": "Agent is building",
+      "fixing": "Agent is fixing",
+      "code-review": "App PRs waiting for review (gate 2)",
+      "deploying": "Merged, waiting for staging",
+      "verifying": "Checking the change on staging",
+      "ready-to-release": "Waiting for release approval (gate 3)",
+      "released": "Shipped",
+      "rejected": "Duplicate or out of scope"
+    }
+  },
+  "overlay": {
+    "color": "d93f0b",
+    "values": {
+      "stage:blocked": "Cannot continue until something external changes",
+      "stage:needs-human": "Needs a person to decide"
+    }
+  }
+}
