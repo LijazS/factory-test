@@ -16,6 +16,7 @@ Note (ADR-028): GitHub only calls reusable workflows from the repo root, so duri
 
 ## Read before changing
 
+- **`CONTRACTS.md`**: the fixed interfaces between bundles, the runner, adapters, `result.json` and the publish action. Read it before touching any of them.
 - Workflows and state: ARCHITECTURE.md §5–§6. Bundles: BUNDLES.md and ARCHITECTURE.md §8. Security model: §13. Sensors: SELF-RUNNING.md.
 - Every bundle validates its `result.json` against `schemas/result.schema.json`; every config read goes through `load-config`.
 

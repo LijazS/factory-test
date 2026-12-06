@@ -9,7 +9,7 @@ The single place to see where the build is. Updated at the end of every phase an
 | Phase | Name | Status | Started | Finished | Exit test |
 |---|---|---|---|---|---|
 | 0 | Skeleton and decisions | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #2) |
-| 1 | Intake + spec | Not started | | | |
+| 1 | Intake + spec | In progress | 2026-12-07 | | |
 | 2 | Build in a single repo + read-only UI | Not started | | | |
 | 3 | Multi-repo, GitHub App, reconciler | Not started | | | |
 | 4 | Vuln-scan + sec-fix | Not started | | | |
@@ -26,7 +26,7 @@ The owner asked for an unattended overnight build, phase by phase: Opus plans, o
 
 ## Where the last session stopped
 
-Phase 0 built and checked locally. Starting Phase 1.
+Phase 1 in progress: contracts written (factory-dev/engine/CONTRACTS.md); bundle-runner, publish/check-permission actions and intake/spec bundles being built in parallel.
 
 ## Phase log
 
