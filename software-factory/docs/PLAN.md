@@ -38,14 +38,14 @@ flowchart LR
 
 **Goal:** one repo that holds everything, with the shape of the final system.
 
-- [ ] Fill in the `factory-dev/` skeleton: `engine/`, `dashboard/`, `github-app/`, `template/` (ADR-026; each folder's README says what goes there). Split later (Phase 7).
-- [ ] Path-filtered CI per folder (`ci-engine`, `ci-dashboard`, `ci-github-app`, `ci-template`) and branch protection on `main` ([RELEASE.md](RELEASE.md) §2).
-- [ ] Write `schemas/factory.schema.json` and a minimal `factory.yml` for one test app.
-- [ ] Choose a test app: something small you own, plus OWASP Juice Shop for security work.
-- [ ] Create stage labels and issue templates (`feature.yml`, `bug.yml`).
-- [ ] Implement `load-config` and `set-status` actions.
-- [ ] Engine CI: `actionlint`, `zizmor`, schema validation.
-- [ ] Decide ADR-015 (first bundle to sell) provisionally.
+- [x] Fill in the `factory-dev/` skeleton: `engine/`, `dashboard/`, `github-app/`, `template/` (ADR-026; each folder's README says what goes there). Split later (Phase 7).
+- [x] Path-filtered CI per folder (engine and template now; dashboard and github-app when they have code) (`ci-engine`, `ci-dashboard`, `ci-github-app`, `ci-template`) and branch protection on `main` ([RELEASE.md](RELEASE.md) §2).
+- [x] Write `schemas/factory.schema.json` and a minimal `factory.yml` for one test app.
+- [x] Choose a test app: something small you own, plus OWASP Juice Shop for security work. (Provisional: Juice Shop; add a small owned app.)
+- [x] Create stage labels and issue templates (`feature.yml`, `bug.yml`).
+- [x] Implement `load-config` and `set-status` actions.
+- [x] Engine CI: `actionlint`, `zizmor`, schema validation.
+- [x] Decide ADR-015 (first bundle to sell) provisionally.
 - [ ] Spike: create an App from the manifest, convert the code from a browser page, and sign in with a user token through a test helper. Confirms the setup wizard and ADR-019 assumptions.
 
 **Exit test:** opening an issue produces a status comment and correct labels via a no-op intake workflow.
