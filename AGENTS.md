@@ -1,0 +1,48 @@
+# Lumen Factory — agent instructions
+
+Single source of truth for every coding agent (Claude Code, Codex, Copilot, Cursor, Gemini). `CLAUDE.md` only imports this file, so each tool loads these instructions exactly once.
+
+## Intent
+
+This repo holds the design and clickable prototype for **Lumen Factory**: a "lights-on" software factory that runs a product's lifecycle (specs, code, tests, security fixes, pen tests, releases) inside the client's own GitHub, with people approving at gates.
+
+Current direction (December 2026):
+- **Self-running.** Sensors (security alerts, failed runs, issues, a nightly check) create work orders; people can also place orders from the dashboard. See `software-factory/docs/SELF-RUNNING.md`.
+- **Simple shape.** One GitHub App, a factory repo per client, work runs in the client's GitHub Actions with their own model keys, memory in files and issues, a GitHub Pages dashboard as the factory floor.
+- **Proof on every change.** Each order ends with evidence a person can check without reading code.
+
+There is no product code yet: this is docs, diagrams, examples and a static HTML prototype.
+
+## Rules
+
+- **Don't over-engineer.** Prefer the simplest design that works; no new services, databases or frameworks unless the docs already decided on them.
+- **Read before you write.** Load only the context file for the area you are touching (index below), then open the specific doc it points to.
+- **Keep docs consistent.** A design change usually touches several docs; the context file for that area lists which ones.
+- **Don't invent facts.** Competitor claims and numbers need a source link.
+- **Plain, short writing.** Tables for comparisons, numbered lists for steps, no filler.
+
+## Context index — load on demand
+
+| Area | Load this | When |
+|---|---|---|
+| Clickable prototype (`lumen-factory-ui/`) | `context/ui-prototype.md` | Changing or reviewing any HTML page, CSS or JS; mapping UI to features |
+| Factory design (`software-factory/`) | `context/factory-design.md` | Architecture, flows, bundles, dashboard behaviour, plan, setup, examples, diagrams |
+| Workbooks (root `*.md`) | `context/workbooks.md` | Product strategy, positioning, autonomy model, open design decisions |
+
+Don't load more than you need; most tasks need one context file.
+
+## Map
+
+```
+AGENTS.md / CLAUDE.md               agent instructions (this file; CLAUDE.md imports it)
+context/                            per-area context files (index above)
+lumen-factory-ui/                   static HTML prototype of the dashboard
+software-factory/                   the factory design: README, docs/, diagrams/, examples/
+Lumen Factory product plan.md       product plan and autonomy model
+Software factory design workbook.md decision workbook (blanks and options)
+```
+
+## Commands
+
+- Preview the prototype: `python -m http.server 8765 --directory lumen-factory-ui`, then open http://localhost:8765 (also in `.claude/launch.json`).
+- There is no build, test suite or package manager.

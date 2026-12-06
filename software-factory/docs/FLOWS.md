@@ -16,6 +16,10 @@ Contents:
 10. [Reconciler loop](#10-reconciler-loop)
 11. [Client onboarding](#11-client-onboarding)
 12. [Engine upgrade](#12-engine-upgrade)
+13. [Code review: person or pass on its own](#13-code-review-person-or-pass-on-its-own)
+14. [Earning and losing autonomy](#14-earning-and-losing-autonomy)
+15. [Production action and incident](#15-production-action-and-incident)
+16. [Hidden tests in verify](#16-hidden-tests-in-verify)
 
 ---
 
@@ -361,4 +365,85 @@ sequenceDiagram
     A->>M: Review + merge
     M->>M: Move tag v1 to v1.5.0 in mirror
     FR->>M: Next runs use v1 (or pin exact version in factory.yml)
+```
+
+---
+
+## 13. Code review: person or pass on its own
+
+```mermaid
+flowchart TB
+    PR["Factory PR ready<br/>checks green, slop-guard pass,<br/>review bundle (other vendor) pass"] --> M["merge bundle (no model)<br/>re-reads factory.yml + track record"]
+    M --> Q1{"App mode = Pass on its own?"}
+    Q1 -->|"no"| HUM["Request review from signers<br/>(2 people if critical code)"]
+    Q1 -->|"yes"| Q2{"This kind of work allowed<br/>for this code class?"}
+    Q2 -->|"no"| HUM
+    Q2 -->|"yes"| Q3{"Label hold-for-review?"}
+    Q3 -->|"yes"| HUM
+    Q3 -->|"no"| MG["Merge with App token<br/>(bypasses review ruleset only;<br/>required checks still enforced)"]
+    MG --> RC["Receipt: rule used + who approved that rule"]
+    MG --> SP{"Sampled for spot check?"}
+    SP -->|"yes"| SC["Spot-check item for a reviewer"]
+    HUM --> ESC{"Waiting longer than<br/>escalation time?"}
+    ESC -->|"yes"| BK["Re-request from backup signer<br/>(never auto-approve)"]
+```
+
+## 14. Earning and losing autonomy
+
+```mermaid
+sequenceDiagram
+    participant RC as Reconciler
+    participant TR as Track record (factory-data)
+    participant FR as Factory repo
+    actor CA as Control approvers
+    participant MB as merge bundle
+
+    RC->>TR: Change merged and not reverted after 30 days → clean count +1
+    alt count reaches threshold (e.g. 50)
+        RC->>FR: Open control-change PR on factory.yml
+        CA->>FR: Approve + merge (named approvers required)
+        Note over MB: From now on this kind may pass on its own
+    end
+    alt revert, deleted or weakened test, or failed spot check
+        RC->>TR: Reset count to 0
+        RC->>FR: Remove kind from pass_on_its_own (automatic demotion)
+        RC->>FR: Activity log entry with the reason
+    end
+```
+
+## 15. Production action and incident
+
+```mermaid
+sequenceDiagram
+    participant PD as PagerDuty
+    participant OS as ops-sync (factory-ops runner)
+    participant IV as investigate bundle (read-only)
+    participant UI as Dashboard
+    actor SRE as SRE on call
+    participant OPS as factory-ops workflow
+    participant ENV as Environment production-ops
+    participant AR as Argo CD / cluster
+
+    PD-->>OS: New incident (sync every few minutes)
+    OS->>IV: Start investigation
+    IV->>IV: Read logs, metrics, recent deploys
+    IV-->>UI: Analysis + evidence + suggested runbook actions
+    SRE->>UI: Click "Roll back" (or suggested action)
+    UI->>OPS: workflow dispatch (action, app)
+    OPS->>ENV: Wait for approval (unless drilled + allowed for agent)
+    SRE->>ENV: Approve
+    OPS->>AR: Perform runbook action with scoped credentials
+    OPS-->>UI: Result in deployments snapshot + activity log
+```
+
+## 16. Hidden tests in verify
+
+```mermaid
+flowchart LR
+    A["Agent job<br/>token: app repo branch only"] -->|"pushes change"| B["Build artifact"]
+    B --> V["verify job (no model)<br/>token also reads holdout repo"]
+    H[("Holdout repo<br/>QA-owned suites")] --> V
+    V -->|"all pass"| OK["Continue to code review"]
+    V -->|"a hidden test fails"| BACK["Back to build<br/>agent sees a generic message;<br/>people see the full assertion"]
+    QA["QA team in dashboard"] -->|"PRs"| H
 ```

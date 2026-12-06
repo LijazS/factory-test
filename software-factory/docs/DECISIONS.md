@@ -25,6 +25,12 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 017 | GitLab / Bitbucket support | Deferred |
 | 018 | Dashboard is a full control surface, still backend-free | Decided |
 | 019 | Dashboard signs in with the factory's own GitHub App | Decided |
+| 020 | Autonomy ladder: kinds of work may pass code review on their own | Decided |
+| 021 | Hidden tests live in a separate holdout repo agents cannot read | Decided |
+| 022 | In-network tools (Argo CD, Grafana, PagerDuty…) via an ops runner and snapshots | Decided |
+| 023 | Receipts and a hash-chained activity log on a protected branch | Decided |
+| 024 | Stop the line = repository variable + cancel runs | Decided |
+| 025 | Approving directly inside Slack | Deferred |
 
 ---
 
@@ -135,7 +141,7 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 
 ## ADR-009 — Bring-your-own model, OIDC auth
 
-**Decision.** `factory.yml → model` selects provider and model IDs (planner/worker roles). Cloud providers authenticate with OIDC; API keys only when no OIDC option exists.
+**Decision.** `factory.yml → models` maps roles (writer, reviewer, cheap) to providers and model IDs; bundles ask for planner (writer) or worker (cheap, escalating to writer). Cloud providers authenticate with OIDC; API keys only when no OIDC option exists.
 
 **Why.** Clients keep data and contracts with their model provider; no long-lived keys in GitHub; we never proxy model traffic.
 
@@ -254,6 +260,64 @@ GitHub-specific code is isolated in `app-token`, `checkout-targets`, `set-status
 **Why.** One App to create, install and govern. User tokens are limited to what both the App and the person may do, and GitHub's audit log shows "person via Acme Factory". No personal tokens to manage. Roles come from normal GitHub access and teams.
 
 **Trade-offs.** The App needs admin-level permissions (secrets, environments, administration, Pages) for admins using the dashboard; mitigated by narrowing every workflow job's installation token so agents never hold them. A small helper must be deployed (by a workflow, during setup). Revisit if GitHub allows the code exchange from a browser without a secret.
+
+---
+
+## ADR-020 — Autonomy ladder: kinds of work may pass code review on their own
+
+**Status.** Decided. Relaxes the earlier "no auto-merge, ever" rule.
+
+**Context.** The prototype shows that most value comes from low-risk work (dependency patches, CI fixes, bug fixes with a failing test, scanner fixes) flowing without waiting for a person, while features and critical code always get reviewed.
+
+**Decision.** Per app: Watch → Propose → Open PRs → Pass on its own. Per kind of work and code class, a consecutive clean-change count. Promotion needs a person to approve a control-change PR; demotion is automatic on a revert, deleted test or failed spot check. Enforcement: two rulesets on app repos — required checks with **no bypass**, and required review with the factory App as the **only** bypass actor, used by a deterministic merge job. Spot checks sample auto-passed changes. Details: ARCHITECTURE §19.1–19.2.
+
+**Why.** Earns autonomy from evidence, keeps every check mandatory, and lets a client keep GitHub-level "always reviewed" by not granting the bypass.
+
+**Trade-offs.** The auto-pass decision for review is enforced by factory code (not by GitHub) when the bypass is granted; mitigated by a separate model-free merge job, receipts, spot checks and the activity log.
+
+---
+
+## ADR-021 — Hidden tests in a separate holdout repo
+
+**Decision.** A private holdout repo per client; agent jobs never receive a token that can read it; only the model-free `verify` job runs it. Failures reach the agent only as a generic message.
+
+**Why.** Tests the agent can read can be gamed. Repository-scoped App tokens make "the agent can't see it" a GitHub permission, not an instruction.
+
+---
+
+## ADR-022 — In-network tools through an ops runner and snapshots
+
+**Context.** Argo CD, Kubernetes, Grafana, PagerDuty and internal scanners are not reachable from a browser or from GitHub-hosted runners, and their credentials must not reach browsers.
+
+**Decision.** A self-hosted `factory-ops` runner in the client's network runs `ops-sync` (reads tools, writes JSON snapshots to `factory-data`), `factory-ops` (approved runbook actions via environment `production-ops`) and `factory-drills`. The dashboard reads snapshots and dispatches actions.
+
+**Why.** No backend, credentials stay in the client network, every production action is an approved, logged workflow run.
+
+**Trade-offs.** Data is minutes old, not live; acceptable for canary steps measured in minutes. A tighter loop would need a backend (revisit if clients need it).
+
+---
+
+## ADR-023 — Receipts and hash-chained activity log
+
+**Decision.** A receipt per change and an append-only, hash-chained JSONL activity log on the `factory-data` branch, protected so only the App can push and nothing can be force-pushed or deleted. Build provenance attestations for artifacts. `factory-evidence` exports audit packs.
+
+**Why.** Auditors get one place to look; tampering is detectable; GitHub's org audit log remains an independent record.
+
+---
+
+## ADR-024 — Stop the line
+
+**Decision.** Repository Actions variable `FACTORY_STOP`, checked at the start of every job and between agent steps, plus cancelling running runs.
+
+**Why.** Takes effect within seconds without a config PR, and is itself logged.
+
+---
+
+## ADR-025 — Approving directly inside Slack (Deferred)
+
+**Context.** The prototype mentions approving in Slack. Slack's interactive buttons call an HTTPS endpoint.
+
+**Decision (for now).** Slack messages link to the dashboard / GitHub review; approval happens there. Later: extend the sign-in helper with a Slack interaction endpoint that maps the Slack user to their GitHub user and submits the review **as them** using a user token they previously granted.
 
 ---
 

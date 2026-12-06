@@ -1,0 +1,33 @@
+# Context: factory design (`software-factory/`)
+
+The GitHub-native design of the factory. Start at `software-factory/README.md` for the pitch and a reading guide.
+
+## Which doc answers what
+
+| Doc | Open it for |
+|---|---|
+| `README.md` | Pitch, the gates, how it works in five steps, what the client installs |
+| `docs/ARCHITECTURE.md` | Components in depth: repo topology, `factory.yml`, work-item states, workflows, GitHub App, bundle runtime, Pages UI, runners, models, security, cost, governance (§19) |
+| `docs/SELF-RUNNING.md` | Latest direction: sensors create orders, proof gate, simplest shape, closest competitors |
+| `docs/FLOWS.md` | Flowcharts for every flow (Mermaid) |
+| `docs/BUNDLES.md` | Bundle format and each bundle's inputs, outputs, tools, guardrails |
+| `docs/DASHBOARD.md` | Pages dashboard: sign-in, every screen and action, roles, security |
+| `docs/UI-FEATURE-MAP.md` | Every prototype feature mapped to how the dashboard delivers it |
+| `docs/DECISIONS.md` | Architecture decision records (ADRs) and open questions |
+| `docs/PLAN.md` | Phased build plan (Phase 0 to 7, plus 4b Sensors), metrics, risks |
+| `docs/CLIENT-SETUP.md` | Client onboarding steps |
+| `examples/` | `factory.yml`, workflows, `bundle.yml`, issue template, GitHub App manifest, sign-in helper, pen-test authorization |
+| `diagrams/` | Standalone SVGs of the doc diagrams (`arch-*`, `dash-*`, `flow-*`, `plan-*`) |
+
+## Keeping things wired together
+
+- A design change usually means: the relevant `ARCHITECTURE.md` section, its flow in `FLOWS.md`, an ADR in `DECISIONS.md` if it's a decision, and the phase in `PLAN.md` if it changes scope.
+- A new doc gets a row in `software-factory/README.md` ("Where to read next") and in the table above.
+- If a doc diagram changes, update the matching SVG in `diagrams/` (same name prefix and number).
+- Config fields mentioned in docs must exist in `examples/factory.yml`, and the other way round.
+
+## Design guardrails already decided
+
+- Lights-on: people sign spec approval, code review and merge, release, and production actions; autonomy per change class is earned and can be revoked.
+- Everything runs in the client's GitHub and runners with their own model keys; no server or database of our own in v1.
+- Hidden tests the agents never see, secret scrubbing, a receipt per change, one **Stop the line** switch.

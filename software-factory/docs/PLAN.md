@@ -89,6 +89,7 @@ flowchart LR
 - [ ] `reconcile` workflow (10-minute schedule + Refresh).
 - [ ] Staging version detection via `version_url`.
 - [ ] Stuck-item detection → `needs-human`.
+- [ ] `review` bundle (different vendor) on every factory PR; receipts per change; activity log on `factory-data`.
 - [ ] Dashboard v1 (gates): new request, generate/regenerate spec, spec comment/edit/approve/merge, revise, app PR approve/merge, runs tab, refresh.
 
 **Exit test:** a feature spanning 2–3 repos goes from spec to all PRs merged and `stage:deploying` with no manual state changes.
@@ -103,7 +104,8 @@ flowchart LR
 - [ ] `vuln-scan` bundle: CodeQL/Semgrep, OSV-Scanner, Gitleaks, Trivy; SARIF merge; fingerprints; Dependabot/CodeQL import.
 - [ ] `sec-fix` bundle; rescan-after-deploy closes findings automatically.
 - [ ] Findings index on `factory-data` branch.
-- [ ] Dashboard v2 (part 1): findings view, run-scan, triage actions.
+- [ ] Holdout repo + `verify` running hidden tests; `qa` bundle drafting starter tests.
+- [ ] Dashboard v2 (part 1): App · Security (findings, reachability, SBOM, triage) and App · QA.
 
 **Exit test:** on Juice Shop + your app: every high/critical dependency finding gets a fix PR; ≥ 60% merged without human code changes; time-to-fix recorded.
 
@@ -129,7 +131,9 @@ flowchart LR
 **Goal:** the full lifecycle, operable from the dashboard.
 
 - [ ] `release` bundle: notes, environment `production` approval, trigger app deploy (tag or dispatch).
-- [ ] Dashboard v3: releases, production approval from the dashboard, rollback, metrics, timeline/audit export.
+- [ ] Ops runner: `factory-ops-sync` (Argo CD, Grafana, PagerDuty, Sentry), `factory-ops` with environment `production-ops`, `factory-drills`, `investigate` bundle.
+- [ ] `factory-evidence` audit export.
+- [ ] Dashboard v3: App · Deployments (releases, canary, incidents, production actions), Home results, Activity + export.
 - [ ] `report` bundle: weekly metrics JSON + summary comment/Slack.
 - [ ] Jira intake via automation + `repository_dispatch`; status comments back to Jira.
 
@@ -144,13 +148,23 @@ flowchart LR
 - [ ] Split into `factory-engine` (source) and `factory-template`.
 - [ ] Engine mirror + `sync-engine` upgrade PRs; signed releases; actions pinned by SHA.
 - [ ] `factory-setup` workflow: labels, branch protection on `specs/**`, Pages, draft `factory.yml` by scanning repos.
-- [ ] Shadow mode (draft PRs only) switch.
+- [ ] Autonomy ladder: Watch/Propose modes, track record, control-change PRs, rulesets (checks without bypass; review with App bypass), `merge` bundle, spot checks, escalation to backup signers.
+- [ ] Stop the line (`FACTORY_STOP`).
+- [ ] `onboard` bundle + Add application wizard.
 - [ ] Dashboard v4: "Sign in with the factory App" + sign-in helper (`factory-auth-helper`), setup wizard (App creation, secrets, setup run), settings editor via config PRs, secrets, people & roles, engine updates.
 - [ ] [CLIENT-SETUP.md](CLIENT-SETUP.md) verified by a fresh install on a second GitHub org.
 - [ ] Security review of the engine (threat model in ARCHITECTURE.md §13).
 - [ ] Pilot with one team: 1 week shadow, 3 weeks live.
 
 **Exit test:** a pilot team installs in under one day **using only the setup wizard**, runs for 4 weeks, and the weekly report shows merge rate ≥ 50% and at least one security finding fixed end-to-end. The team says they would keep using it.
+
+---
+
+## Phase 4b — Sensors: the factory starts its own work (2 weeks)
+
+See [SELF-RUNNING.md](SELF-RUNNING.md). Dependabot and code-scanning alerts, failed runs on the default branch, new issues and a nightly check create work orders automatically. Start with CVE in, verified fix out.
+
+**Exit test:** a new critical alert becomes an order, a fix PR and a proof bundle with no human starting it.
 
 ---
 
@@ -199,5 +213,5 @@ flowchart LR
 
 - All seven phases' exit tests passed.
 - A second organisation installed it from the docs alone.
-- No auto-merge, no production pen testing, no client data outside the client's org.
+- Nothing passes review on its own unless a person approved that kind of work for that app; no production pen testing; no client data outside the client's org.
 - Weekly report proves value with real numbers.
