@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Factory dashboard</title>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/dashboard.css">
+<script src="src/theme.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#/"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="word" id="brand-word">Factory</span></a>
+    <nav class="topnav" aria-label="Main"><a href="#/" id="nav-board">Board</a></nav>
+    <div class="top-right">
+      <span class="small muted" id="stamp" role="status"></span>
+      <button class="btn sm" id="refresh-btn" type="button" hidden>Refresh</button>
+      <button class="btn sm" id="signout-btn" type="button" hidden>Sign out</button>
+      <button class="btn sm" id="theme-btn" type="button" aria-label="Switch light or dark">&#9680;</button>
+    </div>
+  </div>
+</header>
+<main class="page" id="app" aria-live="polite"><p class="muted">Loading&hellip;</p></main>
+<noscript><main class="page"><p>This dashboard needs JavaScript.</p></main></noscript>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

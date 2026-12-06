@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Marks the dashboard's .js files as ES modules so node --test and browsers agree. No dependencies (ADR-029)."
+}

@@ -1,0 +1,31 @@
+name: ci-dashboard
+
+on:
+  pull_request:
+    paths:
+      - 'factory-dev/dashboard/**'
+      - '.github/workflows/ci-dashboard.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'factory-dev/dashboard/**'
+      - '.github/workflows/ci-dashboard.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Dashboard tests
+        run: node --test "factory-dev/dashboard/tests/*.test.js"
+      - name: Only app files in the build (ADR-027)
+        run: bash factory-dev/dashboard/tests/check-site-files.sh factory-dev/dashboard --source
