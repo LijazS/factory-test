@@ -1,0 +1,56 @@
+{
+  "run_url": "https://example.test/run/3",
+  "work_item": {
+    "number": 42,
+    "title": "Add slugify helper",
+    "body": "### App\n\nshop",
+    "labels": [
+      "type:feature",
+      "app:shop",
+      "tier:1"
+    ],
+    "author": "ana"
+  },
+  "config": {
+    "apps": [
+      {
+        "name": "shop",
+        "repos": [
+          {
+            "name": "acme/shop"
+          }
+        ]
+      }
+    ],
+    "budgets": {
+      "per_run_usd": 5
+    }
+  },
+  "app": {
+    "name": "shop",
+    "repos": [
+      {
+        "name": "acme/shop"
+      }
+    ]
+  },
+  "repo": {
+    "name": "acme/shop",
+    "build": "",
+    "test": "python3 -m unittest discover",
+    "lint": "python3 -c \"import ast; ast.parse(open('app.py').read())\""
+  },
+  "spec_dir": "specs/0042-add-slugify",
+  "slices": [
+    {
+      "id": 1,
+      "repo": "acme/shop",
+      "title": "Slugify helper",
+      "acceptance": [
+        1
+      ],
+      "depends_on": []
+    }
+  ],
+  "mode": "build"
+}

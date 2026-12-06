@@ -1,0 +1,6 @@
+{
+  "status": "needs_human",
+  "summary_contains": [
+    ".github/workflows/x.yml"
+  ]
+}

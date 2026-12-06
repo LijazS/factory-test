@@ -22,6 +22,12 @@ apps:
 
 policies:
   mode: shadow
+  never_edit:                  # the factory must not change its own engine or workflows on a branch it runs from
+    - ".github/**"
+    - "factory-dev/engine/actions/**"
+    - "factory-dev/engine/runtime/**"
+    - "**/.env*"
+    - "**/*.pem"
   limits:
     max_files_changed: 40
     max_lines_changed: 800

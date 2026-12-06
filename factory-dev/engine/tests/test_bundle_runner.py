@@ -361,5 +361,104 @@ class MainTest(RunnerTestCase):
         self.assertIn("needs_human", out_file.read_text())
 
 
+class BudgetTest(RunnerTestCase):
+    def set_config(self, config):
+        self.input_path.write_text(json.dumps({"work_item": {"number": 1, "title": "Add coupons"}, "config": config}))
+
+    def test_over_budget_is_needs_human(self):
+        self.engine_bundle(manifest(checks=["good"]), checks={"good": "pass\n"})
+        self.set_config({"budgets": {"per_run_usd": 1.0}})
+        self.fake_result(dict(OK_RESULT, metrics={"cost_usd": 2.5}))
+        result = self.run_bundle()
+        self.assertEqual(result["status"], "needs_human")
+        self.assertIn("over budget ($2.50 > $1.00)", result["summary"])
+        self.assertIn("all good", result["summary"])
+        self.assertNotIn("next", result)
+        self.assertNotIn("checks", result)  # not worth running checks on a run that is over budget
+
+    def test_within_budget_and_equal_pass(self):
+        self.engine_bundle(manifest())
+        self.set_config({"budgets": {"per_run_usd": 1.0}})
+        for cost in (0.4, 1.0):
+            self.fake_result(dict(OK_RESULT, metrics={"cost_usd": cost}))
+            self.assertEqual(self.run_bundle()["status"], "success", cost)
+
+    def test_no_budget_or_no_cost_is_ignored(self):
+        self.engine_bundle(manifest())
+        self.set_config({})
+        self.fake_result(dict(OK_RESULT, metrics={"cost_usd": 99}))
+        self.assertEqual(self.run_bundle()["status"], "success")
+        self.set_config({"budgets": {"per_run_usd": 1.0}})
+        self.fake_result(OK_RESULT)
+        self.assertEqual(self.run_bundle()["status"], "success")
+        self.fake_result(dict(OK_RESULT, metrics={"duration_s": 5}))
+        self.assertEqual(self.run_bundle()["status"], "success")
+
+    def test_over_budget_helper(self):
+        config = {"config": {"budgets": {"per_run_usd": 0.003}}}
+        self.assertEqual(runner.over_budget({"metrics": {"cost_usd": 0.0041}}, config), "over budget ($0.0041 > $0.0030)")
+        self.assertEqual(runner.over_budget({"metrics": {"cost_usd": "lots"}}, config), "")
+        self.assertEqual(runner.over_budget({"metrics": {"cost_usd": 5}}, {"config": "text"}), "")
+
+
+class ClaudeMetricsTest(RunnerTestCase):
+    """The claude-code adapter copies cost, tokens and duration from claude.json into result.metrics."""
+
+    def use_fake_claude(self, cli_output, result=OK_RESULT):
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        script = bin_dir / "claude"
+        lines = ["#!/usr/bin/env bash", f"cat <<'EOF_CLI'\n{cli_output}\nEOF_CLI"]
+        if result is not None:
+            lines.append(f"cat > \"$OUTPUT_DIR/result.json\" <<'EOF_RESULT'\n{json.dumps(result)}\nEOF_RESULT")
+        script.write_text("\n".join(lines) + "\n")
+        script.chmod(0o755)
+        os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ["PATH"]
+        self.engine_bundle(manifest(runtime={"agent": "claude-code", "max_turns": 1, "timeout_minutes": 1}))
+
+    def test_metrics_are_copied(self):
+        cli = {"type": "result", "total_cost_usd": 0.42, "duration_ms": 12500, "num_turns": 3,
+               "usage": {"input_tokens": 100, "output_tokens": 50, "cache_read_input_tokens": 7}}
+        self.use_fake_claude(json.dumps(cli))
+        result = self.run_bundle()
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["metrics"], {"cost_usd": 0.42, "duration_s": 12.5, "input_tokens": 100, "output_tokens": 50})
+        self.assertEqual(runner._schema_errors(result, RESULT_SCHEMA), [])
+
+    def test_only_existing_fields_and_agent_metrics_kept(self):
+        self.use_fake_claude(json.dumps({"total_cost_usd": 0.1}), dict(OK_RESULT, metrics={"input_tokens": 5}))
+        self.assertEqual(self.run_bundle()["metrics"], {"input_tokens": 5, "cost_usd": 0.1})
+
+    def test_garbage_cli_output_leaves_result_alone(self):
+        self.use_fake_claude("not json at all")
+        result = self.run_bundle()
+        self.assertEqual(result["status"], "success")
+        self.assertNotIn("metrics", result)
+
+    def test_metrics_added_to_fallback_result_and_over_budget_end_to_end(self):
+        self.use_fake_claude(json.dumps({"total_cost_usd": 3.0}), result=None)
+        result = self.run_bundle()
+        self.assertEqual(result["status"], "needs_human")
+        self.assertEqual(result["metrics"], {"cost_usd": 3.0})
+
+        self.input_path.write_text(json.dumps({"work_item": {"number": 1}, "config": {"budgets": {"per_run_usd": 2}}}))
+        self.use_fake_claude(json.dumps({"total_cost_usd": 3.0}), result=OK_RESULT)
+        result = self.run_bundle()
+        self.assertEqual(result["status"], "needs_human")
+        self.assertIn("over budget ($3.00 > $2.00)", result["summary"])
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class PolicyDenyTest(unittest.TestCase):
+    def test_never_edit_is_added_to_deny_paths(self):
+        perms = runner.with_policy_denies({"can_edit": {"deny_paths": ["a/**"]}, "max_files_changed": 3},
+                                          {"config": {"policies": {"never_edit": ["factory-dev/engine/**"]}}})
+        self.assertEqual(perms["can_edit"]["deny_paths"], ["a/**", "factory-dev/engine/**"])
+        self.assertEqual(perms["max_files_changed"], 3)
+
+    def test_no_policy_keeps_permissions(self):
+        perms = {"can_edit": {"deny_paths": ["a/**"]}}
+        self.assertIs(runner.with_policy_denies(perms, {"config": {}}), perms)

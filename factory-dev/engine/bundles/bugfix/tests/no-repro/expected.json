@@ -1,0 +1,9 @@
+{
+  "status": "needs_human",
+  "summary_contains": [
+    "repro_check"
+  ],
+  "check_detail_contains": [
+    "no repro test"
+  ]
+}

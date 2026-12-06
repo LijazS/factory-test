@@ -1,0 +1,52 @@
+# bugfix: fixes a bug with proof. Reproduce first (failing test), fix second.
+name: bugfix
+version: 1.0.0
+stage: fix
+description: Writes a failing test that reproduces the bug, confirms it fails, fixes the code, and confirms the test passes and nothing else broke. If it cannot reproduce the bug it stops and says what it tried.
+
+runtime:
+  agent: claude-code
+  model_role: worker
+  max_turns: 80
+  timeout_minutes: 45
+
+prompt: prompt.md                 # {{work_item}}, {{app}}, {{repo}}, {{mode}}, {{review_comments}}
+
+agents:
+  - agents/bug-reproducer.md
+  - agents/fixer.md
+
+skills:
+  - skills/reproduce-first
+  - skills/pr-description
+
+inputs:
+  required: [work_item, config, app, repo]
+  optional: [mode, review_comments]
+
+outputs:
+  produces: [outputs, questions]  # outputs.slug, outputs.pr_body, outputs.repro
+
+permissions:
+  repos: target
+  can_edit:
+    deny_paths:
+      - ".github/workflows/**"
+      - "**/.env*"
+      - "**/*.pem"
+      - "**/*.key"
+  max_files_changed: 40
+  max_lines_changed: 800
+
+tools:
+  shell: allowlist                # the repo's build, test and lint commands, plus read-only git and search
+  network: model-only
+
+checks:
+  - repo_commands
+  - slop_guard
+  - repro_check
+
+tests:
+  - tests/good
+  - tests/no-repro

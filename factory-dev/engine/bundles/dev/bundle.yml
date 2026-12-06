@@ -1,0 +1,53 @@
+# dev: implements an approved spec slice by slice, tests first, and leaves the changes in the workspace for the code PR.
+name: dev
+version: 1.0.0
+stage: build
+description: Implements the approved slices in dependency order, writes tests from the acceptance criteria first, runs the repo's build, test and lint commands until green, and writes the PR description. In revise mode it addresses every review comment.
+
+runtime:
+  agent: claude-code
+  model_role: worker
+  max_turns: 80
+  timeout_minutes: 45
+
+prompt: prompt.md                 # {{work_item}}, {{app}}, {{repo}}, {{spec_dir}}, {{slices}}, {{mode}}, {{review_comments}}
+
+agents:
+  - agents/slice-implementer.md
+  - agents/test-writer.md
+  - agents/self-reviewer.md
+
+skills:
+  - skills/vertical-slices
+  - skills/test-first
+  - skills/pr-description
+
+inputs:
+  required: [work_item, config, app, repo, spec_dir, slices, mode]
+  optional: [review_comments]
+
+outputs:
+  produces: [outputs, questions]  # outputs.slug, outputs.pr_body, outputs.slices_done
+
+permissions:
+  repos: target
+  can_edit:
+    deny_paths:
+      - ".github/workflows/**"
+      - "**/.env*"
+      - "**/*.pem"
+      - "**/*.key"
+  max_files_changed: 40
+  max_lines_changed: 800
+
+tools:
+  shell: allowlist                # the repo's build, test and lint commands, plus read-only git and search
+  network: model-only
+
+checks:
+  - repo_commands
+  - slop_guard
+
+tests:
+  - tests/good
+  - tests/bad-workflow-edit
