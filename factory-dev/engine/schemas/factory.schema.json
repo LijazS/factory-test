@@ -156,6 +156,10 @@
             "low"
           ]
         },
+        "version_url": {
+          "type": "string",
+          "description": "Optional. Staging URL whose body shows the deployed commit; the reconciler uses it to mark items done."
+        },
         "autonomy": {
           "type": "object",
           "properties": {
