@@ -34,6 +34,7 @@ If this is empty or null, there are no comments. Otherwise address every comment
 6. Never edit `.github/workflows/`, secrets (`.env*`, `*.pem`, `*.key`) or lockfiles. Never delete, skip, disable or weaken an existing test.
 7. A fix without a repro test is not allowed, unless the work item has the label `no-repro-ok`.
 8. Keep the change small. Follow the existing style of the repo. No new dependencies.
+9. The repo named above is the one you work in. When the app has several repos the bug may live in a different one: if it is not in this repo, change nothing and return `{"status": "success", "summary": "...", "outputs": {"not_in_repo": true}}` (no repro test, no pull request). Never change another repo.
 
 ## Result
 

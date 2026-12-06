@@ -25,7 +25,7 @@ inputs:
   optional: [mode, review_comments]
 
 outputs:
-  produces: [outputs, questions]  # outputs.slug, outputs.pr_body, outputs.repro
+  produces: [outputs, questions]  # outputs.slug, outputs.pr_body, outputs.repro, outputs.not_in_repo
 
 permissions:
   repos: target

@@ -114,6 +114,7 @@ class ManifestTests(unittest.TestCase):
             self.assertIn("{{" + key + "}}", text)
         for words in ("What changed", "How it was tested", "Slices covered", "slices_done", "code-review", "revise"):
             self.assertIn(words, text)
+        self.assertIn("`repo:` matches the repo named above", text)  # multi-repo rule (CONTRACTS.md section 11)
 
     def test_bugfix_inputs_and_prompt(self):
         manifest = yaml.safe_load((BUNDLES / "bugfix" / "bundle.yml").read_text())
@@ -122,7 +123,7 @@ class ManifestTests(unittest.TestCase):
         for key in ("work_item", "config", "app", "repo"):
             self.assertIn(key, manifest["inputs"]["required"])
         text = (BUNDLES / "bugfix" / "prompt.md").read_text()
-        for words in ("Failing before / Passing after", "repro", "test_files", "needs_human", "no-repro-ok"):
+        for words in ("Failing before / Passing after", "repro", "test_files", "needs_human", "no-repro-ok", "not_in_repo"):
             self.assertIn(words, text)
 
     def test_shared_checks_are_identical_copies(self):
@@ -237,6 +238,14 @@ class ReproCheckTests(TmpTestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("repro_check: ok", out)
         self.assert_restored()
+
+    def test_bug_in_another_repo_passes_without_a_repro(self):
+        env = self.env()
+        (self.tmp / "result.json").write_text(json.dumps(
+            {"status": "success", "summary": "s", "outputs": {"not_in_repo": True}}))
+        code, out = run_script(self.script, env, self.ws)
+        self.assertEqual(code, 0, out)
+        self.assertIn("not in this repo", out)
 
     def test_test_that_does_not_fail_before_is_rejected(self):
         self.apply(WEAK_TEST)

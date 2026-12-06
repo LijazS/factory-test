@@ -1,7 +1,8 @@
 # Engine: fix (reusable). Dev copy; the release pipeline moves it to factory-engine as fix.yml.
-# Runs the bugfix bundle (Claude Code) for a bug, vulnerability or pen-test finding, opens the code pull request
-# and moves the item to code-review (gate 2). Mode revise re-runs the bundle on an open factory/ pull request.
-# Phase 2 fixes inside the factory repo only (ADR-030).
+# Runs the bugfix bundle (Claude Code) for a bug, vulnerability or pen-test finding, once per repo of the work item's
+# app (a matrix), opens one code pull request per repo that has the bug, links them as siblings and moves the item
+# to code-review (gate 2). Mode revise re-runs the bundle on an open factory/ pull request (the factory repo only).
+# Writing to a repo other than this one needs the client's GitHub App (ADR-030, ADR-031, CONTRACTS.md section 10 and 11).
 name: engine-fix
 
 on:
@@ -36,10 +37,16 @@ on:
       ANTHROPIC_API_KEY:
         description: Model key for the bugfix bundle
         required: false
+      FACTORY_APP_ID:
+        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the factory GitHub App
+        required: false
 
 jobs:
-  # Works out the issue, the pull request branch and the default branch before anything is checked out,
-  # so the fix job can use the issue number in its concurrency group.
+  # Works out the issue, the pull request branch, the app and its repos before anything is fixed, so each
+  # fix leg can use the issue number in its concurrency group. Read-only.
   resolve:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -54,7 +61,22 @@ jobs:
       branch: ${{ steps.resolve.outputs.branch }}
       slug: ${{ steps.resolve.outputs.slug }}
       pr_number: ${{ steps.resolve.outputs.pr_number }}
+      app: ${{ steps.resolve.outputs.app }}
+      targets: ${{ steps.resolve.outputs.targets }}
+      multi: ${{ steps.resolve.outputs.multi }}
+      stop: ${{ steps.resolve.outputs.stop }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config_path }}
+
       - name: Resolve the work item
         id: resolve
         uses: actions/github-script@v7
@@ -62,10 +84,12 @@ jobs:
           ISSUE_NUMBER: ${{ inputs.issue_number }}
           PR_NUMBER: ${{ inputs.pr_number }}
           MODE: ${{ inputs.mode }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
         with:
           script: |
             const repo = context.repo;
-            const { ISSUE_NUMBER, PR_NUMBER, MODE } = process.env;
+            const fullName = `${repo.owner}/${repo.repo}`;
+            const { ISSUE_NUMBER, PR_NUMBER, MODE, CONFIG_JSON } = process.env;
             if (!['build', 'revise'].includes(MODE)) throw new Error(`mode must be build or revise, got "${MODE}"`);
 
             const skip = (why) => {
@@ -94,7 +118,7 @@ jobs:
               if (pr.state !== 'open') return skip(`pull request #${pr.number} is not open`);
               const m = /^factory\/([1-9][0-9]*)-([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(pr.head.ref);
               if (!m) return skip(`pull request #${pr.number} is not a factory/<issue>-<slug> branch`);
-              if (!pr.head.repo || pr.head.repo.full_name !== `${repo.owner}/${repo.repo}`) {
+              if (!pr.head.repo || pr.head.repo.full_name !== fullName) {
                 throw new Error(`Pull request #${pr.number} comes from another repository`);
               }
               if (issue && issue !== m[1]) throw new Error(`Pull request #${pr.number} belongs to issue #${m[1]}, not #${issue}`);
@@ -105,14 +129,63 @@ jobs:
             }
             if (!POSITIVE.test(issue)) throw new Error(`Cannot tell which issue to fix (got "${issue}")`);
 
+            const { data: issueData } = await github.rest.issues.get({ ...repo, issue_number: Number(issue) });
+            if (issueData.pull_request) throw new Error(`#${issue} is a pull request, not an issue`);
+            const labels = issueData.labels.map((l) => (typeof l === 'string' ? l : l.name));
+
             // Features and chores are revised by the build workflow.
-            if (MODE === 'revise') {
-              const { data } = await github.rest.issues.get({ ...repo, issue_number: Number(issue) });
-              const names = data.labels.map((l) => (typeof l === 'string' ? l : l.name));
-              if (!names.some((n) => ['type:bug', 'type:vuln', 'type:pentest'].includes(n))) {
-                return skip(`#${issue} is not a fix; the build workflow revises it`);
+            if (MODE === 'revise' && !labels.some((n) => ['type:bug', 'type:vuln', 'type:pentest'].includes(n))) {
+              return skip(`#${issue} is not a fix; the build workflow revises it`);
+            }
+
+            // The status comment keeps the stage details in a hidden JSON block (see set-status).
+            const META_PREFIX = '<!-- factory:meta ';
+            const META_SUFFIX = ' -->';
+            const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: Number(issue), per_page: 100 });
+            const status = comments.find((c) => c.user && c.user.type === 'Bot' && c.body && c.body.includes('<!-- factory:status -->'));
+            let meta = {};
+            if (status) {
+              const start = status.body.lastIndexOf(META_PREFIX);
+              const end = start === -1 ? -1 : status.body.indexOf(META_SUFFIX, start);
+              if (end !== -1) {
+                try {
+                  const value = JSON.parse(status.body.slice(start + META_PREFIX.length, end));
+                  if (value && typeof value === 'object' && !Array.isArray(value)) meta = value;
+                } catch (e) {
+                  core.warning('Could not read the status comment metadata; continuing without it');
+                }
               }
             }
+
+            // The app: the one the intake chose, else the only app. A problem here is reported by the fix leg.
+            const apps = JSON.parse(CONFIG_JSON).apps || [];
+            const labelApp = labels.find((n) => n.startsWith('app:'));
+            const appName = meta.app || (labelApp ? labelApp.slice(4) : '');
+            let app = null;
+            let stop = '';
+            if (appName) {
+              app = apps.find((a) => a.name === appName) || null;
+              if (!app) stop = `App "${appName}" is not in factory.yml.`;
+            } else if (apps.length === 1) {
+              app = apps[0];
+            } else {
+              stop = 'More than one app is configured and the work item has no app. Add an app:<name> label and run again.';
+            }
+
+            // One target per repo of the app. A revise updates a pull request of the factory repo, so it has one target.
+            let targets = [];
+            if (app) {
+              const all = app.repos || [];
+              const wanted = MODE === 'revise' ? all.filter((r) => String(r.name).toLowerCase() === fullName.toLowerCase()) : all;
+              if (wanted.length === 0) {
+                const names = all.map((r) => r.name).join(', ') || 'none';
+                stop = MODE === 'revise'
+                  ? `App "${app.name}" has no repo equal to ${fullName} (repos: ${names}). A revise works on a pull request of the factory repo only.`
+                  : `App "${app.name}" has no repos in factory.yml.`;
+              }
+              targets = wanted.map((r, index) => ({ ...r, index }));
+            }
+            if (targets.length === 0) targets = [{ name: fullName, index: 0 }]; // keeps the matrix valid; the leg reports the stop
 
             core.setOutput('skip', 'false');
             core.setOutput('issue', issue);
@@ -120,7 +193,12 @@ jobs:
             core.setOutput('branch', branch);
             core.setOutput('slug', slug);
             core.setOutput('pr_number', prNumber);
+            core.setOutput('app', app ? app.name : '');
+            core.setOutput('targets', JSON.stringify(targets));
+            core.setOutput('multi', targets.length > 1 ? 'true' : 'false');
+            core.setOutput('stop', stop);
 
+  # One leg per repo of the app. Each leg opens at most one pull request and leaves pr-<index>.json for the link job.
   fix:
     needs: resolve
     if: needs.resolve.outputs.skip == 'false'
@@ -130,10 +208,57 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.resolve.outputs.targets) }}
+    env:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+    # Leg 0 keeps the shared group (intake and spec use it too); the other legs need their own so they do not queue behind it.
     concurrency:
-      group: factory-item-${{ needs.resolve.outputs.issue }}
+      group: factory-item-${{ needs.resolve.outputs.issue }}${{ matrix.target.index != 0 && format('-{0}', matrix.target.index) || '' }}
       cancel-in-progress: false
     steps:
+      # The token scope: this repo (status comments) plus the repo this leg fixes in.
+      - name: Work out the target and the token scope
+        id: scope
+        env:
+          TARGET: ${{ matrix.target.name }}
+        run: |
+          {
+            if [ "${TARGET,,}" = "${GITHUB_REPOSITORY,,}" ]; then
+              echo "current=true"
+              echo "workspace=${GITHUB_WORKSPACE}"
+              echo "repositories=${GITHUB_REPOSITORY#*/}"
+            else
+              echo "current=false"
+              echo "workspace=${GITHUB_WORKSPACE}/targets/${TARGET}"
+              echo "repositories=${GITHUB_REPOSITORY#*/},${TARGET#*/}"
+            fi
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create the App token
+        id: app-token
+        if: env.FACTORY_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.FACTORY_APP_ID }}
+          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      # The App token when there is one, else GITHUB_TOKEN (the factory repo only).
+      - name: Pick the token
+        id: token
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
+
       # Checkout comes first because the local actions below live in the checked-out tree.
       # Always the default branch here; a revise run switches to the pull request branch after the permission check.
       - uses: actions/checkout@v4
@@ -170,65 +295,55 @@ jobs:
           REVIEW_COMMENTS: ${{ inputs.review_comments }}
           PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
           SLUG: ${{ needs.resolve.outputs.slug }}
+          APP_NAME: ${{ needs.resolve.outputs.app }}
+          STOP: ${{ needs.resolve.outputs.stop }}
+          MULTI: ${{ needs.resolve.outputs.multi }}
+          TARGET_JSON: ${{ toJSON(matrix.target) }}
+          IS_CURRENT: ${{ steps.scope.outputs.current }}
+          HAS_APP: ${{ env.FACTORY_APP_ID != '' }}
         with:
+          github-token: ${{ steps.token.outputs.token }}
           script: |
             const fs = require('fs');
             const path = require('path');
             const repo = context.repo;
             const fullName = `${repo.owner}/${repo.repo}`;
-            const { ISSUE_NUMBER, MODE, CONFIG_JSON, REVIEW_COMMENTS, PR_NUMBER } = process.env;
+            const { ISSUE_NUMBER, MODE, CONFIG_JSON, REVIEW_COMMENTS, PR_NUMBER, APP_NAME, STOP, MULTI, IS_CURRENT, HAS_APP } = process.env;
             const number = Number(ISSUE_NUMBER);
             const config = JSON.parse(CONFIG_JSON);
+            const { index, ...target } = JSON.parse(process.env.TARGET_JSON);
+            const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+            const prefix = MULTI === 'true' ? `${target.name}: ` : '';
+
+            // The link job reads this file: a leg that stops leaves "blocked" (its status is already reported).
+            const legDir = path.join(process.env.RUNNER_TEMP, 'leg');
+            const legFile = path.join(legDir, `pr-${index}.json`);
 
             // A clean stop: the status step reports it and the later steps are skipped.
             const stop = (message) => {
               core.setOutput('proceed', 'false');
-              core.setOutput('stop_message', message);
+              core.setOutput('stop_message', prefix + message);
+              fs.mkdirSync(legDir, { recursive: true });
+              fs.writeFileSync(legFile, JSON.stringify({ repo: target.name, blocked: true }));
             };
+
+            if (STOP) return stop(STOP);
+
+            // ADR-030: without the App only the repository this workflow runs in can be written.
+            if (!same(target.name, fullName)) {
+              if (HAS_APP !== 'true') {
+                return stop(`GitHub App not installed. ${target.name} is not the factory repo (${fullName}), and writing to another repo needs the factory GitHub App (secrets FACTORY_APP_ID and FACTORY_APP_PRIVATE_KEY).`);
+              }
+              if (!same(target.name.split('/')[0], repo.owner)) {
+                return stop(`${target.name} belongs to a different account than the factory repo (${fullName}); the App token covers one account.`);
+              }
+            }
 
             const { data: issue } = await github.rest.issues.get({ ...repo, issue_number: number });
             if (issue.pull_request) throw new Error(`#${number} is a pull request, not an issue`);
             const labels = issue.labels.map((l) => (typeof l === 'string' ? l : l.name));
-
-            // The status comment keeps the stage details in a hidden JSON block (see set-status).
-            const META_PREFIX = '<!-- factory:meta ';
-            const META_SUFFIX = ' -->';
-            const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: number, per_page: 100 });
-            const status = comments.find((c) => c.user && c.user.type === 'Bot' && c.body && c.body.includes('<!-- factory:status -->'));
-            let meta = {};
-            if (status) {
-              const start = status.body.lastIndexOf(META_PREFIX);
-              const end = start === -1 ? -1 : status.body.indexOf(META_SUFFIX, start);
-              if (end !== -1) {
-                try {
-                  const value = JSON.parse(status.body.slice(start + META_PREFIX.length, end));
-                  if (value && typeof value === 'object' && !Array.isArray(value)) meta = value;
-                } catch (e) {
-                  core.warning('Could not read the status comment metadata; continuing without it');
-                }
-              }
-            }
-
-            // The app: the one the intake chose, else the only app.
-            const apps = config.apps || [];
-            const labelApp = labels.find((n) => n.startsWith('app:'));
-            const appName = meta.app || (labelApp ? labelApp.slice(4) : '');
-            let app;
-            if (appName) {
-              app = apps.find((a) => a.name === appName);
-              if (!app) return stop(`App "${appName}" is not in factory.yml.`);
-            } else if (apps.length === 1) {
-              app = apps[0];
-            } else {
-              return stop('More than one app is configured and the work item has no app. Add an app:<name> label and run again.');
-            }
-
-            // ADR-030: Phase 2 only fixes in the repository this workflow runs in.
-            const target = (app.repos || []).find((r) => String(r.name).toLowerCase() === fullName.toLowerCase());
-            if (!target) {
-              const names = (app.repos || []).map((r) => r.name).join(', ') || 'none';
-              return stop(`App "${app.name}" has no repo equal to ${fullName} (repos: ${names}). Phase 2 fixes only inside the factory repo (ADR-030); other repos need the GitHub App (Phase 3).`);
-            }
+            const app = (config.apps || []).find((a) => a.name === APP_NAME);
+            if (!app) return stop(`App "${APP_NAME}" is not in factory.yml.`);
 
             // Feedback: the asking comment plus, for a revise, the pull request's review comments.
             const lines = [];
@@ -270,22 +385,34 @@ jobs:
             core.setOutput('bundle', (config.bundles && config.bundles.bugfix && config.bundles.bugfix.use) || 'core/bugfix@1');
             core.setOutput('title', issue.title);
             core.setOutput('type', typeLabel ? typeLabel.slice(5) : 'bug');
-            core.setOutput('app', app.name);
 
       - name: Report a clean stop
-        if: steps.prepare.outcome == 'success' && steps.prepare.outputs.proceed != 'true'
+        if: steps.prepare.outcome == 'success' && steps.prepare.outputs.proceed != 'true' && steps.prepare.outputs.stop_message != ''
         uses: ./factory-dev/engine/actions/set-status
         with:
           issue: ${{ needs.resolve.outputs.issue }}
           stage: fixing
           message: ${{ steps.prepare.outputs.stop_message }}
           labels: stage:needs-human
+          github-token: ${{ steps.token.outputs.token }}
+
+      # A repo other than this one: its checkout is the workspace of the bundle.
+      - name: Check out the target repo
+        if: steps.prepare.outputs.proceed == 'true' && steps.scope.outputs.current != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.target.name }}
+          token: ${{ steps.token.outputs.token }}
+          path: targets/${{ matrix.target.name }}
+          persist-credentials: false
 
       # Bundles must leave their changes uncommitted; publish builds the commit on top of this sha.
       - name: Record the starting commit
         id: parent
         if: steps.prepare.outputs.proceed == 'true'
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        env:
+          WORKSPACE_DIR: ${{ steps.scope.outputs.workspace }}
+        run: echo "sha=$(git -C "$WORKSPACE_DIR" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Set status
         if: steps.prepare.outputs.proceed == 'true'
@@ -294,6 +421,7 @@ jobs:
           issue: ${{ needs.resolve.outputs.issue }}
           stage: fixing
           message: ${{ inputs.mode == 'revise' && 'The agent is revising the fix.' || 'The agent is working on the fix.' }}
+          github-token: ${{ steps.token.outputs.token }}
 
       - name: Set up Node
         if: steps.prepare.outputs.proceed == 'true'
@@ -315,10 +443,26 @@ jobs:
         with:
           bundle: ${{ steps.prepare.outputs.bundle }}
           input-json: ${{ runner.temp }}/fix-input.json
+          workspace: ${{ steps.scope.outputs.workspace }}
 
+      # With several repos every leg looks for the bug; a repo that does not have it says so and opens no pull request.
+      - name: Check the bug is in this repo
+        id: scope-check
+        if: steps.prepare.outputs.proceed == 'true' && steps.bundle.outputs.status == 'success'
+        uses: actions/github-script@v7
+        env:
+          RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
+        with:
+          script: |
+            const result = JSON.parse(require('fs').readFileSync(process.env.RESULT_PATH, 'utf8'));
+            const absent = Boolean(result.outputs && result.outputs.not_in_repo === true);
+            if (absent) core.notice('The bug is not in this repo; no pull request for it.');
+            core.setOutput('absent', absent ? 'true' : 'false');
+
+      # More than one target, or shadow mode: the pull request is a draft (the reconciler marks a set ready when all is green).
       - name: Open or update the pull request
         id: publish
-        if: steps.prepare.outputs.proceed == 'true' && steps.bundle.outputs.status == 'success'
+        if: steps.scope-check.outputs.absent == 'false'
         uses: ./factory-dev/engine/actions/publish
         with:
           result: ${{ steps.bundle.outputs.result_path }}
@@ -328,11 +472,16 @@ jobs:
           type: ${{ steps.prepare.outputs.type }}
           slug: ${{ needs.resolve.outputs.slug }}
           parent-sha: ${{ steps.parent.outputs.sha }}
-          draft: ${{ steps.config.outputs.policy_mode == 'shadow' }}
+          draft: ${{ steps.config.outputs.policy_mode == 'shadow' || needs.resolve.outputs.multi == 'true' }}
+          repo: ${{ matrix.target.name }}
+          workspace: ${{ steps.scope.outputs.workspace }}
+          token: ${{ steps.token.outputs.token }}
 
-      - name: Decide status
-        id: decide
-        if: steps.prepare.outputs.proceed == 'true'
+      # A finished leg leaves pr-<index>.json for the link job, which sets the final status.
+      # A leg whose bundle did not finish says why in the status comment now.
+      - name: Write the leg result
+        id: leg
+        if: steps.prepare.outputs.proceed == 'true' && steps.scope-check.outputs.absent != 'true'
         uses: actions/github-script@v7
         env:
           RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
@@ -340,39 +489,44 @@ jobs:
           PR_NUMBER: ${{ steps.publish.outputs.pr_number }}
           PR_URL: ${{ steps.publish.outputs.pr_url }}
           PR_BRANCH: ${{ steps.publish.outputs.branch }}
-          APP: ${{ steps.prepare.outputs.app }}
+          REPO: ${{ matrix.target.name }}
+          INDEX: ${{ matrix.target.index }}
+          MULTI: ${{ needs.resolve.outputs.multi }}
         with:
           script: |
             const fs = require('fs');
+            const path = require('path');
             const result = JSON.parse(fs.readFileSync(process.env.RESULT_PATH, 'utf8'));
-            const questions = result.questions || [];
+            const dir = path.join(process.env.RUNNER_TEMP, 'leg');
+            fs.mkdirSync(dir, { recursive: true });
+            const file = path.join(dir, `pr-${process.env.INDEX}.json`);
             if (process.env.BUNDLE_STATUS === 'success') {
-              core.setOutput('stage', 'code-review');
-              core.setOutput('labels', '');
-              core.setOutput('message', `Pull request ready for review: ${process.env.PR_URL}\n\n${result.summary || ''}`.trim());
-              core.setOutput('meta', JSON.stringify({
-                prs: [Number(process.env.PR_NUMBER)],
+              fs.writeFileSync(file, JSON.stringify({
+                repo: process.env.REPO,
+                pr_number: Number(process.env.PR_NUMBER),
+                pr_url: process.env.PR_URL,
                 branch: process.env.PR_BRANCH,
-                app: process.env.APP,
+                summary: String(result.summary || '').slice(0, 2000),
               }));
-            } else {
-              let message = result.summary || 'The fix run did not finish.';
-              if (questions.length) message += '\n\n' + questions.map((q) => `- ${q}`).join('\n');
-              core.setOutput('stage', 'fixing');
-              core.setOutput('labels', 'stage:needs-human');
-              core.setOutput('message', message);
-              core.setOutput('meta', '');
+              core.setOutput('blocked', 'false');
+              return;
             }
+            const questions = result.questions || [];
+            let message = result.summary || 'The fix run did not finish.';
+            if (questions.length) message += '\n\n' + questions.map((q) => `- ${q}`).join('\n');
+            fs.writeFileSync(file, JSON.stringify({ repo: process.env.REPO, blocked: true }));
+            core.setOutput('blocked', 'true');
+            core.setOutput('message', (process.env.MULTI === 'true' ? `${process.env.REPO}: ` : '') + message);
 
-      - name: Set final status
-        if: steps.prepare.outputs.proceed == 'true'
+      - name: Report a bundle that did not finish
+        if: steps.leg.outputs.blocked == 'true'
         uses: ./factory-dev/engine/actions/set-status
         with:
           issue: ${{ needs.resolve.outputs.issue }}
-          stage: ${{ steps.decide.outputs.stage }}
-          message: ${{ steps.decide.outputs.message }}
-          labels: ${{ steps.decide.outputs.labels }}
-          meta: ${{ steps.decide.outputs.meta }}
+          stage: fixing
+          message: ${{ steps.leg.outputs.message }}
+          labels: stage:needs-human
+          github-token: ${{ steps.token.outputs.token }}
 
       # The publish step fails with a plain reason in the run log (no changes, branch moved ...).
       - name: Report a publish failure
@@ -381,8 +535,9 @@ jobs:
         with:
           issue: ${{ needs.resolve.outputs.issue }}
           stage: fixing
-          message: The fix finished but the pull request could not be published (for example no changes, or the branch moved). See the run link for the reason.
+          message: "${{ needs.resolve.outputs.multi == 'true' && format('{0}: ', matrix.target.name) || '' }}The fix finished but the pull request could not be published (for example no changes, or the branch moved). See the run link for the reason."
           labels: stage:needs-human
+          github-token: ${{ steps.token.outputs.token }}
 
       # The runner normally reports problems through the result. This covers a crash.
       # steps.config succeeds only after the permission check passed, so strangers cannot trigger it.
@@ -392,14 +547,105 @@ jobs:
         with:
           issue: ${{ needs.resolve.outputs.issue }}
           stage: fixing
-          message: The fix run crashed before it finished. See the run link for details.
+          message: "${{ needs.resolve.outputs.multi == 'true' && format('{0}: ', matrix.target.name) || '' }}The fix run crashed before it finished. See the run link for details."
           labels: stage:needs-human
+          github-token: ${{ steps.token.outputs.token }}
+
+      - name: Upload the leg result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-pr-${{ github.run_attempt }}-${{ matrix.target.index }}
+          path: ${{ runner.temp }}/leg
+          retention-days: 3
+          if-no-files-found: ignore
 
       - name: Upload run files
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: factory-fix-${{ needs.resolve.outputs.issue }}-${{ github.run_attempt }}
+          name: factory-fix-${{ needs.resolve.outputs.issue }}-${{ github.run_attempt }}-${{ matrix.target.index }}
           path: ${{ runner.temp }}/factory-run
           retention-days: 14
           if-no-files-found: ignore
+
+  # After every leg: writes status meta prs, edits the sibling block of each pull request and sets the final status.
+  link:
+    needs: [resolve, fix]
+    if: always() && needs.resolve.outputs.skip == 'false' && needs.resolve.outputs.stop == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    env:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+    steps:
+      - name: Work out the token scope
+        id: scope
+        env:
+          TARGETS: ${{ needs.resolve.outputs.targets }}
+        run: |
+          repos="$(echo "$TARGETS" | jq -r --arg me "${GITHUB_REPOSITORY#*/}" '[$me] + [.[].name | split("/")[1]] | unique | join(",")')"
+          echo "repositories=${repos}" >> "$GITHUB_OUTPUT"
+
+      - name: Create the App token
+        id: app-token
+        if: env.FACTORY_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.FACTORY_APP_ID }}
+          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-pull-requests: write
+          permission-issues: write
+
+      - name: Pick the token
+        id: token
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.base }}
+          persist-credentials: false
+
+      # No leg file at all (every leg had no slices) is fine: the download finds nothing.
+      - name: Download the leg results
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: factory-pr-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/legs
+          merge-multiple: true
+
+      - name: Link the pull requests
+        id: link
+        uses: actions/github-script@v7
+        env:
+          LEGS_DIR: ${{ runner.temp }}/legs
+          BUILD_RESULT: ${{ needs.fix.result }}
+          MODE: ${{ inputs.mode }}
+          APP: ${{ needs.resolve.outputs.app }}
+          WORKING_STAGE: fixing
+        with:
+          github-token: ${{ steps.token.outputs.token }}
+          script: |
+            const link = require(`${process.env.GITHUB_WORKSPACE}/factory-dev/engine/actions/publish/link-siblings.js`);
+            await link.main({ github, core });
+
+      - name: Set final status
+        if: steps.link.outputs.stage != ''
+        uses: ./factory-dev/engine/actions/set-status
+        with:
+          issue: ${{ needs.resolve.outputs.issue }}
+          stage: ${{ steps.link.outputs.stage }}
+          message: ${{ steps.link.outputs.message }}
+          labels: ${{ steps.link.outputs.labels }}
+          meta: ${{ steps.link.outputs.meta }}
+          github-token: ${{ steps.token.outputs.token }}
