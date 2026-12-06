@@ -14,6 +14,10 @@ on:
         description: Name shown in the dashboard header
         type: string
         default: Lumen Factory
+      holdout_repo:
+        description: Optional owner/name of the hidden-test repo, linked from the QA view
+        type: string
+        default: ''
 
 jobs:
   deploy:
@@ -38,6 +42,7 @@ jobs:
         env:
           DASHBOARD_PATH: ${{ inputs.dashboard_path }}
           TITLE: ${{ inputs.title }}
+          HOLDOUT: ${{ inputs.holdout_repo }}
           OWNER: ${{ github.repository_owner }}
           REPO: ${{ github.event.repository.name }}
         run: |
@@ -52,8 +57,8 @@ jobs:
           rm -rf "$RUNNER_TEMP/site/tests" "$RUNNER_TEMP/site/package.json" "$RUNNER_TEMP/site/.gitignore" \
                  "$RUNNER_TEMP/site/config.json.example" "$RUNNER_TEMP/site/config.json"
           # Public values only. Never put a secret here.
-          jq -n --arg owner "$OWNER" --arg repo "$REPO" --arg title "$TITLE" \
-            '{owner: $owner, repo: $repo, title: $title}' > "$RUNNER_TEMP/site/config.json"
+          jq -n --arg owner "$OWNER" --arg repo "$REPO" --arg title "$TITLE" --arg holdout "$HOLDOUT" \
+            '{owner: $owner, repo: $repo, title: $title} + (if $holdout == "" then {} else {holdout_repo: $holdout} end)' > "$RUNNER_TEMP/site/config.json"
           cat "$RUNNER_TEMP/site/config.json"
 
       - name: Check the site holds only app files (ADR-027)
