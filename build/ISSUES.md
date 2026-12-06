@@ -4,6 +4,12 @@ Problems, workarounds and doubts found while building. Newest first. Close an it
 
 | # | Date | Phase | Issue | Impact | Status | Resolution / link |
 |---|---|---|---|---|---|---|
+| 14 | 2026-12-07 | 2 | Pages site loads Google Fonts (copied prototype CSS) | Extra outside request; CSP must allow fonts.googleapis.com | Open | Self-host fonts or use system fonts before the pilot |
+| 13 | 2026-12-07 | 2 | Checks API needs `checks: read`; dashboard PR status falls back to "unknown" without it | Fine-grained tokens without it show no CI state | Open | Document in the sign-in help; the App token in Phase 3 has it |
+| 12 | 2026-12-07 | 2 | `publish` commits every workspace change; build outputs like `node_modules/` could be committed if a repo lacks `.gitignore` | Huge or junk PRs | Open | Respect `.gitignore` (done) and add a size guard from `limits.max_files` |
+| 11 | 2026-12-07 | 2 | PRs opened with `GITHUB_TOKEN` don't trigger other workflows, so CI won't run on factory PRs | No CI evidence on factory PRs until the App token | Open | Fixed by the GitHub App token in Phase 3 |
+| 10 | 2026-12-07 | 2 | `engine-build`/`engine-fix` don't request `id-token: write` | Bedrock/Vertex OIDC auth won't work; Anthropic API key does | Open | Add when the first client uses Bedrock |
+| 9 | 2026-12-07 | 2 | Phase 2 exit test needs GitHub, a model key and 15 real work items on the factory repo | Can't be marked Done offline | Open | Owner runs it after pushing |
 | 8 | 2026-12-07 | 1 | Claude Code CLI installed unpinned (`npm install -g @anthropic-ai/claude-code`) | Behaviour can change between runs | Open | Pin a version once the machine can check the registry |
 | 7 | 2026-12-07 | 1 | Intake dedupe looks at one page (100) of open issues | Duplicates beyond that are missed | Open | Paginate or use search when a client has more |
 | 6 | 2026-12-07 | 1 | Bundle references accept only `core/<name>@<major>`; `local/` bundles (BUNDLES.md §1.2) not yet supported | Client-defined new bundles can't run yet; overriding a core bundle works | Open | Add `local/` resolution with the first custom bundle |
