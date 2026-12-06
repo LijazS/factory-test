@@ -63,7 +63,7 @@ If the adapter leaves no result, an invalid result, or a check fails, the runner
 
 Inputs: `bundle` (e.g. `core/spec@1`), `input-json` (path), `engine-path` (default: this engine folder), `workspace` (default `$GITHUB_WORKSPACE`), `model` (optional).
 Outputs: `result_path`, `status`, `next_stage`, `summary`.
-Steps: resolve → validate bundle.yml and required inputs → prepare run dir and render prompt → copy agents/skills into `<workspace>/.claude/` → run adapter → validate result → run checks → enforce `permissions.can_edit.deny_paths` and size limits on the workspace diff → write final result.
+Steps: resolve → validate bundle.yml and required inputs → prepare run dir and render prompt (with a footer giving the absolute `OUTPUT_DIR` and the `result.json` contract) → copy agents/skills into `<workspace>/.claude/` → run adapter → validate result → run checks (each `checks/<name>.py` gets env `WORKSPACE`, `OUTPUT_DIR`, `RESULT_PATH`, `INPUT_JSON`; non-zero exit fails it) → enforce `permissions.can_edit.deny_paths` and size limits on the workspace diff → write final result.
 
 ## 8. `publish` action
 

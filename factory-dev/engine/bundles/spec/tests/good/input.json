@@ -1,0 +1,35 @@
+{
+  "stage": "spec",
+  "bundle": {
+    "name": "spec",
+    "version": "1.0.0"
+  },
+  "run_url": "https://example.test/run/2",
+  "work_item": {
+    "number": 42,
+    "title": "Add coupons at checkout",
+    "body": "### App\n\nshop",
+    "labels": [
+      "type:feature",
+      "app:shop",
+      "tier:2",
+      "stage:spec-drafting"
+    ],
+    "author": "ana"
+  },
+  "config": {
+    "apps": [
+      {
+        "name": "shop",
+        "repos": [
+          {
+            "name": "acme/shop-orders"
+          },
+          {
+            "name": "acme/shop-frontend"
+          }
+        ]
+      }
+    ]
+  }
+}

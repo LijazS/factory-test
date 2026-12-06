@@ -1,0 +1,9 @@
+{
+  "status": "success",
+  "summary": "Wrote the coupon spec with 3 slices and one open question.",
+  "next": "spec-review",
+  "outputs": {
+    "spec_dir": "specs/0042-add-coupons",
+    "title": "Add coupons at checkout"
+  }
+}

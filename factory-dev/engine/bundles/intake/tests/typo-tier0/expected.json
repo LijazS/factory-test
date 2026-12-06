@@ -1,0 +1,14 @@
+{
+  "status": "success",
+  "labels": [
+    "type:bug",
+    "app:juice-shop",
+    "tier:0"
+  ],
+  "next": "fixing",
+  "outputs": {
+    "type": "bug",
+    "app": "juice-shop",
+    "tier": 0
+  }
+}

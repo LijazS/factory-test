@@ -1,0 +1,34 @@
+[
+  {
+    "id": 1,
+    "repo": "acme/shop-orders",
+    "title": "Coupon model + migration",
+    "acceptance": [
+      1
+    ],
+    "depends_on": []
+  },
+  {
+    "id": 2,
+    "repo": "acme/shop-orders",
+    "title": "Apply coupon API",
+    "acceptance": [
+      2,
+      3
+    ],
+    "depends_on": [
+      1
+    ]
+  },
+  {
+    "id": 3,
+    "repo": "acme/shop-frontend",
+    "title": "Coupon field on checkout page",
+    "acceptance": [
+      4
+    ],
+    "depends_on": [
+      2
+    ]
+  }
+]

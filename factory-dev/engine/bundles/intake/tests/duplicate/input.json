@@ -1,0 +1,62 @@
+{
+  "work_item": {
+    "number": 21,
+    "title": "Add Coupons at checkout!",
+    "body": "### App\n\nshop\n\n### What problem are we solving, and for whom?\n\nShoppers cannot use discount codes.\n\n### How will we know it works?\n\nA valid code lowers the order total.\nAn expired code is rejected.\n\n### Out of scope (optional)\n\n_No response_\n\n### Priority\n\nnormal",
+    "labels": [],
+    "author": "ana"
+  },
+  "config": {
+    "apps": [
+      {
+        "name": "shop",
+        "criticality": "medium",
+        "repos": [
+          {
+            "name": "acme/shop",
+            "stack": "node"
+          }
+        ]
+      },
+      {
+        "name": "billing",
+        "criticality": "medium",
+        "repos": [
+          {
+            "name": "acme/billing",
+            "stack": "node"
+          }
+        ]
+      }
+    ],
+    "policies": {
+      "risk_tiers": {
+        "tier0": [
+          "dependency-patch",
+          "typo",
+          "config-value"
+        ]
+      }
+    }
+  },
+  "open_items": [
+    {
+      "number": 21,
+      "title": "Add Coupons at checkout!"
+    },
+    {
+      "number": 7,
+      "title": "add   coupons at  checkout"
+    },
+    {
+      "number": 8,
+      "title": "Something else"
+    }
+  ],
+  "stage": "intake",
+  "bundle": {
+    "name": "intake",
+    "version": "1.0.0"
+  },
+  "run_url": "https://example.test/run/1"
+}

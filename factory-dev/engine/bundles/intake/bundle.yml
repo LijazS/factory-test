@@ -1,0 +1,46 @@
+# intake: classify a new work item. Deterministic script, no model.
+name: intake
+version: 1.0.0
+stage: intake
+description: Parses the issue form, picks type, app and risk tier, detects exact duplicates and asks specific questions when something is missing.
+
+runtime:
+  agent: script                   # runs main.py
+  model_role: worker              # unused by script bundles
+  max_turns: 1
+  timeout_minutes: 5
+
+agents: []
+skills: []
+
+inputs:
+  required: [work_item, config]
+  optional: [open_items]          # [{number, title}] for duplicate detection
+
+outputs:
+  produces: [labels, next, outputs, questions]
+
+permissions:
+  repos: none
+  can_edit:
+    deny_paths:
+      - ".github/workflows/**"
+      - "**/.env*"
+      - "**/*.pem"
+  max_files_changed: 0
+  max_lines_changed: 0
+
+tools:
+  shell: none
+  network: none
+
+checks: []
+
+tests:
+  - tests/feature-ok
+  - tests/bug-ok
+  - tests/typo-tier0
+  - tests/missing-fields
+  - tests/ambiguous-app
+  - tests/duplicate
+  - tests/sensitive-repo

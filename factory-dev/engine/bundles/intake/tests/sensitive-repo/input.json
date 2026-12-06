@@ -1,0 +1,36 @@
+{
+  "work_item": {
+    "number": 30,
+    "title": "Add refund reason codes",
+    "body": "### App\n\nshop\n\n### What problem are we solving, and for whom?\n\nShoppers cannot use discount codes.\n\n### How will we know it works?\n\nA valid code lowers the order total.\nAn expired code is rejected.\n\n### Out of scope (optional)\n\n_No response_\n\n### Priority\n\nnormal",
+    "labels": [
+      "type:chore"
+    ],
+    "author": "ed"
+  },
+  "config": {
+    "apps": [
+      {
+        "name": "shop",
+        "criticality": "high",
+        "repos": [
+          {
+            "name": "acme/shop-frontend",
+            "stack": "node"
+          },
+          {
+            "name": "acme/shop-payments",
+            "stack": "node",
+            "sensitive": true
+          }
+        ]
+      }
+    ]
+  },
+  "stage": "intake",
+  "bundle": {
+    "name": "intake",
+    "version": "1.0.0"
+  },
+  "run_url": "https://example.test/run/1"
+}

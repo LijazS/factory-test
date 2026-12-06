@@ -1,0 +1,16 @@
+{
+  "status": "needs_human",
+  "labels": [
+    "type:feature",
+    "app:shop",
+    "tier:1"
+  ],
+  "outputs": {
+    "type": "feature",
+    "app": "shop",
+    "tier": 1
+  },
+  "questions_contain": [
+    "How will we know it works"
+  ]
+}
