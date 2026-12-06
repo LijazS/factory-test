@@ -1,0 +1,219 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const path = require('path');
+const s = require(path.join(__dirname, '..', 'actions', 'set-status', 'set_status.js'));
+
+test('labelSpec finds type, stage and overlay labels', () => {
+  assert.strictEqual(s.labelSpec('type:feature').color, '5319e7');
+  assert.strictEqual(s.labelSpec('stage:intake').color, '0e8a16');
+  assert.strictEqual(s.labelSpec('stage:blocked').color, 'd93f0b');
+  assert.ok(s.labelSpec('stage:blocked').description);
+  assert.strictEqual(s.labelSpec('stage:nope'), null);
+  assert.strictEqual(s.labelSpec('bug'), null);
+});
+
+test('planLabels replaces the old stage label', () => {
+  const plan = s.planLabels(['stage:intake', 'app:shop'], 'building');
+  assert.deepStrictEqual(plan, { add: ['stage:building'], remove: ['stage:intake'] });
+});
+
+test('planLabels keeps overlay labels', () => {
+  const plan = s.planLabels(['stage:building', 'stage:blocked', 'stage:needs-human'], 'code-review');
+  assert.deepStrictEqual(plan, { add: ['stage:code-review'], remove: ['stage:building'] });
+});
+
+test('planLabels does nothing when already set', () => {
+  assert.deepStrictEqual(s.planLabels(['stage:intake', 'type:bug'], 'intake', 'bug'), { add: [], remove: [] });
+});
+
+test('planLabels adds the type label when given and missing', () => {
+  assert.deepStrictEqual(s.planLabels([], 'intake', 'feature'), {
+    add: ['stage:intake', 'type:feature'],
+    remove: [],
+  });
+});
+
+test('planLabels rejects unknown stage and type', () => {
+  assert.throws(() => s.planLabels([], 'nope'), /Unknown stage/);
+  assert.throws(() => s.planLabels([], 'intake', 'nope'), /Unknown type/);
+  assert.throws(() => s.planLabels([], 'blocked'), /Unknown stage/);
+});
+
+test('renderComment and parseMeta round trip', () => {
+  const meta = { app: 'shop', tier: 1, prs: ['a/b#1'], note: 'a --> b' };
+  const body = s.renderComment({
+    stage: 'building',
+    message: 'Working on it.',
+    meta,
+    runUrl: 'https://github.com/o/r/actions/runs/7',
+    updated: '2026-12-07T10:00:00.000Z',
+  });
+  const lines = body.split('\n');
+  assert.strictEqual(lines[0], '<!-- factory:status -->');
+  assert.match(lines[lines.length - 1], /^<!-- factory:meta \{.*\} -->$/);
+  assert.match(body, /\| Stage \| `building` \|/);
+  assert.match(body, /\| Updated \| 2026-12-07T10:00:00.000Z \|/);
+  assert.match(body, /\[run\]\(https:\/\/github.com\/o\/r\/actions\/runs\/7\)/);
+  assert.match(body, /Working on it\./);
+  assert.deepStrictEqual(s.parseMeta(body), meta);
+});
+
+test('renderComment works without message, meta or run url', () => {
+  const body = s.renderComment({ stage: 'intake' });
+  assert.ok(s.isStatusComment(body));
+  assert.deepStrictEqual(s.parseMeta(body), {});
+});
+
+test('parseMeta returns {} for missing or invalid meta', () => {
+  assert.deepStrictEqual(s.parseMeta('hello'), {});
+  assert.deepStrictEqual(s.parseMeta('<!-- factory:meta {oops} -->'), {});
+  assert.deepStrictEqual(s.parseMeta('<!-- factory:meta [1] -->'), {});
+  assert.deepStrictEqual(s.parseMeta(undefined), {});
+});
+
+test('isStatusComment', () => {
+  assert.strictEqual(s.isStatusComment('<!-- factory:status -->\nhi'), true);
+  assert.strictEqual(s.isStatusComment('just a comment'), false);
+  assert.strictEqual(s.isStatusComment(null), false);
+});
+
+// ---- main() with a fake github object ----
+
+function fake({ labels = [], comments = [], existingLabels = [] } = {}) {
+  const calls = [];
+  const rec = (name, fn) => async (args) => {
+    calls.push([name, args]);
+    return fn ? fn(args) : {};
+  };
+  const notFound = () => Object.assign(new Error('Not Found'), { status: 404 });
+  const listComments = () => {};
+  const github = {
+    paginate: async (fn, args) => {
+      calls.push(['paginate', args]);
+      assert.strictEqual(fn, listComments);
+      return comments;
+    },
+    rest: {
+      issues: {
+        get: rec('get', () => ({ data: { labels: labels.map((name) => ({ name })) } })),
+        getLabel: rec('getLabel', ({ name }) => {
+          if (!existingLabels.includes(name)) throw notFound();
+          return {};
+        }),
+        createLabel: rec('createLabel'),
+        addLabels: rec('addLabels'),
+        removeLabel: rec('removeLabel', ({ name }) => {
+          if (name === 'stage:gone') throw notFound();
+          return {};
+        }),
+        listComments,
+        createComment: rec('createComment'),
+        updateComment: rec('updateComment'),
+      },
+    },
+  };
+  const failures = [];
+  const core = { info() {}, setFailed: (m) => failures.push(m) };
+  const context = {
+    repo: { owner: 'o', repo: 'r' },
+    serverUrl: 'https://github.com',
+    runId: 99,
+  };
+  return { github, core, context, calls, failures };
+}
+
+function withEnv(env, fn) {
+  const keys = ['ISSUE', 'STAGE', 'TYPE', 'MESSAGE', 'META'];
+  const old = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  for (const k of keys) delete process.env[k];
+  Object.assign(process.env, env);
+  return fn().finally(() => {
+    for (const k of keys) {
+      if (old[k] === undefined) delete process.env[k];
+      else process.env[k] = old[k];
+    }
+  });
+}
+
+const named = (calls, name) => calls.filter((c) => c[0] === name).map((c) => c[1]);
+
+test('main creates labels, applies them and creates the status comment', async () => {
+  const f = fake({ labels: ['stage:intake', 'stage:needs-human'], existingLabels: ['stage:needs-human'] });
+  await withEnv(
+    { ISSUE: '12', STAGE: 'spec-drafting', TYPE: 'feature', MESSAGE: 'Writing the spec.', META: '{"app":"shop"}' },
+    () => s.main(f),
+  );
+  assert.deepStrictEqual(f.failures, []);
+  const created = named(f.calls, 'createLabel');
+  assert.deepStrictEqual(created.map((c) => c.name), ['stage:spec-drafting', 'type:feature']);
+  assert.strictEqual(created[0].color, '0e8a16');
+  assert.ok(created[0].description);
+  assert.deepStrictEqual(named(f.calls, 'addLabels')[0].labels, ['stage:spec-drafting', 'type:feature']);
+  assert.deepStrictEqual(named(f.calls, 'removeLabel').map((c) => c.name), ['stage:intake']);
+  assert.strictEqual(named(f.calls, 'updateComment').length, 0);
+  const [created1] = named(f.calls, 'createComment');
+  assert.strictEqual(created1.issue_number, 12);
+  assert.ok(s.isStatusComment(created1.body));
+  assert.match(created1.body, /Writing the spec\./);
+  assert.match(created1.body, /https:\/\/github\.com\/o\/r\/actions\/runs\/99/);
+  assert.deepStrictEqual(s.parseMeta(created1.body), { app: 'shop' });
+});
+
+test('main updates the existing status comment and merges meta (new wins)', async () => {
+  const old = s.renderComment({ stage: 'intake', meta: { app: 'shop', tier: 1 } });
+  const f = fake({
+    labels: ['stage:intake'],
+    existingLabels: ['stage:building'],
+    comments: [
+      { id: 1, body: 'a human comment', user: { type: 'User' } },
+      { id: 2, body: old, user: { type: 'Bot' } },
+    ],
+  });
+  await withEnv({ ISSUE: '5', STAGE: 'building', META: '{"tier":2,"prs":["x"]}' }, () => s.main(f));
+  assert.deepStrictEqual(f.failures, []);
+  assert.strictEqual(named(f.calls, 'createComment').length, 0);
+  assert.strictEqual(named(f.calls, 'createLabel').length, 0);
+  const [upd] = named(f.calls, 'updateComment');
+  assert.strictEqual(upd.comment_id, 2);
+  assert.deepStrictEqual(s.parseMeta(upd.body), { app: 'shop', tier: 2, prs: ['x'] });
+  assert.match(upd.body, /\| Stage \| `building` \|/);
+});
+
+test('main ignores a status marker pasted by a person', async () => {
+  const forged = s.renderComment({ stage: 'released', meta: { app: 'evil' } });
+  const f = fake({
+    labels: [],
+    existingLabels: ['stage:intake'],
+    comments: [{ id: 9, body: forged, user: { type: 'User' } }],
+  });
+  await withEnv({ ISSUE: '6', STAGE: 'intake' }, () => s.main(f));
+  assert.deepStrictEqual(f.failures, []);
+  assert.strictEqual(named(f.calls, 'updateComment').length, 0);
+  const [created] = named(f.calls, 'createComment');
+  assert.deepStrictEqual(s.parseMeta(created.body), {});
+});
+
+test('main ignores 404 when removing a label', async () => {
+  const f = fake({ labels: ['stage:gone'], existingLabels: ['stage:intake'] });
+  await withEnv({ ISSUE: '3', STAGE: 'intake' }, () => s.main(f));
+  assert.deepStrictEqual(f.failures, []);
+  assert.strictEqual(named(f.calls, 'removeLabel').length, 1);
+  assert.strictEqual(named(f.calls, 'createComment').length, 1);
+});
+
+test('main fails cleanly on bad input', async () => {
+  for (const env of [
+    { ISSUE: 'abc', STAGE: 'intake' },
+    { ISSUE: '0', STAGE: 'intake' },
+    { ISSUE: '1', STAGE: 'nope' },
+    { ISSUE: '1', STAGE: 'intake', TYPE: 'nope' },
+    { ISSUE: '1', STAGE: 'intake', META: '[1]' },
+    { ISSUE: '1', STAGE: 'intake', META: '{bad' },
+  ]) {
+    const f = fake();
+    await withEnv(env, () => s.main(f));
+    assert.strictEqual(f.failures.length, 1, JSON.stringify(env));
+    assert.strictEqual(named(f.calls, 'createComment').length, 0);
+  }
+});

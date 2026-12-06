@@ -1,0 +1,161 @@
+'use strict';
+// Sets stage/type labels on a factory issue and keeps one status comment up to date.
+// Labels show status; they never drive transitions (ARCHITECTURE.md section 5).
+
+const fs = require('fs');
+const path = require('path');
+
+const STATUS_MARKER = '<!-- factory:status -->';
+const META_PREFIX = '<!-- factory:meta ';
+const META_SUFFIX = ' -->';
+
+function loadLabels() {
+  return JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'labels.json'), 'utf8'));
+}
+
+// Returns {name, color, description} for a label the factory owns, or null.
+function labelSpec(name) {
+  const labels = loadLabels();
+  // Overlay keys are full label names (stage:blocked), so check them first.
+  if (Object.prototype.hasOwnProperty.call(labels.overlay.values, name)) {
+    return { name, color: labels.overlay.color, description: labels.overlay.values[name] };
+  }
+  for (const prefix of ['type', 'stage']) {
+    if (name.startsWith(prefix + ':')) {
+      const description = labels[prefix].values[name.slice(prefix.length + 1)];
+      if (description === undefined) return null;
+      return { name, color: labels[prefix].color, description };
+    }
+  }
+  return null;
+}
+
+// current: array of label names on the issue. Returns {add, remove}.
+function planLabels(current, stage, type) {
+  const labels = loadLabels();
+  if (!Object.prototype.hasOwnProperty.call(labels.stage.values, stage)) {
+    throw new Error(`Unknown stage "${stage}"`);
+  }
+  if (type && !Object.prototype.hasOwnProperty.call(labels.type.values, type)) {
+    throw new Error(`Unknown type "${type}"`);
+  }
+  const wanted = `stage:${stage}`;
+  const add = [];
+  const remove = [];
+  if (!current.includes(wanted)) add.push(wanted);
+  for (const name of current) {
+    const isStage = name.startsWith('stage:') && !(name in labels.overlay.values);
+    if (isStage && name !== wanted) remove.push(name);
+  }
+  if (type && !current.includes(`type:${type}`)) add.push(`type:${type}`);
+  return { add, remove };
+}
+
+function renderComment({ stage, message, meta, runUrl, updated }) {
+  const time = updated || new Date().toISOString();
+  const run = runUrl ? `[run](${runUrl})` : '-';
+  // "-->" inside the JSON would end the HTML comment early.
+  const json = JSON.stringify(meta || {}).replace(/-->/g, '--\\u003e');
+  const lines = [
+    STATUS_MARKER,
+    '| | |',
+    '|---|---|',
+    `| Stage | \`${stage}\` |`,
+    `| Updated | ${time} |`,
+    `| Run | ${run} |`,
+    '',
+  ];
+  if (message) lines.push(message, '');
+  lines.push(`${META_PREFIX}${json}${META_SUFFIX}`);
+  return lines.join('\n');
+}
+
+function isStatusComment(body) {
+  return typeof body === 'string' && body.includes(STATUS_MARKER);
+}
+
+// Returns the stored meta object; empty object if there is none or it is not valid JSON.
+function parseMeta(body) {
+  if (typeof body !== 'string') return {};
+  const start = body.lastIndexOf(META_PREFIX);
+  if (start === -1) return {};
+  const end = body.indexOf(META_SUFFIX, start);
+  if (end === -1) return {};
+  try {
+    const value = JSON.parse(body.slice(start + META_PREFIX.length, end));
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function parseMetaInput(text) {
+  if (!text || !text.trim()) return {};
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch (e) {
+    throw new Error(`meta is not valid JSON: ${e.message}`);
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('meta must be a JSON object');
+  }
+  return value;
+}
+
+async function ensureLabel(github, repo, name) {
+  try {
+    await github.rest.issues.getLabel({ ...repo, name });
+  } catch (e) {
+    if (e.status !== 404) throw e;
+    const spec = labelSpec(name);
+    if (!spec) throw new Error(`Label "${name}" is not a factory label`);
+    await github.rest.issues.createLabel({ ...repo, name, color: spec.color, description: spec.description });
+  }
+}
+
+async function main({ github, context, core }) {
+  try {
+    const { ISSUE, STAGE, TYPE, MESSAGE, META } = process.env;
+    if (!/^[1-9][0-9]*$/.test(ISSUE || '')) throw new Error(`issue must be a positive integer, got "${ISSUE}"`);
+    const issue = Number(ISSUE);
+    const newMeta = parseMetaInput(META);
+    const repo = context.repo;
+
+    const issueData = await github.rest.issues.get({ ...repo, issue_number: issue });
+    const current = issueData.data.labels.map((l) => (typeof l === 'string' ? l : l.name));
+    const plan = planLabels(current, STAGE, TYPE);
+
+    for (const name of plan.add) await ensureLabel(github, repo, name);
+    if (plan.add.length) await github.rest.issues.addLabels({ ...repo, issue_number: issue, labels: plan.add });
+    for (const name of plan.remove) {
+      try {
+        await github.rest.issues.removeLabel({ ...repo, issue_number: issue, name });
+      } catch (e) {
+        if (e.status !== 404) throw e;
+      }
+    }
+
+    const comments = await github.paginate(github.rest.issues.listComments, {
+      ...repo,
+      issue_number: issue,
+      per_page: 100,
+    });
+    // Only trust status comments written by a bot (the factory App or github-actions); a person could paste the marker.
+    const existing = comments.find((c) => c.user && c.user.type === 'Bot' && isStatusComment(c.body));
+    const meta = { ...(existing ? parseMeta(existing.body) : {}), ...newMeta };
+    const runUrl = `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${context.runId}`;
+    const body = renderComment({ stage: STAGE, message: MESSAGE, meta, runUrl });
+
+    if (existing) {
+      await github.rest.issues.updateComment({ ...repo, comment_id: existing.id, body });
+    } else {
+      await github.rest.issues.createComment({ ...repo, issue_number: issue, body });
+    }
+    core.info(`Issue #${issue}: stage ${STAGE}${TYPE ? `, type ${TYPE}` : ''}`);
+  } catch (e) {
+    core.setFailed(e.message);
+  }
+}
+
+module.exports = { loadLabels, labelSpec, planLabels, renderComment, parseMeta, isStatusComment, main };
