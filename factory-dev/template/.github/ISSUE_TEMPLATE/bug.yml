@@ -1,0 +1,34 @@
+name: Bug report
+description: Ask the factory to fix something broken
+labels: ["type:bug", "stage:intake"]
+body:
+  - type: input
+    id: app
+    attributes:
+      label: App
+      description: The app name from factory.yml
+    validations:
+      required: true
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The factory writes a failing test from these before fixing.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs, error IDs or links (optional)
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options: [low, normal, high, urgent]
+      default: 1
