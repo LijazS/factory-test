@@ -1,6 +1,6 @@
 # Lumen Factory — agent instructions
 
-Single source of truth for every coding agent (Claude Code, Codex, Copilot, Cursor, Gemini). `CLAUDE.md` only imports this file, so each tool loads these instructions exactly once.
+Single source of truth for every coding agent (Claude Code, Codex, Copilot, Cursor, Gemini). `CLAUDE.md` only imports this file, so each tool loads these instructions exactly once. Gemini CLI reads it only if `context.fileName` is set to `AGENTS.md` in its settings.
 
 ## Intent
 
@@ -21,6 +21,11 @@ There is no product code yet: this is docs, diagrams, examples and a static HTML
 - **Keep docs consistent.** A design change usually touches several docs; the context file for that area lists which ones.
 - **Don't invent facts.** Competitor claims and numbers need a source link.
 - **Plain, short writing.** Tables for comparisons, numbered lists for steps, no filler.
+- **Plain git only.** Don't use the `gh` CLI.
+- **Big docs: read by section.** `ARCHITECTURE.md`, `DASHBOARD.md`, `UI-FEATURE-MAP.md` and both workbooks are long; list their headings first (`grep -n '^#'`) and open only the section you need.
+- **Same words everywhere.** Use the terms in the glossary at the end of `software-factory/README.md`.
+- **Check your own work.** Run the lint and test commands below before every commit; if a part has none yet, add them.
+- **Models.** Plan phases and make design calls with Opus; do the hands-on building with Sonnet.
 
 ## Context index — load on demand
 
@@ -62,4 +67,4 @@ Software factory design workbook.md decision workbook (blanks and options)
 ## Commands
 
 - Preview the prototype: `python -m http.server 8765 --directory lumen-factory-ui`, then open http://localhost:8765 (also in `.claude/launch.json`).
-- There is no build, test suite or package manager.
+- No lint, test or build commands yet. Phase 0 adds them per part (`ci-engine`, `ci-dashboard`, `ci-github-app`, `ci-template`, RELEASE.md §2); list each local command here as soon as it exists.

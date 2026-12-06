@@ -19,7 +19,8 @@ gantt
     Phase 3 Multi-repo + App + reconciler :p3, after p2, 14d
     section Security loop
     Phase 4 Vuln-scan + sec-fix         :p4, after p3, 14d
-    Phase 5 Pentest sandbox             :p5, after p4, 21d
+    Phase 4b Sensors                    :p4b, after p4, 14d
+    Phase 5 Pentest sandbox             :p5, after p4b, 21d
     section Ship
     Phase 6 Release + UI actions + report :p6, after p5, 14d
     Phase 7 Package + first pilot       :p7, after p6, 21d
@@ -28,7 +29,7 @@ gantt
 ```mermaid
 flowchart LR
     P0["0 Skeleton"] --> P1["1 Intake + Spec"] --> P2["2 Build (1 repo)"] --> P3["3 Multi-repo"]
-    P3 --> P4["4 Vuln-scan + fix"] --> P5["5 Pentest"] --> P6["6 Release + UI"] --> P7["7 Package + pilot"]
+    P3 --> P4["4 Vuln-scan + fix"] --> P4b["4b Sensors"] --> P5["5 Pentest"] --> P6["6 Release + UI"] --> P7["7 Package + pilot"]
 ```
 
 ---

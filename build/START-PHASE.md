@@ -21,6 +21,7 @@ If no phase was given, take the first one in `PROGRESS.md` that isn't Done. Don'
 
 - Code lives in `factory-dev/`, in four parts: `engine/`, `dashboard/`, `github-app/`, `template/` (ADR-026). Read the README of each part you touch first, and keep it up to date if what's in the folder changes.
 - CI and releases follow `software-factory/docs/RELEASE.md`.
+- Run the part's lint and test commands before each commit. When you add or change a command, update the Commands section of `AGENTS.md` in the same commit.
 - Keep it simple: no extra services, frameworks or abstractions the docs didn't call for.
 - Work one checklist item at a time; commit after each with a clear message.
 - Hit a problem, a workaround or a doubt? Add it to `build/ISSUES.md` straight away.
