@@ -1,0 +1,29 @@
+{
+  "status": "success",
+  "summary": "Criterion 2 is not covered and a test was weakened.",
+  "next": "code-review",
+  "outputs": {
+    "verdict": "request_changes",
+    "review_body": "Criterion 2 (expired coupons are rejected) has no code. One test lost its assertion.",
+    "findings": [
+      {
+        "path": "app.py",
+        "line": 20,
+        "severity": "high",
+        "message": "Expired coupons are accepted; check the expiry date."
+      },
+      {
+        "path": "test_app.py",
+        "line": 8,
+        "severity": "high",
+        "message": "The assertion was removed, so this test cannot fail."
+      },
+      {
+        "path": "README.md",
+        "line": null,
+        "severity": "low",
+        "message": "Document the coupon format."
+      }
+    ]
+  }
+}

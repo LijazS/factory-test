@@ -1,0 +1,37 @@
+{
+  "run_url": "https://example.test/run/9",
+  "runtime": "fake",
+  "repo": "acme/shop",
+  "pr": 17,
+  "diff_path": ".factory-review/pr.diff",
+  "spec_dir": "specs/0042-add-coupons",
+  "work_item": {
+    "number": 42,
+    "title": "Add coupons at checkout",
+    "body": "### App\n\nshop",
+    "labels": [
+      "type:feature",
+      "app:shop",
+      "tier:1"
+    ],
+    "author": "ana"
+  },
+  "config": {
+    "apps": [
+      {
+        "name": "shop",
+        "repos": [
+          {
+            "name": "acme/shop"
+          }
+        ]
+      }
+    ],
+    "models": {
+      "review": {
+        "runtime": "claude-code",
+        "model": ""
+      }
+    }
+  }
+}

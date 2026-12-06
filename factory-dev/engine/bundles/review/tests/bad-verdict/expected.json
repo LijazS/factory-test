@@ -1,0 +1,10 @@
+{
+  "status": "needs_human",
+  "summary_contains": [
+    "review_lint"
+  ],
+  "check_detail_contains": [
+    "verdict",
+    "review_body"
+  ]
+}

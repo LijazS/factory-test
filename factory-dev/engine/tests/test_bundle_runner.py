@@ -361,6 +361,57 @@ class MainTest(RunnerTestCase):
         self.assertIn("needs_human", out_file.read_text())
 
 
+class OverrideTest(RunnerTestCase):
+    def set_input(self, **extra):
+        self.input_path.write_text(json.dumps({"work_item": {"number": 1, "title": "Add coupons"}, **extra}))
+
+    def test_input_runtime_replaces_manifest_agent(self):
+        man = manifest()
+        man["runtime"]["agent"] = "claude-code"  # would need the claude CLI
+        self.engine_bundle(man)
+        self.fake_result(OK_RESULT)
+        self.set_input(runtime="fake")
+        self.assertEqual(self.run_bundle()["status"], "success")
+
+    def test_without_override_the_manifest_agent_is_used(self):
+        man = manifest()
+        man["runtime"]["agent"] = "script"  # no main.py in the bundle
+        self.engine_bundle(man)
+        self.fake_result(OK_RESULT)
+        self.assertEqual(self.run_bundle()["status"], "needs_human")
+
+    def test_input_model_wins_over_the_argument(self):
+        self.assertEqual(runner.apply_overrides(manifest(), {"model": "m1"}, "m0")[1], "m1")
+        self.assertEqual(runner.apply_overrides(manifest(), {"model": ""}, "m0")[1], "m0")
+        self.assertEqual(runner.apply_overrides(manifest(), {}, "m0")[1], "m0")
+
+    def test_model_reaches_the_adapter(self):
+        self.engine_bundle(manifest())
+        adapter = self.tmp / "engine" / "runtime"
+        adapter.unlink()  # replace the symlink with a recording adapter
+        (adapter / "fake").mkdir(parents=True)
+        (adapter / "fake" / "run.sh").write_text(
+            'mkdir -p "$OUTPUT_DIR"\necho "$MODEL" > "$OUTPUT_DIR/model.txt"\ncp "$FACTORY_FAKE_RESULT" "$OUTPUT_DIR/result.json"\n')
+        self.fake_result(OK_RESULT)
+        self.set_input(model="gpt-test")
+        self.run_bundle()
+        self.assertEqual((self.runner_temp / "factory-run" / "demo" / "out" / "model.txt").read_text().strip(), "gpt-test")
+
+    def test_bad_runtime_name_is_needs_human(self):
+        self.engine_bundle(manifest())
+        self.fake_result(OK_RESULT)
+        self.set_input(runtime="../evil")
+        result = self.run_bundle()
+        self.assertEqual(result["status"], "needs_human")
+        self.assertIn("not a valid runtime", result["summary"])
+
+    def test_override_does_not_change_the_loaded_manifest(self):
+        original = manifest()
+        out, _ = runner.apply_overrides(original, {"runtime": "script"}, "")
+        self.assertEqual(out["runtime"]["agent"], "script")
+        self.assertEqual(original["runtime"]["agent"], "fake")
+
+
 class BudgetTest(RunnerTestCase):
     def set_config(self, config):
         self.input_path.write_text(json.dumps({"work_item": {"number": 1, "title": "Add coupons"}, "config": config}))

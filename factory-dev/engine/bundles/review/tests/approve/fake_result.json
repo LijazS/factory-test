@@ -1,0 +1,17 @@
+{
+  "status": "success",
+  "summary": "The change matches the spec; one minor note.",
+  "next": "code-review",
+  "outputs": {
+    "verdict": "approve",
+    "review_body": "All 3 acceptance criteria are covered by code and tests. Nothing blocks the merge.",
+    "findings": [
+      {
+        "path": "app.py",
+        "line": 12,
+        "severity": "low",
+        "message": "Name the 10 percent limit as a constant."
+      }
+    ]
+  }
+}

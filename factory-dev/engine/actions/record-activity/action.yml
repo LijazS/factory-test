@@ -1,0 +1,71 @@
+name: Record activity
+description: Append one event to activity/YYYY-MM.jsonl and optionally write receipts/<issue>/<run_id>.json on the factory-data branch (orphan, created on first write), through the Git data API. Retries 3 times on a ref conflict.
+
+inputs:
+  event:
+    description: Event name, for example review, build-started or stage-changed.
+    required: true
+  issue:
+    description: Issue number of the work item.
+    required: true
+  stage-from:
+    description: Stage before the event (empty when it did not change).
+    default: ""
+  stage-to:
+    description: Stage after the event (empty when it did not change).
+    default: ""
+  actor:
+    description: Who caused the event.
+    default: ${{ github.actor }}
+  run-url:
+    description: Link to the workflow run.
+    default: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  detail:
+    description: Free text, or a JSON object, with more about the event.
+    default: ""
+  receipt:
+    description: Optional JSON object with the receipt fields (repo, pr, bundle, bundle_version, runtime, model, cost_usd, duration_s, checks, parent_sha, head_sha). Empty writes no receipt.
+    default: ""
+  run-id:
+    description: Run id used in the receipt file name.
+    default: ${{ github.run_id }}
+  repo:
+    description: Factory repository that holds the factory-data branch, owner/name. Empty means the repository the workflow runs in.
+    default: ""
+  branch:
+    description: Branch that holds the data.
+    default: factory-data
+  token:
+    description: Token with contents write on the factory repository.
+    default: ${{ github.token }}
+
+outputs:
+  commit:
+    description: Sha of the commit written to the data branch.
+    value: ${{ steps.record.outputs.commit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Record
+      id: record
+      uses: actions/github-script@v7
+      env:
+        # GITHUB_ACTION_PATH inside this step would point at github-script, so pass this action's path explicitly.
+        ACTION_PATH: ${{ github.action_path }}
+        EVENT: ${{ inputs.event }}
+        ISSUE: ${{ inputs.issue }}
+        STAGE_FROM: ${{ inputs.stage-from }}
+        STAGE_TO: ${{ inputs.stage-to }}
+        ACTOR: ${{ inputs.actor }}
+        RUN_URL: ${{ inputs.run-url }}
+        DETAIL: ${{ inputs.detail }}
+        RECEIPT: ${{ inputs.receipt }}
+        RUN_ID: ${{ inputs.run-id }}
+        REPO: ${{ inputs.repo }}
+        BRANCH: ${{ inputs.branch }}
+      with:
+        github-token: ${{ inputs.token }}
+        script: |
+          const a = require(process.env.ACTION_PATH + '/record_activity.js');
+          await a.main({ github, context, core });

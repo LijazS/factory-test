@@ -1,0 +1,43 @@
+# review: reads a factory PR diff against its spec and returns a verdict plus findings. Read-only.
+name: review
+version: 1.0.0
+stage: verify
+description: Reviews a pull request diff against the approved spec and returns a verdict (approve, comment or request_changes), a review body and findings with file and line. Never edits files; the publish action posts the review as a COMMENT.
+
+runtime:
+  agent: claude-code              # the workflow may override runtime and model from factory.yml models.review
+  model_role: planner
+  max_turns: 30
+  timeout_minutes: 20
+
+prompt: prompt.md                 # {{repo}}, {{pr}}, {{diff_path}}, {{spec_dir}}, {{work_item}}
+
+agents: []
+skills: []
+
+inputs:
+  required: [repo, pr, diff_path, spec_dir]
+  optional: [work_item, config, run_url, runtime, model]
+
+outputs:
+  produces: [outputs]             # outputs.verdict, outputs.review_body, outputs.findings
+
+permissions:
+  repos: target
+  can_edit:
+    deny_paths:
+      - "**"                      # read-only: any change to the workspace fails the run
+  max_files_changed: 0
+  max_lines_changed: 0
+
+tools:
+  shell: allowlist                # read-only commands (git diff, grep, cat)
+  network: model-only
+
+checks:
+  - review_lint
+
+tests:
+  - tests/approve
+  - tests/request-changes
+  - tests/bad-verdict
