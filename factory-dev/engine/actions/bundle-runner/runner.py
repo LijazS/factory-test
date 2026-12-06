@@ -99,6 +99,22 @@ def check_inputs(manifest, input_obj):
         raise FactoryError("Missing required input(s): " + ", ".join(missing))
 
 
+def apply_overrides(manifest, input_obj, model):
+    """Let the input pick the runtime adapter and model (factory.yml models.<role>, for example models.review).
+
+    Input keys `runtime` and `model` (non-empty strings) replace runtime.agent and the `model` argument.
+    Returns (manifest, model); the manifest is copied, never changed in place.
+    """
+    agent, picked = input_obj.get("runtime"), input_obj.get("model")
+    if isinstance(agent, str) and agent:
+        if not re.fullmatch(r"[a-z0-9-]+", agent):
+            raise FactoryError(f"Input runtime '{agent}' is not a valid runtime name")
+        manifest = dict(manifest, runtime=dict(manifest["runtime"], agent=agent))
+    if isinstance(picked, str) and picked:
+        model = picked
+    return manifest, model
+
+
 # ---- prompt and run directory ----------------------------------------------
 
 def render_prompt(template, input_obj):
@@ -385,6 +401,7 @@ def _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir):
     if not isinstance(input_obj, dict):
         raise FactoryError("Input JSON must be an object")
     check_inputs(manifest, input_obj)
+    manifest, model = apply_overrides(manifest, input_obj, model)
 
     paths = prepare_run(manifest, input_obj, bundle_dir, run_dir)
     copy_agents_and_skills(manifest, bundle_dir, workspace)

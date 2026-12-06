@@ -1,0 +1,10 @@
+{
+  "status": "success",
+  "summary": "Looks fine.",
+  "next": "code-review",
+  "outputs": {
+    "verdict": "lgtm",
+    "review_body": "",
+    "findings": []
+  }
+}
