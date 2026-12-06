@@ -109,7 +109,7 @@ Stage names are the labels in `labels.json` (`code-review` is "reviewing", `rele
 For each open issue with a `stage:` label in building, code-review, deploying:
 1. Read Bot status meta. `prs` entries are `owner/repo#n` or bare numbers (factory repo).
 2. Any PR closed without merge → `stage:needs-human` overlay, reason "PR closed without merge".
-3. Multi-PR draft set all green (§11) and `policies.mode` ≠ shadow → mark each ready; stage `code-review`.
+3. Draft set (open PRs, at least one draft; a lone draft counts, since live mode only opens drafts for multi-repo items) all green (§11) and `policies.mode` ≠ shadow → mark each ready; stage `code-review`.
 4. All PRs merged → stage `deploying`, meta `merged_shas: {"owner/repo": sha}`. If the app has no `version_url`, go straight to `released` and close the issue as completed.
 5. In `deploying` with `apps[].version_url`: GET it (5 s timeout, no auth); the body (text or JSON field `version`/`sha`/`commit`) contains every merged sha's first 7 chars → stage `released`, close the issue.
 6. **Stuck:** no status-comment update for longer than `schedules.stuck_hours` (default 24) in an active stage (intake, spec-drafting, building, fixing) → needs-human, reason "No progress for N hours".

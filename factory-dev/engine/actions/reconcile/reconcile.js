@@ -40,9 +40,10 @@ function policyMode(config) {
   return (config && config.policies && config.policies.mode) || 'shadow';
 }
 
-// A draft set is more than one open PR, at least one still draft. Shadow mode never marks ready.
+// A draft set is the item's open PRs with at least one still draft (outside shadow mode the factory only opens drafts
+// for multi-repo items, so a lone draft is a multi-repo item where one leg had nothing to build). Shadow never marks ready.
 function isDraftSet(prs, mode) {
-  return mode !== 'shadow' && prs.length > 1 && prs.every((p) => p.state === 'open') && prs.some((p) => p.draft);
+  return mode !== 'shadow' && prs.length > 0 && prs.every((p) => p.state === 'open') && prs.some((p) => p.draft);
 }
 
 // runs: check runs of one PR head. Green means at least one run, all completed with success/neutral/skipped.

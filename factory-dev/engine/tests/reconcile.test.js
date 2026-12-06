@@ -97,8 +97,9 @@ test('rule 3: shadow mode never marks ready (also when mode is unset)', () => {
   assert.deepStrictEqual(r.decide(issue(), prs, checks, { apps: cfg().apps }, NOW), []);
 });
 
-test('rule 3: a single PR is not a draft set', () => {
-  assert.deepStrictEqual(r.decide(issue(), [pr('acme/web#1')], { 'acme/web#1': ok }, cfg(), NOW), []);
+test('rule 3: a lone green draft (other legs had nothing to build) is marked ready', () => {
+  const actions = r.decide(issue(), [pr('acme/web#1')], { 'acme/web#1': ok }, cfg(), NOW);
+  assert.deepStrictEqual(actions.map((a) => a.type), ['ready', 'status']);
 });
 
 test('rule 4: all merged with version_url goes to deploying with merged_shas', () => {
