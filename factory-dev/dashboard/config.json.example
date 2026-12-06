@@ -1,5 +1,6 @@
 {
   "owner": "your-org",
   "repo": "your-factory-repo",
-  "title": "Lumen Factory"
+  "title": "Lumen Factory",
+  "holdout_repo": "your-org/your-holdout-repo"
 }

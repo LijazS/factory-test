@@ -203,15 +203,17 @@ export function summarizePr(pr, checkRuns) {
   return { number: pr.number, title: pr.title || '', url: pr.html_url || '', state, stateLabel, checks, checksLabel };
 }
 
-// location.hash -> {view: 'board'|'new'|'runs'|'activity'} | {view: 'item'|'spec', number}
+// location.hash -> {view: 'board'|'new'|'runs'|'activity'|'qa'} | {view: 'security', app} | {view: 'item'|'spec', number}
 export function parseRoute(hash) {
   const path = String(hash || '').replace(/^#/, '');
   let m = /^\/item\/([1-9][0-9]*)\/spec\/?$/.exec(path);
   if (m) return { view: 'spec', number: Number(m[1]) };
   m = /^\/item\/([1-9][0-9]*)\/?$/.exec(path);
   if (m) return { view: 'item', number: Number(m[1]) };
-  m = /^\/(new|runs|activity)\/?$/.exec(path);
+  m = /^\/(new|runs|activity|qa)\/?$/.exec(path);
   if (m) return { view: m[1] };
+  m = /^\/security\/?(?:\?(.*))?$/.exec(path);
+  if (m) return { view: 'security', app: new URLSearchParams(m[1] || '').get('app') || '' };
   return { view: 'board' };
 }
 
@@ -358,3 +360,79 @@ export function parseActivity(text) {
   events.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
   return { events, skipped };
 }
+
+// ---------- Security findings (CONTRACTS section 17 index) ----------
+
+export const SEVERITIES = ['critical', 'high', 'medium', 'low'];
+
+// factory-data/findings/index.json text -> {findings: [...]} or {error}. Each finding is normalised for the table.
+export function parseFindings(text) {
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch (e) {
+    return { error: 'findings/index.json is not valid JSON' };
+  }
+  if (!value || typeof value.findings !== 'object' || value.findings === null) return { error: 'findings/index.json has no findings list' };
+  const str = (v) => (typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v));
+  const entries = Array.isArray(value.findings) ? value.findings.map((f) => [f && f.fingerprint, f]) : Object.entries(value.findings);
+  const findings = entries.filter(([, f]) => f && typeof f === 'object').map(([key, f]) => ({
+    fingerprint: str(f.fingerprint || key),
+    tool: str(f.tool),
+    severity: SEVERITIES.includes(f.severity) ? f.severity : 'low',
+    title: str(f.title),
+    repo: str(f.repo),
+    app: str(f.app),
+    path: str(f.path),
+    line: Number.isInteger(f.line) ? f.line : null,
+    package: str(f.package),
+    installedVersion: str(f.installed_version),
+    fixedVersion: str(f.fixed_version),
+    status: f.status === 'fixed' ? 'fixed' : 'open',
+    issue: Number.isInteger(f.issue) && f.issue > 0 ? f.issue : null,
+  }));
+  findings.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || a.title.localeCompare(b.title));
+  return { findings, updatedAt: typeof value.updated_at === 'string' ? value.updated_at : null };
+}
+
+// Empty filter value = no filter. status defaults to 'open'. app matches the finding's app, or its repo name.
+export function filterFindings(findings, { severity = '', status = 'open', tool = '', repo = '', app = '' } = {}) {
+  const inApp = (f) => !app || f.app === app || f.repo === app || f.repo.split('/').pop() === app;
+  return findings.filter((f) => (!severity || f.severity === severity) && (!status || f.status === status)
+    && (!tool || f.tool === tool) && (!repo || f.repo === repo) && inApp(f));
+}
+
+// Open findings per severity: {critical, high, medium, low}.
+export function countBySeverity(findings) {
+  const counts = Object.fromEntries(SEVERITIES.map((s) => [s, 0]));
+  for (const f of findings) if (f.status === 'open') counts[f.severity] += 1;
+  return counts;
+}
+
+export const distinct = (findings, key) => [...new Set(findings.map((f) => f[key]).filter(Boolean))].sort();
+
+// ---------- QA: the factory/verify check ----------
+
+export const VERIFY_CHECK = 'factory/verify';
+
+// Latest check run named factory/verify (by completed_at, then started_at), or null.
+export function pickVerifyCheck(checkRuns) {
+  if (!Array.isArray(checkRuns)) return null;
+  const stamp = (c) => String(c.completed_at || c.started_at || '');
+  const runs = checkRuns.filter((c) => c && c.name === VERIFY_CHECK).sort((a, b) => stamp(b).localeCompare(stamp(a)));
+  return runs[0] || null;
+}
+
+// check run (or null) -> {label, kind, title, url}. kind is a chip kind; no check = "not run".
+export function verifyState(check) {
+  if (!check) return { label: 'not run', kind: 'plain', title: '', url: '' };
+  const title = check.output && typeof check.output.title === 'string' ? check.output.title : '';
+  const url = typeof check.html_url === 'string' ? check.html_url : '';
+  if (check.status !== 'completed') return { label: 'running', kind: 'run', title, url };
+  const label = check.conclusion || 'unknown';
+  const kind = label === 'success' ? 'done' : label === 'neutral' || label === 'skipped' ? 'plain' : 'bad';
+  return { label, kind, title, url };
+}
+
+// "owner/name" from config.holdout_repo -> its GitHub URL, or '' when missing or malformed.
+export const holdoutUrl = (repo) => (typeof repo === 'string' && /^[\w.-]+\/[\w.-]+$/.test(repo) ? `https://github.com/${repo}` : '');
