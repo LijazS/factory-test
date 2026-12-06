@@ -10,8 +10,8 @@ The single place to see where the build is. Updated at the end of every phase an
 |---|---|---|---|---|---|
 | 0 | Skeleton and decisions | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #2) |
 | 1 | Intake + spec | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #5) |
-| 2 | Build in a single repo + read-only UI | In progress | 2026-12-07 | | |
-| 3 | Multi-repo, GitHub App, reconciler | Not started | | | |
+| 2 | Build in a single repo + read-only UI | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #9) |
+| 3 | Multi-repo, GitHub App, reconciler | In progress | 2026-12-07 | | |
 | 4 | Vuln-scan + sec-fix | Not started | | | |
 | 4b | Sensors: the factory starts its own work | Not started | | | |
 | 5 | Pen-test sandbox | Not started | | | |
@@ -26,11 +26,19 @@ The owner asked for an unattended overnight build, phase by phase: Opus plans, o
 
 ## Where the last session stopped
 
-Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phase 1 built and checked locally. Starting Phase 2.
+Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phases 1 and 2 built and checked locally. Starting Phase 3 at 04:25 IST.
 
 ## Phase log
 
 Newest first. One entry per finished phase: what was built, exit-test evidence, decisions made (ADR numbers), issues opened.
+
+### Phase 2 — 2026-12-07 (overnight run)
+
+- **Built:** `publish` code-pr mode (commits the workspace on the parent SHA, fast-forward only); `dev` bundle (slice loop, tests first, commands from `factory.yml`); `bugfix` bundle with `repro_check` (failing test before the fix); `slop-guard` bundle (swallowed exceptions, loosened types, test tampering, hard-coded secrets, size, TODOs; `slop-guard: allow <rule>` to silence one line); budgets (`per_run_usd` vs `metrics.cost_usd` → needs-human); `policies.never_edit` merged into bundle deny paths; `engine-build` (on spec merge, plus `/factory revise`) and `engine-fix`; dogfood config `factory-dev/dogfood/factory.yml` and callers; dashboard v0 (plain HTML/ES modules, board, work item, spec viewer, PR status, token-paste sign-in, CSP); `engine-pages` and `ci-dashboard`.
+- **Checks:** `check.sh` passes: 149 Python tests, 49 engine Node tests, 46 dashboard tests, schemas and three configs valid. slop-guard run on this repo: clean apart from one known oversized file.
+- **Review fixes:** dashboard reads the engine's `prs` meta; dogfood config so the factory can build itself; runner passes `ENGINE_PATH` so overridden bundles still find shared checks; empty catches in the dashboard explained and marked.
+- **Decisions:** ADR-029 (dashboard v0 with no framework), ADR-030 (Phase 2 builds only in the factory repo).
+- **Exit test:** not run (needs GitHub, a model key and 15 real work items) — ISSUES #9.
 
 ### Phase 1 — 2026-12-07 (overnight run)
 

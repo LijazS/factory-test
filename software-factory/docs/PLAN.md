@@ -71,12 +71,12 @@ flowchart LR
 
 **Goal:** an approved spec becomes a reviewed PR with tests.
 
-- [ ] `dev` bundle: slice loop, tests first, build/test/lint commands from config.
-- [ ] `slop-guard` deterministic rules (swallowed exceptions, loosened types, test tampering, size).
-- [ ] Spec-merge trigger → build; `/factory revise` on review comments.
-- [ ] `bugfix` bundle (repro-first).
-- [ ] Dashboard v0 (read-only): board, work item overview, spec viewer, PR status. Token-paste sign-in. (DASHBOARD.md §12)
-- [ ] Budgets enforced from `result.json` metrics.
+- [x] `dev` bundle: slice loop, tests first, build/test/lint commands from config.
+- [x] `slop-guard` deterministic rules (swallowed exceptions, loosened types, test tampering, size).
+- [x] Spec-merge trigger → build; `/factory revise` on review comments.
+- [x] `bugfix` bundle (repro-first).
+- [x] Dashboard v0 (read-only): board, work item overview, spec viewer, PR status. Token-paste sign-in. (DASHBOARD.md §12)
+- [x] Budgets enforced from `result.json` metrics.
 
 **Exit test:** on your own repo, over 15 work items: merge rate ≥ 50%, median rework measured and written down, zero slop-guard bypasses merged, bugfix produces a failing-then-passing test in ≥ 70% of reproducible bugs.
 
