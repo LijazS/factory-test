@@ -37,3 +37,14 @@
 /* Sign-in */
 .signin { max-width: 560px; margin: 40px auto; }
 .signin .panel-body { display: flex; flex-direction: column; gap: 14px; }
+
+/* Phase 3: actions, confirm dialog, flash, editor */
+#flash { padding-top: 16px; padding-bottom: 0; }
+dialog.dlg { width: min(560px, calc(100vw - 32px)); border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--panel); color: var(--text); padding: 22px; }
+dialog.dlg::backdrop { background: rgba(0, 0, 0, .45); }
+dialog.dlg h2 { font: 500 14px var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--ink); margin-bottom: 14px; }
+details.edit > summary { cursor: pointer; list-style: none; }
+details.edit > summary::-webkit-details-marker { display: none; }
+details.edit[open] > summary { border-bottom: 1px solid var(--line); }
+textarea.mono { font: 12.5px/1.6 var(--mono); }
+.pr-row .btns { margin-top: 2px; }
