@@ -34,7 +34,7 @@ description: Implements an approved spec as vertical slices with tests.
 
 runtime:
   agent: claude-code             # runtime adapter
-  model_role: worker             # planner | worker (from factory.yml model.models)
+  model_role: worker             # planner | worker (mapped to factory.yml models roles)
   max_turns: 80
   timeout_minutes: 45
 
@@ -100,6 +100,11 @@ When `factory.yml` says `bundles.build: { use: core/dev@1 }`:
 | 9 | `release` | release | worker | hosted | Release notes + deploy trigger |
 | 10 | `report` | report | worker | hosted | Metrics JSON + summary |
 | + | `migrate` (optional) | build | worker | hosted | CI migrated, pipeline green |
+| 11 | `review` | build, fix | reviewer (other vendor) | hosted | Review comments + pass/block on every factory PR |
+| 12 | `merge` | build, fix | none (deterministic) | hosted | Auto-pass decision + merge, recorded in the receipt |
+| 13 | `qa` | verify | planner | hosted (no app-repo write) | Draft hidden tests as a PR on the holdout repo |
+| 14 | `investigate` | ops | planner (read-only) | `factory-ops` | Incident analysis + suggested runbook actions |
+| 15 | `onboard` | onboarding | worker | hosted + `factory-ops` | Readiness report: tests, coverage, flaky, vulnerabilities, secrets, deploy check |
 
 ---
 
@@ -322,6 +327,28 @@ When `factory.yml` says `bundles.build: { use: core/dev@1 }`:
 ### 2.11 `migrate` (optional add-on)
 
 Packages the existing GitLab CI / CodePipeline → GitHub Actions migration harness as a bundle: reads source pipeline, maps jobs/runners/secrets, opens a PR with new workflows, iterates until the workflow run is green. Requires the GitHub App's `workflows: write` permission for the target repos only.
+
+---
+
+### 2.12 `review`
+
+**Purpose:** a second opinion from a **different model vendor** before any person looks. Runs on every factory PR after `slop-guard`. Reads the spec and diff; posts comments; blocks on serious findings. A company rule can require its vendor to differ from the writer's (ARCHITECTURE §19.6). Its verdict is part of the receipt.
+
+### 2.13 `merge`
+
+**Purpose:** the only step that may merge without a person — and it contains **no model**. It re-reads `factory.yml` and the track record, checks the change's kind and code class, the `hold-for-review` label, all required checks and spot-check sampling, then merges with a token narrowed to that one repo and writes the rule it used into the receipt. Anything that does not qualify waits for human review (ARCHITECTURE §19.1–19.2).
+
+### 2.14 `qa`
+
+**Purpose:** grow the hidden-test suites. Drafts tests from specs and API definitions into a PR on the **holdout repo** for the QA team to review. Runs in a job that cannot write to app repos, and its output is never shown to build agents.
+
+### 2.15 `investigate`
+
+**Purpose:** help during incidents. Triggered by a PagerDuty incident (via ops sync). Read-only access to logs, metrics, recent deploys and changes; writes an analysis with evidence and suggests **runbook actions** from config, which people trigger through `factory-ops` with approval. It never acts by itself.
+
+### 2.16 `onboard`
+
+**Purpose:** decide whether a new application is ready for the line. Runs tests and coverage, detects flaky tests, runs scanners, scans for **live secrets** (which block the start), checks that staging deploys and rolls back via Argo CD, and asks `qa` for starter hidden tests. Output: `factory-data/onboarding/<app>.json`, shown in the Add application wizard.
 
 ---
 

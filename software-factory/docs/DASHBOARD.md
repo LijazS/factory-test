@@ -82,6 +82,7 @@ Bugs and security findings skip steps 2–4 and start at a fix with a reproducin
 4. **No client data in the site.** The deployed files are just the app. All data is fetched at runtime with the person's token. A publicly reachable site therefore exposes nothing.
 5. **Untrusted content is rendered safely.** Issue text, specs, PR bodies and findings can contain hostile content (prompt injection, script tags). Everything is sanitised before display.
 6. **Works on a phone.** Approvals are often done on the go; every screen is responsive.
+7. **Looks and works like the prototype.** The clickable prototype in `lumen-factory-ui/` is the design: same screens, layout, wording and styles (its `assets/app.css` and icons become the dashboard's design system). [UI-FEATURE-MAP.md](UI-FEATURE-MAP.md) maps every prototype feature to how it is delivered.
 
 ---
 
@@ -185,39 +186,40 @@ Because the dashboard needs admin powers for admins (secrets, environments, Page
 
 ## 4. Screen map
 
+The dashboard follows the structure of the clickable prototype (`lumen-factory-ui/`). Every prototype feature and how it is delivered is listed in [UI-FEATURE-MAP.md](UI-FEATURE-MAP.md).
+
 ```mermaid
 flowchart TB
-    LOGIN["Sign in"] --> HOME["Home<br/>board + my inbox"]
-    SETUP["Setup wizard<br/>(first run / admins)"] --> HOME
-    HOME --> NEW["New request"]
-    HOME --> ITEM["Work item"]
-    ITEM --> T1["Overview"]
-    ITEM --> T2["Spec review"]
-    ITEM --> T3["Code review"]
-    ITEM --> T4["Verify & findings"]
-    ITEM --> T5["Runs & logs"]
-    ITEM --> T6["Timeline / audit"]
-    HOME --> SEC["Security<br/>findings · scans · pen tests"]
-    HOME --> REL["Releases"]
-    HOME --> RUNS["All runs"]
-    HOME --> MET["Metrics & reports"]
-    HOME --> SET["Settings"]
-    SET --> S1["Apps & repos"]
-    SET --> S2["Bundles"]
-    SET --> S3["Policies & budgets"]
-    SET --> S4["Model provider"]
-    SET --> S5["Runners"]
-    SET --> S6["Intake (Jira)"]
-    SET --> S7["Secrets"]
-    SET --> S8["Engine updates"]
-    SET --> S9["People & roles"]
+    SIGN["Sign in with the factory App"] --> HOME["Home<br/>portfolio · waiting for you · results"]
+    SETUP["Factory setup wizard<br/>(first run)"] --> HOME
+    HOME --> ME["Assigned to me"]
+    HOME --> APPS["Applications"]
+    HOME --> ACT["Activity<br/>(audit)"]
+    HOME --> SET["Settings<br/>(company-wide)"]
+    APPS --> ADD["Add application<br/>(5-step wizard)"]
+    APPS --> APP["One application"]
+    APP --> LINE["Line"]
+    APP --> WORK["Work"]
+    APP --> APPR["Approvals"]
+    APP --> PRS["Pull requests"]
+    APP --> RUNS["Runs"]
+    APP --> QA["QA"]
+    APP --> SEC["Security"]
+    APP --> DEP["Deployments"]
+    APP --> CON["Connections"]
+    APP --> CTL["Controls"]
+    WORK --> ITEM["Work item page<br/>overview · spec · code review · verify · runs · timeline"]
+    LINE --> ITEM
+    APPR --> ITEM
 ```
+
+Global header on every page: factory switcher, search (work item key, PR number), **Stop the line** (admins/security), signed-in person, sign out.
 
 ---
 
 ## 5. Screens in detail
 
-Each screen lists what it shows, what you can do, and exactly how each action is carried out. All calls use the signed-in person's **user token** (§3) unless stated otherwise. "Dispatch X" means `POST /repos/{owner}/{factory}/actions/workflows/X/dispatches` with the given inputs.
+Each screen lists what it shows, what you can do, and how each action is carried out. All calls use the signed-in person's **user token** (§3) unless stated otherwise. "Dispatch X" means `POST /repos/{owner}/{factory}/actions/workflows/X/dispatches`. Data marked *snapshot* comes from JSON on the `factory-data` branch written by workflows (ARCHITECTURE §19).
 
 ### 5.1 Setup wizard
 
@@ -253,17 +255,73 @@ flowchart TB
 
 ### 5.2 Home
 
-**Shows:**
+**Shows:** header line (applications on the line · agents working · gates waiting for people); **Waiting for you** (spec approvals, control changes, spot checks, releases — each with age and a **Review/Check** button); **Lines** table with one row per app and a count per station and gate (In · Spec · Gate · Build · Verify · Gate · Stage · Gate · Prod), the app's autonomy **mode**, shipped in 7 days, and markers for "waiting at a gate" and "failed or incident"; **Results since <date>** (security findings fixed and open highs before→now, time to fix a high, Jira issues closed, engineer hours saved, revert rate vs the team's own, spend and cost per change); the three guarantees every change carries.
 
-- **Board** — columns per stage (Intake, Spec drafting, Spec review, Building, Code review, Deploying, Verifying, Ready to release, Released) with cards; filters by app, type, tier, assignee, age.
-- **My inbox** — only what needs *me*: specs I can approve, PRs I own, releases I can approve, items I asked about, `needs-human` questions addressed to me.
-- **Health strip** — open high/critical findings, items stuck > 24h, this month's spend vs budget, factory mode (shadow / live / paused).
+| Action | Who | How |
+|---|---|---|
+| Review / check an item | Named signer | Opens the work item or spot check at the right tab |
+| Open an app's line | Anyone | Navigates to App · Line |
+| Change the results period | Anyone | Recomputed in the browser from metrics snapshots |
+| **Export** results | Anyone | CSV / PDF generated in the browser |
 
-**Actions:** open any item; quick-approve from the inbox (opens a confirm sheet with the diff/spec summary first); **Refresh** (dispatch `factory-reconcile`).
+### 5.3 Assigned to me
 
-**Data:** one GraphQL query for open factory issues with labels + status comment, cached and refreshed every 30–60 s with conditional requests.
+**Shows:** every gate where I am the named signer, grouped by application ("nothing waiting on kyc-gateway"); a side panel for the selected item: signed so far, waiting for, what it touches (critical paths highlighted), estimate (tasks, lines, cost range), the proposal summary, the other-model review, questions the agent asked and their answers.
 
-### 5.3 New request
+| Action | Who | How |
+|---|---|---|
+| **Approve spec** | Spec signer | PR review `APPROVE`, then merge if all required approvals are in |
+| **Request changes** | Spec signer | `REQUEST_CHANGES` review + dispatch `factory-spec` with the comments |
+| **Reject** | Spec signer | Close the spec PR; item → `stage:rejected` with reason |
+| **Comment** | Anyone | PR comment |
+| Approve a **control change** | Named control approvers | Approve + merge the config PR on `factory.yml` |
+| Complete a **spot check** | Assigned reviewer | **Passed** closes the spot-check item; **Problem found** demotes that kind of work and opens a fix item (dispatch `factory-intake`) |
+| Approve a **release** / **production action** | Environment reviewer | `POST .../actions/runs/{id}/pending_deployments` |
+
+A note explains that the same requests arrive as GitHub review requests and Slack messages; approving in GitHub is recorded the same way.
+
+### 5.4 Applications
+
+**Shows:** all applications with team, language, criticality, connected tools (icons), gates waiting, status (e.g. "3 high vulnerabilities", "low test coverage", "canary 25%", "incident open", "setup blocked: secrets found") and shipped in 7 days. Filters: All, Critical, Setting up.
+
+| Action | Who | How |
+|---|---|---|
+| Open an application | Anyone with access | App · Line |
+| **Add application** | Factory admin / app owner | Opens §5.5 |
+
+### 5.5 Add application (wizard)
+
+Five steps; the draft is a branch and PR `onboard/<app>` on the factory repo, so it can be saved and resumed.
+
+| Step | What the person does | How |
+|---|---|---|
+| 1. Application | Name, team, owner, criticality (critical / high / medium / low) | Draft `apps[]` entry committed to the onboarding branch |
+| 2. Connect tools | Pick repos (from the App's installation), Jira project, Argo CD staging/production apps, scanners (Trivy, SonarQube, Snyk, CodeQL), Sentry, Grafana dashboard (needed for canary checks), PagerDuty service, AWS account — each shows **Found** when discovered | Repos via `GET /installation/repositories` (through a dispatched workflow); other tools discovered by dispatch `factory-onboard` `step: discover` on the ops runner; credentials saved as encrypted secrets; a note shows where code is processed and that nothing is kept or trained on |
+| 3. Gates | Choose **Strict** or **Standard**, then signers for spec approval, code review (any 1 / any 2 of a team) and release | Fills `gates` and `autonomy` in the draft |
+| 4. First scan | Watch progress: tests and coverage, flaky tests, vulnerabilities, **live secrets**, Argo CD deploy + rollback check, starter hidden tests | Dispatch `factory-onboard` `step: scan` → *snapshot* `onboarding/<app>.json`. Live secrets **block the start**; **Ask AppSec to rotate** creates an item for the security team |
+| 5. How to start | **Watch for 30 days** (recommended), **Propose**, or **Open PRs**; option to start with scanner findings and dependency updates only, then Jira bugs | Sets `autonomy.mode` and enabled lanes; **Continue** merges the onboarding PR once nothing blocks it |
+
+### 5.6 App · Line
+
+**Shows:** the line as columns — Intake · Spec · *Spec approval* · Build · Verify · *Code review* · Staging · *Release* · Production — with "agents work" and "a person signs off" columns styled differently; each card shows key, title, age and its live detail (events per hour, question asked, step x of y, hidden tests x of y, back to build, scanning, 1 of 2 approvals, waiting time). Staging shows the Argo CD version and health; Production shows the canary step and error rate (*snapshot*). Below: all pull requests with their path through the line (passed on its own / signed by whom / waiting at a gate) and cost; time waiting at each gate over 7 days; changes shipped and how many passed review on their own.
+
+| Action | Who | How |
+|---|---|---|
+| Open a card | Anyone | Work item page |
+| Sign a gate from a card | Named signer | Same as §5.3 |
+| **Refresh** | Anyone | Dispatch `factory-reconcile` |
+
+### 5.7 App · Work
+
+**Shows:** every work item for the app: key, title, source (Jira, Sentry, scanners, Renovate/Dependabot), station, status, cost. Tabs: Open, Waiting for people, Shipped. Source filter. Jira sync status ("PAY synced 40s ago"). Items flagged "hidden instruction removed" or "linked to INC-…".
+
+| Action | Who | How |
+|---|---|---|
+| **New request** | Requester | See below |
+| **Sync** Jira now | Requester | Dispatch `factory-intake` `sync: jira` |
+| Open an item | Anyone | Work item page (§5.16) |
+
+#### New request
 
 A form generated from the factory repo's issue templates (feature, bug, chore), plus:
 
@@ -273,7 +331,114 @@ A form generated from the factory repo's issue templates (feature, bug, chore), 
 
 **How:** `POST /repos/{o}/{factory}/issues` with the template body and labels. The `issues: opened` event starts intake automatically. The new card appears in *Intake* and updates live.
 
-### 5.4 Work item — Overview tab
+
+### 5.8 App · Approvals
+
+**Shows:** open gate requests (gate, change, signer, waiting); decisions made today (approved, sent back, released, spot check passed — with who and when); where signers receive requests (Slack channel + GitHub review requests); **Who signs on this app** per gate with average wait; the escalation rule ("after 4 working hours the request goes to the backup signer; nothing is ever approved by timing out").
+
+| Action | Who | How |
+|---|---|---|
+| **Review** a request | Named signer | Opens the matching tab of the work item |
+| Change signers / backup / escalation time | Control approvers | Opens App · Controls (changes are config PRs) |
+
+### 5.9 App · Pull requests
+
+**Shows:** a banner for any blocked PR ("asked to fix a flaky test, the agent deleted the assertion instead"); tabs Open / Merged / Spot checks; a table of PRs with kind, progress through spec · build · verify · review · staging · release, current state, cost and size. Selecting a PR opens a side panel with:
+
+- **Why it stopped here** — the rules that applied (e.g. "features always get code review; touches `internal/auth`, so it needs two people"), or **Will pass on its own** with the rule and its clean record;
+- **Signed so far / still needed**;
+- **Reviewer model** comments (a different vendor);
+- **Receipt** — signed build hash, what was asked for and who approved the spec, which model wrote it and where, who reviewed it, tests (including hidden), scans, what the agent could reach, cost vs cap (ARCHITECTURE §19.5);
+- the diff.
+
+| Action | Who | How |
+|---|---|---|
+| **Approve** | Code owner | PR review `APPROVE`; merge when requirements are met (or the factory merges if this kind may pass on its own) |
+| **Request changes** | Code owner | `REQUEST_CHANGES` review |
+| **Instruction for the agent** + **Send back** | Code owner | Review comment, then dispatch `factory-build` `mode: revise` |
+| **Hold for review** | Anyone with write | Label `hold-for-review`; auto-pass will not merge it |
+| **Quarantine test** | Code owner | Dispatch `factory-fix` `mode: quarantine-test` |
+| **Open in GitHub** | Anyone | Link |
+
+### 5.10 App · Runs
+
+A list of active and recent runs, and a **live run page** for each:
+
+**Shows:** station, running time, cost vs cap; agent harness and branch; **step x of y**; the step-by-step **log** (read, find, edit, test, check, commit — published by the bundle runner as a GitHub check run that updates every step); **Changes** so far (compare view); the goal and done-when; steps so far including model switches ("fix failed, switched to a stronger model"); **Access for this run** (branch it can push, token expiry countdown, network, secrets: none).
+
+| Action | Who | How |
+|---|---|---|
+| **Pause** | Lead / engineer | Label `paused`; the runner stops after the current step and keeps the branch |
+| **Resume** | Lead / engineer | Remove label + dispatch the stage again |
+| **Take over** | Engineer | Label `needs-human`; shows the checkout command; the factory stops pushing |
+| **Stop run** | Lead / engineer | `POST .../actions/runs/{id}/cancel` |
+
+### 5.11 App · QA
+
+**Shows:** tests in the repo (and growth this month), hidden tests (and "agents never see these"), bugs caught by hidden tests in 30 days, coverage, flaky tests and how many are quarantined; a banner when a hidden test sent work back to build (with the failing expectation — visible to people only); **hidden test suites** with test count, owner, pass rate and bugs caught; coverage of critical code paths; flaky tests with failure rate and status. All *snapshot* data from `qa/<app>.json`.
+
+| Action | Who | How |
+|---|---|---|
+| **Add test** / edit a suite | QA team (suite owners) | PR on the holdout repo (ARCHITECTURE §19.3); only people with access to that repo can do this |
+| Review starter tests drafted by the factory | QA team | Holdout repo PR review |
+| **Open run** for a hidden-test failure | Anyone | Runs page |
+| Quarantine / un-quarantine a flaky test | QA / engineer | Dispatch `factory-fix` `mode: quarantine-test` (or revert) |
+
+### 5.12 App · Security
+
+**Shows:** "Scanners find it, the factory fixes it, your team approves"; KPIs — open findings by severity, confirmed exploitable, fix PRs waiting for review (each with a reproducing test), fixed and shipped in 30 days, time to fix a high (vs before). Tabs: Open / Fixed / Accepted risk. Findings table: severity, title and location, found by, **confirmed** (exploit reproduced / not reachable / false positive), fix PR status — unreachable code ranked last. Scanners for this app with last run and token warnings. Rules (what blocks a merge, what agents fix, what is always reviewed). Agent safety ("1 hidden instruction removed this week; no agent asked for more access than it had"). Pen tests: authorisation status, past runs and reports.
+
+| Action | Who | How |
+|---|---|---|
+| **Fix confirmed findings** | Security | Dispatch `factory-fix` for all confirmed findings without a fix PR |
+| **Scan now** | Security | Dispatch `factory-verify` `scope: app` |
+| **Download SBOM** | Anyone | Latest SBOM artifact, or GitHub's dependency-graph SBOM export |
+| Send one finding to fix | Security | Dispatch `factory-fix` |
+| Mark **false positive** / **accept risk** (with expiry) | Security lead | Labels + reason comment; scans suppress that fingerprint until expiry |
+| Start / stop a **pen test**; renew authorisation | Security | Dispatch `factory-verify` `pentest: targeted|full`; cancel run; authorisation PR |
+| Edit security rules | Control approvers | Config PR |
+
+### 5.13 App · Deployments
+
+**Shows:** a banner when a release is waiting ("Release 2026.11.20-1 is waiting for Sam · 3 changes, all checks passed on staging"); Argo CD applications (preview apps, staging, each production region) with cluster, version, sync, health and deploy time; **canary** progress (traffic %, next step and when) with analysis metrics against their limits (5xx rate, p99 latency, business metric), measured by Grafana; **incidents** with the agent's analysis, suggested runbook action and evidence; **production actions** (roll back, restart, scale, turn off a flag, delete data) with who may do each (agent / SRE on call / never) and the last drill result. All *snapshot* data from `deployments/<app>.json` and `incidents/<app>.json` (ARCHITECTURE §19.4). Release history and rollback.
+
+| Action | Who | How |
+|---|---|---|
+| **Review release** → **Approve deployment** / **Reject** | Release reviewer | Pending deployment on environment `production` |
+| **Create release** (pick ready items) | Release manager | Dispatch `factory-release` |
+| **Pause** / **Roll back** canary | SRE on call / release manager | Dispatch `factory-ops` `action: pause|rollback` → environment `production-ops` approval (pre-approved if that action passed its drill and config allows the agent) |
+| Run a suggested incident action (e.g. **Switch to backup acquirer**) | SRE on call | Dispatch `factory-ops` with the runbook action → `production-ops` approval |
+| **Evidence** for an incident | Anyone | Opens the investigation artifact |
+| Run a drill now | SRE | Dispatch `factory-drills` `action: …` (staging only) |
+
+### 5.14 App · Connections
+
+**Shows:** every tool connected to this app, grouped (code and work · deploy · security scanning · running in production): GitHub repo, Jira project, Argo CD apps, Kubernetes namespace, Trivy, Snyk, SonarQube, Sentry, Grafana, PagerDuty, AWS account, LaunchDarkly — each with what it is used for, **what the factory may do** with it, and status (connected, synced N ago, healthy, rolling out, token expires in N days) from the scheduled self-test (*snapshot* `connections.json`).
+
+| Action | Who | How |
+|---|---|---|
+| **Connect a tool** (Datadog, Prometheus, Terraform, Slack channel, …) | App owner / admin | Form → config PR + encrypted secret |
+| **Edit** a connection | App owner / admin | Config PR (scope changes need control approvers) |
+| **Renew** an expiring token | App owner / admin | Encrypted secret update; then dispatch `factory-selftest` |
+| Test a connection | App owner | Dispatch `factory-selftest` `connection: …` |
+
+### 5.15 App · Controls
+
+**Shows:** "What the factory may do on <app>" and who must approve changes to it; the **autonomy steps** (Watch · Propose · Open PRs · Pass review on its own) with the current one and its history; **access** — can / cannot lists (read repo and Jira; push its own branches; run tests in a sandbox with no internet except package mirrors; read staging logs — and cannot: see secrets, merge to main or change branch rules or CI, touch production, edit hidden tests, read customer data, turn off a scanner); **gates on this line** with signer, exceptions and average wait; the **pass-on-its-own** rule (after N clean changes; a revert or deleted test resets the count); a **kind-of-work** table for normal and critical code with the current record (e.g. "212 clean", "18 of 50"); **critical code** paths; **spot-check** rates, items waiting and 90-day pass rate. Data: `factory.yml` + *snapshot* `track-record/<app>.json` (ARCHITECTURE §19.1).
+
+| Action | Who | How |
+|---|---|---|
+| Change autonomy mode | Control approvers | Config PR (moving up needs the named approvers; dropping down can be merged by one of them immediately) |
+| **Add gate** / **Edit** a gate (signers, exceptions, second reviewer, backup, escalation) | Control approvers | Config PR; the setup workflow then updates rulesets, CODEOWNERS and environments |
+| Let a kind of work pass on its own | Control approvers | Approve the control-change PR the factory opened when the record reached the threshold |
+| Edit **critical code** paths | Control approvers | Config PR (also regenerates CODEOWNERS lines) |
+| Change spot-check rates | Control approvers | Config PR |
+
+### 5.16 Work item page
+
+Reached from any card or row. Tabs:
+
+#### Overview tab
 
 **Shows:** request (original text and the cleaned-up problem statement side by side), type, app, tier, current stage with a progress bar across the lifecycle, linked spec PR, app PRs, findings, cost so far, and any open question from the factory.
 
@@ -289,9 +454,11 @@ A form generated from the factory repo's issue templates (feature, bug, chore), 
 | Cancel | Lead | Cancel active runs (`POST .../actions/runs/{id}/cancel`), close issue as not planned |
 | Retry stage | Lead | Dispatch the stage workflow with `retry: true` |
 
-### 5.5 Work item — Spec review tab (Gate 1)
+#### Spec tab (Gate 1: spec approval)
 
 **Shows:** rendered `spec.md` (Markdown + Mermaid diagrams), `slices.json` as a visual checklist with repo and dependency arrows, affected repos, open questions highlighted, version history (each regeneration is a commit; side-by-side diff between versions), review status and required approvers.
+
+As in the prototype's spec page, it also shows: the gate status line ("Dev approved 12m ago. Waiting for you as product owner"); **Problem**, **Approach**, **Files** (new / changed, critical code flagged), **Done when**; how many hidden tests QA added for this change; **Tasks after approval**; **Reviewed by other models** (explained the design back correctly, edge cases, security, notes); **Questions the agent asked** with the answers (and any split into a new item); **After this gate**: estimate (lines, cost range), who reviews the code (two people for critical code), who signs the release. A link to the source Jira issue.
 
 **Actions:**
 
@@ -305,7 +472,7 @@ A form generated from the factory repo's issue templates (feature, bug, chore), 
 | **Approve & merge** | CODEOWNER for that app | Submit review `APPROVE`, then merge (`PUT .../pulls/{n}/merge`). Branch protection enforces the approver. The merge event starts `build` |
 | Reject | Lead | Close PR + label item `stage:rejected` with a reason |
 
-### 5.6 Work item — Code review tab (Gate 2)
+#### Code review tab (Gate 2)
 
 One panel per app repo PR (microservices show several side by side).
 
@@ -323,7 +490,7 @@ One panel per app repo PR (microservices show several side by side).
 | Take over | Engineer | Shows the branch name and a "check out locally" command; marks item `needs-human` so the factory stops pushing |
 | Convert draft → ready | Engineer | GraphQL `markPullRequestReadyForReview` |
 
-### 5.7 Work item — Verify & findings tab
+#### Verify & findings tab
 
 **Shows:** which version is on staging per repo (from `version_url`, fetched by the reconciler and stored in metadata — the browser does not call staging directly), scan results for this change, pen-test results for this change, findings linked to this item with severity and status, "ready to release" checklist.
 
@@ -338,52 +505,45 @@ One panel per app repo PR (microservices show several side by side).
 | Send to fix | Security | Dispatch `factory-fix` for that finding |
 | Override "blocking" | Security lead | Label `verify:override` with reason; release checklist shows the override |
 
-### 5.8 Work item — Runs & logs tab
+#### Runs & logs tab
 
 **Shows:** every workflow run for this item (stage, status, duration, cost, model used), the bundle's `result.json` summary, artifacts list (spec drafts, test reports, PoC evidence, pen-test logs).
 
 **Actions:** cancel run, re-run, re-run failed jobs, download artifact (`GET .../actions/artifacts/{id}/zip` — opens GitHub's signed download link), open the full log on GitHub.
 
-### 5.9 Work item — Timeline / audit tab
+#### Timeline / audit tab
 
 A single chronological list built from issue events, PR reviews, merges, deployments and runs: *who* did *what*, *when*, with links. Export as CSV or Markdown for auditors.
 
-### 5.10 Security
+### 5.17 Activity
 
-Four sub-views:
-
-1. **Findings** — all open findings across apps; severity, age, status (new / fixing / fixed-pending-deploy / verified closed / false positive / risk accepted), owner repo, SLA countdown. Bulk actions: send to fix, assign, mark false positive.
-2. **Scans** — last scan per repo and scanner, trend of findings over time. **Run scan now** (all, one app, one repo) = dispatch `factory-verify` with `scope`.
-3. **Pen tests** — authorization status (valid / expiring / missing, with targets and window), past runs with reports, **Start pen test** (targeted or full; picks app and scope from `factory.yml`; requires valid authorization; confirmation shows exact targets and rules). **Stop now** = cancel run (runner is destroyed by the workflow's cleanup job).
-4. **Authorization** — form to create or renew `security/pentest-authorization.md`; opens a PR that the security team approves from the same screen.
-
-Visibility: findings marked high/critical show full evidence only to the security role. Others see the title, status and fix PR.
-
-### 5.11 Releases (Gate 3)
-
-**Shows:** items ready to release grouped by app, draft release notes (generated), pending production approvals, release history with what went out and who approved.
-
-**Actions:**
+**Shows:** every gate decision, agent action and rule change, newest first: time, who (person, agent, rules engine), what, application, and **because** (the rule or gate that allowed it). Filters: All, Gate decisions, Agents, Rule changes. "Records can't be edited" — the log is append-only and hash-chained on a protected branch (ARCHITECTURE §19.5).
 
 | Action | Who | How |
 |---|---|---|
-| Create release | Release manager | Pick items → dispatch `factory-release` (`items`, `app`) |
-| Edit release notes | Release manager | Edits stored as a comment the release workflow reads before publishing |
-| **Approve deployment** | Environment reviewer | `GET .../actions/runs/{id}/pending_deployments` then `POST .../actions/runs/{id}/pending_deployments` with `state: approved` and a comment |
-| Reject deployment | Environment reviewer | Same endpoint with `state: rejected` |
-| Roll back | Release manager | Dispatch `factory-release` with `mode: rollback`, `to: <previous release>`; triggers the app's own rollback/deploy of the previous tag |
+| Filter / search | Anyone | In the browser |
+| **Export for audit**: applications, period, sections (gate decisions and spot checks, test and scan results, build signatures, full agent transcripts) | Factory admin / auditor role | Dispatch `factory-evidence` → zip artifact (optionally to the client's S3) |
 
-### 5.12 Settings
+### 5.18 Settings (company-wide)
 
-Every setting edits `factory.yml` or GitHub configuration **through a pull request**, so configuration changes are reviewed and audited like code.
+Repos, Jira projects, Argo CD apps and scanners are set per application (Connections). Settings holds what applies to every app:
+
+- **Where your code goes**: where runs happen (the client's own AWS account and region), code kept after a run (none — sandboxes destroyed), used for training (never; zero-retention model accounts), secrets agents can see (0); **See the data flow** opens a step-by-step diagram of where data travels.
+- **Accounts the applications pick from**: the GitHub App and Jira site, with how many apps use each.
+- **Models**: each vendor and its role (writer, reviewer from a different vendor, cheap first try), caps per task and per feature, spend this month vs budget.
+- **Sign-in and notifications**: single sign-on is the organisation's GitHub SSO (SAML/OIDC, e.g. Okta) — "Sign in with the factory App" goes through it; Slack channels per app.
+- **Company rules** (always on, every app): e.g. features always stop at code review; code review uses a different model vendor; every production release has a release gate; agents never receive secrets; agents can never delete data, change permissions or turn off security controls. App-level settings cannot weaken these.
+- **Turn it off**: **Stop the line** pauses every agent within seconds (ARCHITECTURE §19.8); uninstalling leaves normal PRs and history in GitHub.
 
 | Section | What you can do | How |
 |---|---|---|
+| Company rules | View; propose a change | Config PR requiring the company-rules owners |
+| **Stop the line** / restart | Pause all agents | Set `FACTORY_STOP` variable + cancel running runs |
 | Apps & repos | Add/remove apps; add a repo to an app; edit build/test/lint commands; staging URL; release method | Form → validated against `factory.schema.json` in the browser → commit to branch `config/<change>` → open PR → merge from the same screen if you can |
 | Add repo to App installation | Opens GitHub's installation page for the App | Link (GitHub requires the org owner there) |
 | Bundles | Browse catalogue with versions and changelogs; pin/upgrade versions; enable premium bundles; view a client override | Config PR |
-| Policies & budgets | Risk tier rules, limits, never-edit paths, mode (shadow/live/paused), monthly budget | Config PR; **Pause factory** is a one-click config PR that can be merged immediately |
-| Model provider | Provider, region, model IDs per role, test connection | Config PR; **Test** dispatches `factory-selftest` |
+| Policies & budgets | Risk tier rules, limits, never-edit paths, monthly budget, caps per task / per feature | Config PR |
+| Models | Vendors and roles (writer, reviewer of a different vendor, cheap first try), regions, test connection | Config PR; **Test** dispatches `factory-selftest` |
 | Runners | See self-hosted runners and their status; get registration token | `GET /repos/{o}/{r}/actions/runners` (admin); registration token endpoint |
 | Intake | Jira mapping; issue templates editor | Config PR / template files PR |
 | Secrets | See which secrets exist (never values), add/rotate | `GET .../actions/secrets`; `PUT` with libsodium-encrypted value |
@@ -391,13 +551,10 @@ Every setting edits `factory.yml` or GitHub configuration **through a pull reque
 | People & roles | Spec approvers per app, release reviewers, security team | CODEOWNERS PR; environment reviewers API |
 | Notifications | Slack/Teams events | Config PR |
 
-### 5.13 All runs
+### 5.19 All runs & metrics (admin views)
 
-Global list of factory workflow runs with filters (stage, status, app), queue length, active runners, spend today. Bulk cancel. Useful when something goes wrong.
-
-### 5.14 Metrics & reports
-
-Charts from `factory-data/metrics/*.json`: merge rate, rework rate, spec acceptance, time to spec / merge / fix, revert rate, slop-guard hits per 1,000 lines, cost per merged item — per app and over time. **Generate report now** = dispatch `factory-report`. **Export** as PDF (browser print) or CSV for management.
+- **All runs**: every factory workflow run across apps with filters, queue length, active runners, spend today; bulk cancel.
+- **Metrics**: merge rate, rework rate, spec acceptance, time to spec / merge / fix, revert rate, slop-guard hits per 1,000 lines, cost per merged item, per app and over time; **Generate report now** = dispatch `factory-report`.
 
 ---
 
@@ -429,6 +586,18 @@ Charts from `factory-data/metrics/*.json`: merge rate, rework rate, spec accepta
 | Settings | Secrets | `PUT /repos/{o}/{f}/actions/secrets/{name}` | User (admin) |
 | Settings | Release reviewers | `PUT /repos/{o}/{f}/environments/production` | User (admin) |
 | Engine | Update | Merge mirror update PR | User (admin) |
+| Controls | Change autonomy / gates / critical paths / spot checks | Config PR on `factory.yml` | User (control approvers) |
+| Controls | Approve a control change | Review + merge the control-change PR | User |
+| Spot check | Pass / problem found | Close item / dispatch `factory-intake` | User / User → App |
+| PRs | Hold for review | `POST .../issues/{n}/labels` (`hold-for-review`) on the app PR | User |
+| Runs | Pause / take over | Label `paused` / `needs-human` on the item | User |
+| QA | Add / edit hidden tests | PR on the holdout repo | User (QA team) |
+| Security | SBOM | Artifact download / `GET /repos/{o}/{a}/dependency-graph/sbom` | User |
+| Deployments | Pause / roll back canary, runbook action | Dispatch `factory-ops` → environment `production-ops` approval | User → ops runner |
+| Connections | Connect / edit / renew | Config PR + encrypted secret | User (app owner) |
+| Onboarding | Discover tools / first scan | Dispatch `factory-onboard` | User → App / ops runner |
+| Activity | Export for audit | Dispatch `factory-evidence` | User → App |
+| Global | Stop the line | `PATCH /repos/{o}/{f}/actions/variables/FACTORY_STOP` + cancel runs | User (admin / security) |
 | Setup | Create App | GitHub manifest flow + `POST /app-manifests/{code}/conversions` | Temporary setup token |
 | Setup | Deploy sign-in helper | Dispatch `factory-auth-helper` | Temporary setup token → App |
 | Sign-in | Exchange / refresh | Helper `POST /token`, `POST /refresh` | — |
@@ -477,6 +646,12 @@ sequenceDiagram
 | Findings index, metrics, cost | JSON on the `factory-data` branch (`GET /repos/{o}/{f}/contents/...?ref=factory-data`) |
 | Config | `factory.yml` (parsed and validated in the browser) |
 | Staging versions | Reconciler-written metadata (never called directly from the browser) |
+| Deployments, canary, incidents | `factory-data/deployments/`, `incidents/` (ops runner snapshots) |
+| Track record, spot checks | `factory-data/track-record/<app>.json` |
+| QA and hidden-test stats | `factory-data/qa/<app>.json` (suite contents stay in the holdout repo) |
+| Connection health | `factory-data/connections.json` |
+| Onboarding reports | `factory-data/onboarding/<app>.json` |
+| Receipts, activity log | `factory-data/receipts/`, `activity/*.jsonl` |
 
 If a person lacks read access to an app repo, its PR panel shows "No access to acme/shop-payments" instead of failing the whole page.
 
@@ -546,7 +721,7 @@ Everything else in this document is done inside the dashboard.
 | Version | Scope | Plan phase |
 |---|---|---|
 | v0 — read-only | Sign-in (token paste for development), board, work item overview, spec viewer, PR status | Phase 2 |
-| v1 — gates | New request, generate/regenerate spec, spec comments/edit/approve/merge, revise, app PR approve/merge, runs tab, refresh | Phase 3 |
-| v2 — security | Findings, scans, pen-test start/stop, authorization form, triage actions | Phases 4–5 |
-| v3 — full lifecycle | Releases + approvals + rollback, metrics, timeline/audit export | Phase 6 |
-| v4 — self-service | Sign in with the factory App + helper, setup wizard, settings editor, secrets, engine updates, people & roles | Phase 7 |
+| v1 — gates | Assigned to me, App · Line / Work / Approvals / Pull requests, work item page, new request, spec and code review actions, live run page with pause/take over/stop | Phase 3 |
+| v2 — security & QA | App · Security (findings, confirmed/reachable, SBOM, pen tests), App · QA (hidden tests, flaky, coverage) | Phases 4–5 |
+| v3 — full lifecycle | App · Deployments (releases, canary, incidents, production actions), Home results, Activity + audit export, receipts | Phase 6 |
+| v4 — self-service | Sign in with the factory App + helper, factory setup wizard, Applications + Add application wizard, App · Connections, App · Controls (autonomy ladder, track record, spot checks), Settings, Stop the line | Phase 7 |

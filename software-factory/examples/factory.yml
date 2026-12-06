@@ -6,15 +6,6 @@ version: 1
 engine:
   ref: v1.4.0                     # pin exact engine version (or "v1" to follow minor updates)
 
-model:
-  provider: bedrock               # bedrock | vertex | anthropic | openai-compatible
-  region: us-east-1
-  auth: oidc                      # oidc | secret
-  role_arn_secret: FACTORY_AWS_ROLE_ARN
-  models:
-    planner: "<strong-model-id>"  # spec, design, pentest planning
-    worker: "<fast-model-id>"     # coding slices, triage, reports
-
 github_app:
   app_id_secret: FACTORY_APP_ID
   private_key_secret: FACTORY_APP_PRIVATE_KEY
@@ -31,6 +22,43 @@ apps:
   # A microservice app: one app, several repos
   - name: shop
     owners: ["@acme/shop-leads"]          # who approves specs for this app
+    team: Payments
+    criticality: critical                  # critical | high | medium | low
+    autonomy:
+      mode: open-prs                       # watch | propose | open-prs | pass-on-its-own
+      pass_on_its_own:                     # kinds that may skip human code review (approved via control-change PRs)
+        normal_code: [dependency-patch, broken-ci, bugfix-with-test, scanner-fix]
+        critical_code: []
+      clean_changes_needed: 50
+      spot_checks: { dependency-patch: 0.1, bugfix-with-test: 0.1, scanner-fix: 0.2 }
+    critical_paths: ["internal/auth/**", "internal/refunds/**", "internal/crypto/**", "db/migrations/**"]
+    gates:
+      spec_approval:  { signers: ["@acme/payments-po"], except: [dependency-patch, broken-ci, bugfix-with-test] }
+      code_review:    { signers: ["@acme/payments-leads"], critical_code_reviewers: 2, second_from: ["@acme/appsec"] }
+      release:        { signers: ["@acme/release-managers"], except_if: only_auto_passed_changes_outside_critical_code }
+      production_action: { signers: pagerduty-oncall }
+      escalate_after_working_hours: 4
+      backup_signers: ["@acme/payments-backup"]
+    controls_approvers: ["@acme/payments-po", "@acme/appsec"]
+    connections:
+      jira: { project: PAY, label: factory }
+      argocd:
+        staging: { app: payments-api-staging, access: deploy-repo-prs }
+        production: [{ app: payments-api-prod-euw1, access: read-only }, { app: payments-api-prod-euc1, access: read-only }]
+      kubernetes: { namespace: payments, access: read }
+      scanners: [trivy, sonarqube, codeql, snyk]
+      sentry: { project: payments-api, creates: bugs }
+      grafana: { dashboard: payments-api/slo }
+      pagerduty: { service: "Payments API" }
+      launchdarkly: { project: payments, may: create-flags }
+    ops:
+      actions:
+        rollback:          { who: agent, drill: weekly }
+        restart_pods:      { who: agent, drill: weekly }
+        scale:             { who: sre-oncall, min: 3, max: 20 }
+        flag_off:          { who: sre-oncall }
+        delete_data:       { who: never }
+    holdouts: { repo: acme/acme-factory-holdouts, path: shop/ }
     repos:
       - name: acme/shop-frontend
         stack: node
@@ -78,6 +106,19 @@ apps:
     pentest:
       enabled: false
 
+models:                            # roles; each runs in the client's own account
+  writer:   { provider: bedrock, region: eu-west-1, model: "<claude-model-id>", auth: oidc, role_arn_secret: FACTORY_AWS_ROLE_ARN }
+  reviewer: { provider: azure-openai, deployment: "<other-vendor-model>" }   # must differ from writer's vendor
+  cheap:    { provider: openai-compatible, endpoint_secret: QWEN_ENDPOINT, model: qwen3-coder }
+  caps: { per_task_usd: 15, per_feature_usd: 80 }
+
+company_rules:                     # apply to every app; app settings cannot weaken them
+  - features_always_code_reviewed
+  - reviewer_vendor_differs_from_writer
+  - every_production_release_has_release_gate
+  - agents_never_receive_secrets
+  - agents_never_delete_data_change_permissions_or_disable_security
+
 bundles:
   intake:     { use: core/intake@1 }
   spec:       { use: core/spec@1 }
@@ -120,6 +161,7 @@ runners:
   build: ubuntu-latest
   verify: [self-hosted, factory-verify]
   pentest: [self-hosted, factory-pentest]
+  ops: [self-hosted, factory-ops]
 
 budgets:
   per_run_usd: 15

@@ -76,8 +76,17 @@ Check build/test commands, staging URLs, model IDs, budgets, and which bundles a
 |---|---|---|
 | `factory-verify` | Scans needing internal access | Internal registries, staging |
 | `factory-pentest` | Pen testing — **ephemeral** | Egress only to `pentest.scope` hosts + model endpoint |
+| `factory-ops` | Argo CD / Grafana / PagerDuty / Sentry sync, approved runbook actions, drills | Those tools only; cloud role with no delete or permission-change rights |
 
 On AWS, CodeBuild-hosted GitHub Actions runners or Actions Runner Controller on EKS both work.
+
+### 7b. Holdout repo for hidden tests
+
+Create a private repo (e.g. `acme-factory-holdouts`) that only the QA team and the factory App can access, and add it to the App installation. The factory gives it only to the model-free `verify` job, never to agents.
+
+### 7c. Rulesets on app repos
+
+The setup workflow creates two rulesets on each app repo's default branch: `factory-checks` (required checks, no bypass) and `human-review` (required approvals; the factory App is added as bypass only for apps whose mode is *Pass on its own*).
 
 ### 8. (Optional) Pen-test authorization
 

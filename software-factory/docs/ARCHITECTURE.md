@@ -9,7 +9,7 @@ This document describes every part of the Software Factory in depth. Design prin
 ## 1. Design principles
 
 1. **GitHub-native, no backend in v1.** GitHub Issues is the database, Actions is the compute, pull requests are the output, branch protection and environments are the approval system. We add no server until something cannot be done without one.
-2. **Lights-on.** Agents propose; humans approve at three gates (spec, merge, release). Agents never merge to an app repo and never deploy to production.
+2. **Lights-on by default, autonomy earned.** Agents propose; humans approve at the gates (spec, code review, release, production actions). A kind of work may pass code review on its own only after a person turns that on for it, once it has a measured clean record (§19.1). Agents never deploy to production and never approve their own work.
 3. **Verifiable work first.** Prefer tasks where success can be checked by a machine (a failing test that now passes, a proof-of-concept exploit that now fails, a scanner finding that clears).
 4. **Client keeps control.** Code, runners, model credentials and the GitHub App key all live in the client's organisation and cloud.
 5. **One central factory repo per client.** App repos stay untouched; the factory reaches them through the client's GitHub App.
@@ -472,21 +472,18 @@ On AWS, self-hosted runners can be CodeBuild-hosted GitHub Actions runners or Ac
 
 ## 12. Model providers
 
-Configured in `factory.yml → model`:
+Configured in `factory.yml → models` as **roles**, each pointing at a provider in the client's own account:
 
 ```yaml
-model:
-  provider: bedrock            # bedrock | vertex | anthropic | openai-compatible
-  region: us-east-1
-  auth: oidc                   # oidc (recommended) | secret
-  role_arn_secret: FACTORY_AWS_ROLE_ARN
-  models:
-    planner: <strong model id>     # spec, design, pentest planning
-    worker:  <fast model id>       # coding slices, scans triage
+models:
+  writer:   { provider: bedrock, region: eu-west-1, model: "<strong model>", auth: oidc, role_arn_secret: FACTORY_AWS_ROLE_ARN }
+  reviewer: { provider: azure-openai, deployment: "<model from a different vendor>" }
+  cheap:    { provider: openai-compatible, endpoint_secret: QWEN_ENDPOINT, model: qwen3-coder }
+  caps: { per_task_usd: 15, per_feature_usd: 80 }
 ```
 
+- Bundles ask for `planner` or `worker` (BUNDLES.md): `planner` uses **writer**; `worker` starts on **cheap** and escalates to **writer** after a failed attempt. The `review` bundle uses **reviewer**, which a company rule can require to be a different vendor from the writer (§19.6).
 - **OIDC** (`aws-actions/configure-aws-credentials`) means no long-lived cloud keys in GitHub.
-- **Two model roles** (planner, worker) let clients balance quality and cost.
 - Model calls go from the runner directly to the client's provider; we never proxy them.
 
 ---
@@ -585,7 +582,127 @@ Results are written to `factory-data/metrics/`, shown in the UI, and summarised 
 ## 18. What is deliberately not in v1
 
 - No custom backend or database.
-- No auto-merge, ever, in app repos.
+- No automatic promotion of autonomy: a person always approves moving a kind of work up; only demotion is automatic.
+- No GitLab support (ADR-017).
 - No production pen testing.
 - No air-gapped / GHES package (shape supports it; build when a client pays for it).
 - No multi-tenant hosted service run by us.
+
+---
+
+## 19. Governance and operations features
+
+These features come from the dashboard prototype (`lumen-factory-ui/`) and are mapped screen by screen in [UI-FEATURE-MAP.md](UI-FEATURE-MAP.md). All of them stay GitHub-native: configuration in `factory.yml`, state in issues and the `factory-data` branch, work in workflows, enforcement in GitHub rulesets, environments and the client's own cloud permissions.
+
+### 19.1 Autonomy ladder, gates and track record
+
+Each app has an **autonomy mode**:
+
+| Mode | What the factory does | What it opens |
+|---|---|---|
+| **Watch** | Works every item on the side and keeps its specs and diffs as workflow artifacts; a weekly report compares them with what the team actually shipped | Nothing in app repos |
+| **Propose** | Posts specs and draft fixes as comments on the Jira issue / work item | Nothing; people open the PRs |
+| **Open PRs** (default) | Opens PRs that stop at every gate | PRs |
+| **Pass on its own** | Like Open PRs, but named **kinds of work** with a clean record may pass code review without a person | PRs, some merged by the factory |
+
+```mermaid
+flowchart LR
+    W["Watch<br/>opens nothing"] -->|"person approves<br/>(30-day report)"| P["Propose<br/>comments only"]
+    P -->|"person approves"| O["Open PRs<br/>every gate signed"]
+    O -->|"person approves per kind of work<br/>after N clean changes"| A["Pass on its own<br/>for that kind only"]
+    A -->|"automatic on revert,<br/>deleted test or failed spot check"| O
+```
+
+**Kinds of work** (from intake classification): dependency patch, dependency major, broken CI, bug fix with a failing test, scanner fix, refactoring, feature. Each kind is tracked separately for **normal code** and **critical code** (`apps[].critical_paths`).
+
+**Track record.** The reconciler keeps `factory-data/track-record/<app>.json`: for each kind × code class, the number of *consecutive clean changes*. A change is clean when it merged, was not reverted within 30 days, had no slop-guard block, kept every existing test, and passed any spot check. A revert, a deleted or weakened test, or a failed spot check **resets the count to zero and immediately demotes** that kind back to "needs review".
+
+**Promotion is never automatic.** When a kind reaches its threshold (default 50), the reconciler opens a **control-change PR** on `factory.yml` ("Let bug fixes with a failing test pass code review on their own — 52 clean in a row"). It needs the approvers named for that app's controls (CODEOWNERS on the app's config section, e.g. product owner + AppSec). Company rules can forbid some promotions entirely (e.g. features always reviewed).
+
+**Gates** per app (`apps[].gates`): spec approval, code review, release, production action — each with signers, exceptions ("every change stops here, except dependency updates, CI fixes…"), second-signer rules for critical code, a backup signer and an escalation time. Presets: **Strict** (everything stops at code review and release) and **Standard** (dependency updates and CI fixes skip spec approval from day one).
+
+**Spot checks.** A configurable share of auto-passed changes (e.g. 1 in 10 normal, 1 in 5 for higher-risk kinds) becomes a `type:spot-check` item assigned to a reviewer. A failed spot check demotes the kind and opens a fix item.
+
+**Escalation.** If a gate request waits longer than `escalate_after` working hours, the reconciler re-requests review from the backup signer and notifies them. **Nothing is ever approved by timing out.**
+
+### 19.2 How gates are enforced in GitHub
+
+| Gate | Enforced by |
+|---|---|
+| Spec approval | Factory repo branch protection on `specs/**` + CODEOWNERS per app |
+| Code review | Two **rulesets** on each app repo's default branch (below) |
+| Release | Environment `production` with required reviewers |
+| Production action | Environment `production-ops` with required reviewers (on-call SRE resolved from PagerDuty, or a named team) |
+
+**App repo rulesets:**
+
+1. **`factory-checks`** — required status checks (CI, slop-guard, verify, hidden tests, scans). **No bypass for anyone**, including the factory App.
+2. **`human-review`** — required approvals (1, or 2 via CODEOWNERS on critical paths), dismiss stale approvals. **Bypass list:** the factory App, only when the app's mode is *Pass on its own*.
+
+When a change qualifies for auto-pass, a separate **merge job** (no model, deterministic policy code, its own narrowed token) evaluates the rules again from config and track record, writes the decision into the receipt, and merges. Required checks still apply because `factory-checks` has no bypass. Apps that want GitHub itself to guarantee "a person always reviews" simply keep the App off the `human-review` bypass list; the factory then cannot auto-pass there even by mistake.
+
+A PR labelled `hold-for-review` (from the dashboard's **Hold for review**) is never auto-passed.
+
+### 19.3 Hidden tests (holdout repo)
+
+- Each client has a private **holdout repo**, e.g. `acme-factory-holdouts`, with one folder per app and per suite (`payments-api/refunds/…`), each with an `OWNERS` file.
+- **Agents never see it.** Agent jobs mint App tokens with `repositories:` that exclude the holdout repo, and the sandbox has no route to it. Only the `verify` job — which runs after the agent's job has finished and has no model in it — checks out the holdouts and runs them against the built change.
+- Failures send the item back to build with a **generic** message for the agent ("a hidden test about JPY partial refunds failed") and the full assertion visible only to people in the dashboard. This keeps the hidden tests from being learned and gamed.
+- The QA team manages suites from the dashboard (PRs on the holdout repo). The `qa` bundle can draft starter tests from the API spec into a holdout PR, from a job that has no access to app repos' write paths.
+- Stats (suite pass rates, bugs caught) go to `factory-data/qa/<app>.json`.
+
+### 19.4 Connections, deployments and production operations
+
+**Connections** are declared per app (`apps[].connections`): Jira project, Argo CD apps, Kubernetes namespace, scanners, Sentry, Grafana, PagerDuty, AWS account, LaunchDarkly. Each has a non-secret config entry and a credential in secrets (or an OIDC role). The **"factory may"** column is enforced by that credential's own permissions in the tool (e.g. Argo CD read-only token for production, a deploy-repo-only token for staging), not by instructions.
+
+**Ops runner.** Tools inside the client's network are reached only from a self-hosted runner labelled `factory-ops` (no model runs on it, except the read-only `investigate` bundle). Three workflows use it:
+
+| Workflow | What it does |
+|---|---|
+| `factory-ops-sync` (every 2–5 min) | Reads Argo CD (apps, sync, health, versions, Rollouts canary steps), Grafana canary metrics, PagerDuty incidents and on-call, Sentry new issues → writes `factory-data/deployments/<app>.json`, `incidents/<app>.json`; creates bug items from Sentry |
+| `factory-ops` (dispatch) | Performs an approved **runbook action**: pause or roll back a canary, restart pods, scale, switch a feature flag. Jobs use environment `production-ops`, so the right people must approve each run. Actions marked "agent" in config (e.g. roll back, restart) can run without approval only if they passed their drill |
+| `factory-drills` (schedule) | Runs each runbook action against staging and records pass/fail and date; an action whose drill fails loses its "agent may do this" status |
+
+**Incidents.** When PagerDuty opens an incident, `investigate` (read-only access to logs and metrics) writes an analysis and suggests runbook actions as buttons; each button dispatches `factory-ops` and needs approval. "Delete data or backups" and similar are **never** possible because the runner's cloud role has no such permission.
+
+**Production deploys** stay with the client's own GitOps: the release gate's approval lets the release workflow open/merge a PR in the deploy repo (or tag a release) and Argo CD applies it. Agents hold no production credentials.
+
+### 19.5 Receipts, activity log and audit evidence
+
+**Receipt per change** (`receipts/<app>/<pr>.json` on `factory-data`, also summarised in a PR comment):
+
+- what was asked for and who approved the spec,
+- which model wrote it and where it ran (e.g. Bedrock eu-west-1), which model reviewed it (vendor),
+- tests run, hidden tests passed, scans, slop-guard result,
+- what the agent could reach (repos, branch, network, secrets: none) and token expiry,
+- cost vs cap, duration,
+- the gate decision: who signed, or which auto-pass rule applied and who approved that rule,
+- **build provenance attestation** (`actions/attest-build-provenance`) for the built artifact.
+
+**Activity log**: every gate decision, agent action (including refused access requests and removed hidden instructions) and rule change is appended to `factory-data/activity/<yyyy-mm>.jsonl`. The `factory-data` branch is protected by a ruleset: no force pushes, no deletions, only the factory App may push. Each entry carries the previous entry's hash, so edits are detectable. GitHub's organisation audit log is a second, independent record.
+
+**Evidence export**: dispatch `factory-evidence` (apps, period, sections: gate decisions and spot checks, test and scan results, build signatures, full agent transcripts) → a zip artifact, optionally uploaded to the client's S3 bucket. Maps to SOC 2 change-management evidence.
+
+### 19.6 Models
+
+```yaml
+models:
+  writer:   { provider: bedrock, model: "<claude-model-id>" }       # specs, features, security fixes
+  cheap:    { provider: openai-compatible, endpoint_secret: QWEN_URL, model: qwen3-coder }  # first try on simple work
+  reviewer: { provider: azure-openai, model: "<other-vendor-model>" } # code review by a different vendor
+```
+
+- **Different vendor for review** is a company rule option: the `review` bundle refuses to run with the same vendor that wrote the change.
+- **Escalation**: simple kinds of work start on `cheap`; after a failed attempt the runner switches to `writer` and records the switch in the run's check run and the receipt.
+- **Caps** per task and per kind (e.g. $15 per task, $80 per feature) and a monthly cap.
+
+### 19.7 Agent safety
+
+- **Untrusted text**: intake strips hidden instructions (invisible characters, HTML comments, "ignore previous instructions"-style blocks) from Jira/issue/Sentry text, keeps the original for people, and logs each removal.
+- **Secrets scrubbed before reading**: the runner runs a secret scan on the checkout and removes `.env*`, key files and anything flagged before the agent starts; the agent sees zero secrets.
+- **Sandbox network**: build jobs run with egress limited to package mirrors and the model endpoint (self-hosted runners with network policy for clients who require it).
+- **Refusals are recorded**: a tool call outside the bundle's allowlist is denied and logged to the activity log.
+
+### 19.8 Stop the line
+
+The dashboard's **Stop the line** sets the factory repo's Actions variable `FACTORY_STOP=1` (`PATCH /repos/{o}/{r}/actions/variables/FACTORY_STOP`) and cancels every running factory workflow run. Every workflow's first step, and the bundle runner between agent steps, checks the variable and exits. Restarting is the reverse, and is logged. Only factory admins (and the security team, by config) can do it.

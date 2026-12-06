@@ -17,8 +17,13 @@ A "lights-off" factory lets agents ship code nobody has read. Current models are
 | 1. Spec approval | Product owner / tech lead | "Yes, this is what we want built, and this is how." |
 | 2. Code review & merge | Engineers (existing code owners) | "This code is correct and maintainable." |
 | 3. Release approval | Release manager | "This goes to production now." |
+| 4. Production action | SRE on call | "Yes, roll back / restart / switch over now." |
 
 Everything between the gates is automated.
+
+**Autonomy is earned, never assumed.** Each application starts in **Watch** (the factory works on the side and reports what it would have done), then **Propose**, then **Open PRs** (every gate signed by a person). Only after a kind of low-risk work — dependency patches, CI fixes, bug fixes that come with a failing test — has a long clean record, and a named person agrees, may that kind pass code review on its own. A revert or a deleted test drops it straight back. Features and critical code are always reviewed.
+
+The factory also keeps **hidden tests** the agents never see, scrubs secrets before an agent reads any code, gives every change a **receipt** an auditor can read, and has a single **Stop the line** switch.
 
 ## How it works (in five steps)
 
@@ -52,7 +57,7 @@ Monorepo or twenty microservices — it is the same factory repo; a microservice
 
 ## One dashboard for everything
 
-Each factory has a dashboard on GitHub Pages. From it you can set the factory up, raise requests, read and approve specs, review and merge code across all repos, run scans and pen tests, triage findings, approve releases, roll back, change settings and see the metrics. It has no server of its own. You sign in with the **same GitHub App** the factory uses ("Sign in with Acme Factory"), so the dashboard acts *as you*: you can only do what you are already allowed to do in GitHub, and GitHub records every approval under your name. The agents use that same App *as itself* inside workflows to write specs and code.
+Each factory has a dashboard on GitHub Pages, built to the design of the clickable prototype in `lumen-factory-ui/`. From it you can see every application's line, sign everything assigned to you, review PRs with their receipts, watch live agent runs (and pause, take over or stop them), manage hidden tests, fix security findings, follow canaries and incidents, approve releases and production actions, connect tools, set each app's gates and autonomy, add new applications, export audit evidence, and stop the line. It has no server of its own. You sign in with the **same GitHub App** the factory uses ("Sign in with Acme Factory"), so the dashboard acts *as you*: you can only do what you are already allowed to do in GitHub, and GitHub records every approval under your name. The agents use that same App *as itself* inside workflows to write specs and code.
 
 ```mermaid
 flowchart LR
@@ -80,6 +85,11 @@ A **bundle** is a packaged, versioned team of agents for one job: their instruct
 | `sec-fix` | Turn a finding's proof into a regression test, then patch |
 | `release` | Write release notes and trigger the deployment |
 | `report` | Weekly metrics: merge rate, rework, time to fix |
+| `review` | A second opinion from a different model vendor on every PR |
+| `merge` | No model: merges only the kinds of work a person allowed to pass on their own |
+| `qa` | Drafts hidden tests for the QA team |
+| `investigate` | Analyses incidents and suggests runbook actions for people to approve |
+| `onboard` | Readiness scan when a new application joins |
 
 Bundles are swappable. A client can pin versions, replace one with their own, or add new ones (for example, our pipeline-migration bundle).
 
@@ -95,11 +105,13 @@ Bundles are swappable. A client can pin versions, replace one with their own, or
 | Document | What's in it |
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Every component in depth: repos, GitHub App, workflows, state model, bundle runtime, UI, runners, models, security |
+| [docs/UI-FEATURE-MAP.md](docs/UI-FEATURE-MAP.md) | Every feature of the clickable prototype (`lumen-factory-ui/`) and how the Pages dashboard delivers it |
 | [docs/DASHBOARD.md](docs/DASHBOARD.md) | The Pages dashboard: how to use it (walkthrough), sign-in with the factory App, every screen and action, roles, security, build order |
 | [docs/BUNDLES.md](docs/BUNDLES.md) | Bundle format and every bundle's inputs, outputs, tools and guardrails |
 | [docs/FLOWS.md](docs/FLOWS.md) | Flowcharts and sequence diagrams for every flow |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decision records: what we chose, the alternatives, and what is still open |
 | [docs/PLAN.md](docs/PLAN.md) | Phased build plan with exit criteria, metrics and risks |
+| [docs/SELF-RUNNING.md](docs/SELF-RUNNING.md) | December 2026 update: sensors create work orders, proof gate, closest competing products |
 | [docs/CLIENT-SETUP.md](docs/CLIENT-SETUP.md) | Step-by-step onboarding for a client |
 | [examples/](examples/) | Example `factory.yml`, workflows, bundle manifest, issue template, GitHub App manifest, sign-in helper, pen-test authorization |
 | [diagrams/](diagrams/) | Every diagram from the docs as a standalone SVG, for slides and sharing |
@@ -117,4 +129,7 @@ Bundles are swappable. A client can pin versions, replace one with their own, or
 | **Gate** | A human approval point (spec, merge, release) |
 | **Factory App** | The client's private GitHub App: agents use it as themselves; people sign in to the dashboard with it |
 | **Sign-in helper** | A tiny function in the client's cloud that completes "Sign in with the factory App" |
-| **Lights-on** | Humans read and approve the code; agents never merge or release on their own |
+| **Lights-on** | People sign the gates; autonomy for a kind of work is earned from its record and granted by a person |
+| **Autonomy mode** | Watch · Propose · Open PRs · Pass on its own, set per application |
+| **Hidden tests** | Tests kept in a separate repo the agents cannot read, run after the agent finishes |
+| **Receipt** | Per-change record: who asked, which model wrote and reviewed it, tests, scans, access, cost, who signed |
