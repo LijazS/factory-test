@@ -9,6 +9,7 @@ This repo holds the design and clickable prototype for **Lumen Factory**: a "lig
 Current direction (December 2026):
 - **Self-running.** Sensors (security alerts, failed runs, issues, a nightly check) create work orders; people can also place orders from the dashboard. See `software-factory/docs/SELF-RUNNING.md`.
 - **Simple shape.** One GitHub App, a factory repo per client, work runs in the client's GitHub Actions with their own model keys, memory in files and issues, a GitHub Pages dashboard as the factory floor.
+- **Packaged per organisation.** Each client creates a private GitHub App from our manifest, makes a factory repo from `factory-template`, keeps a private copy of the engine pinned to a version (e.g. `v1.4.0`), adds model keys as secrets and turns on Pages; a small sign-in helper serves the dashboard. One factory repo per org or product line, connected to many app repos. Details: `software-factory/docs/CLIENT-SETUP.md`, `ARCHITECTURE.md` §3 and §7, `DECISIONS.md`.
 - **Proof on every change.** Each order ends with evidence a person can check without reading code.
 
 There is no product code yet: this is docs, diagrams, examples and a static HTML prototype.
