@@ -85,3 +85,44 @@ Outputs as above.
 ## 9. `check-permission` action
 
 Input: `actor`, `token`. Passes only when the actor has admin, maintain or write on the repo; otherwise fails the job with a clear message.
+
+---
+
+# Phase 3 contracts (multi-repo, App, reconciler)
+
+## 10. Tokens (ADR-031)
+
+Every engine job that writes gets a token from the client's own App with `actions/create-github-app-token`, scoped to the repos and permissions that job needs (`repositories:` + `permission-*` inputs). Secrets have fixed names `FACTORY_APP_ID` and `FACTORY_APP_PRIVATE_KEY` (callers pass `secrets: inherit`). When `FACTORY_APP_ID` is empty the job falls back to `GITHUB_TOKEN`, which only reaches the factory repo (Phase 2 behaviour, ADR-030); a target outside the factory repo then ends `needs_human` with reason "GitHub App not installed".
+
+## 11. Multi-repo build
+
+- `resolve` job outputs a JSON list of target repos for the work item's app (`apps[].repos[].name`, plus per-repo `stack`/`build`/`test`/`lint`).
+- `build` runs as a matrix, one leg per repo (`fail-fast: false`). Each leg checks out its repo into the workspace, runs `dev`/`bugfix` with input `repo` set, and publishes one `code-pr` to that repo. Spec slices may carry `repo: <owner/name>`; a leg builds only the slices for its repo (slices without `repo` belong to every repo when the app has one repo, else to the first repo). A leg with no slices exits `success` with no PR.
+- `link` job (after the matrix): collects `{repo, pr_number, pr_url}` from every leg (artifacts `pr-<n>.json`), writes status meta `prs: ["owner/repo#n", ...]`, and edits each PR body's `<!-- factory:siblings -->…<!-- /factory:siblings -->` block with links to the others.
+- **Draft until all green:** with more than one PR, every PR is opened as draft. The reconciler marks them ready only when every sibling has all check runs completed with success/neutral/skipped. Shadow mode never marks ready.
+
+## 12. `reconcile` (engine-reconcile.yml, every 10 minutes + `workflow_dispatch` "Refresh")
+
+For each open issue with a `stage:` label in building, reviewing, deploying:
+1. Read Bot status meta. `prs` entries are `owner/repo#n` or bare numbers (factory repo).
+2. Any PR closed without merge → `stage:needs-human` overlay, reason "PR closed without merge".
+3. Multi-PR draft set all green (§11) and `policies.mode` ≠ shadow → mark each ready; stage `reviewing`.
+4. All PRs merged → stage `deploying`, meta `merged_shas: {"owner/repo": sha}`. If the app has no `version_url`, go straight to `done` and close the issue as completed.
+5. In `deploying` with `apps[].version_url`: GET it (5 s timeout, no auth); the body (text or JSON field `version`/`sha`/`commit`) contains every merged sha's first 7 chars → stage `done`, close the issue.
+6. **Stuck:** no status-comment update for longer than `schedules.stuck_hours` (default 24) in an active stage (intake, spec-drafting, building, fixing) → needs-human, reason "No progress for N hours".
+Each transition goes through `set-status` (one status comment, labels), and appends an activity record (§14). Reconcile never runs bundles and never changes code. Paused mode: reconcile still reads but makes no changes.
+
+## 13. `review` bundle (engine-review.yml)
+
+Runs on factory PRs (`pull_request` opened/synchronize on head branches `factory/*`; dispatchable with `pr`). Uses runtime from `models.review` (`{runtime, model}`); the default config points at a different vendor than the builder. Inputs: `repo`, `pr`, `diff_path`, `spec_dir`. Output `result.json` with `outputs.verdict` (`approve` | `comment` | `request_changes`), `outputs.review_body`, `outputs.findings` ([{path, line, severity, message}]). `publish` kind `review` posts one PR review as **COMMENT** (the factory never approves its own work; humans approve), with findings as inline comments where the line is in the diff. A `request_changes` verdict adds `stage:needs-human` only when a finding has severity `high`.
+
+## 14. Receipts and activity log (`record-activity` action)
+
+Branch `factory-data` in the factory repo (orphan, created on first write via the Git data API). Files:
+- `activity/YYYY-MM.jsonl`: one line per event `{ts, issue, event, stage_from, stage_to, actor, run_url, detail}`.
+- `receipts/<issue>/<run_id>.json`: one per bundle run that produced a PR: `{issue, repo, pr, bundle, bundle_version, runtime, model, cost_usd, duration_s, checks: [{name, passed}], parent_sha, head_sha, run_url, created_at}`.
+Writes retry 3 times on a ref conflict (re-read, re-append). The dashboard reads these files (§15).
+
+## 15. Dashboard v1 (gates)
+
+Writes go straight to the GitHub REST API with the signed-in user's token; the dashboard never triggers a write the user can't do themselves. Actions: new request (create issue from the feature/bug form), generate/regenerate spec (comment `/factory spec`), spec comment, spec edit (contents API on the spec branch), approve spec PR (review APPROVE), merge spec PR, revise (comment `/factory revise <text>` on the code PR), approve/merge app PRs, Refresh (dispatch `factory-reconcile.yml`). Runs tab: workflow runs for `factory-*.yml`. Activity tab: reads `factory-data`. Every write asks for confirmation and shows the API error text on failure.

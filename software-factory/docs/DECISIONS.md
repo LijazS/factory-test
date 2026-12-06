@@ -36,6 +36,8 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 028 | Development layout: engine reusable workflows in root `.github/workflows/engine-*.yml`; actions referenced by local path | Decided |
 | 029 | Dashboard v0 is plain HTML and ES modules, no framework or build step | Decided (revisit at v1) |
 | 030 | Phase 2 builds inside the factory repo only; other repos wait for the App in Phase 3 | Decided |
+| 031 | App tokens per job with GITHUB_TOKEN fallback; one PR per repo via a matrix; reconciler owns merge/deploy/stuck transitions | Decided |
+| 032 | Factory review posts COMMENT reviews only; humans approve | Decided |
 
 ---
 
@@ -402,3 +404,17 @@ GitHub-specific code is isolated in `app-token`, `checkout-targets`, `set-status
 **Why.** The deciding reasons.
 **Trade-offs.** What we give up; when to revisit.
 ```
+
+## ADR-031 — Phase 3 shape: per-job App tokens, matrix per repo, reconciler
+
+**Context.** Phase 3 must change several repos for one work item and track merges without app-repo changes.
+**Decision.** Each writing job mints a scoped token from the client's App (`actions/create-github-app-token`), falling back to `GITHUB_TOKEN` when no App is set. Builds run one matrix leg per repo, each opening one PR; a link job ties siblings together. A scheduled `reconcile` workflow moves items through reviewing, deploying and done, marks draft sets ready when all green, and flags stuck items. Details: engine CONTRACTS.md §10–§14.
+**Why.** Keeps each run small and independent; state changes in one place; no webhooks or servers.
+**Trade-offs.** Up to 10 minutes of lag on transitions (Refresh button helps). Cross-repo slices need a `repo:` tag in the spec.
+
+## ADR-032 — Factory reviews never approve
+
+**Context.** A second model reviews every factory PR.
+**Decision.** The review bundle posts COMMENT reviews only. Approval and merge stay with humans (or with branch-protection rules the client sets).
+**Why.** Keeps the human gate honest and avoids one bot approving another's work.
+**Trade-offs.** Humans still click approve even on trivial changes.
