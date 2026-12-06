@@ -5,12 +5,14 @@ on:
     paths:
       - 'factory-dev/engine/**'
       - '.github/workflows/engine-*.yml'
+      - '.github/workflows/factory-*.yml'
       - '.github/workflows/ci-engine.yml'
   push:
     branches: [main]
     paths:
       - 'factory-dev/engine/**'
       - '.github/workflows/engine-*.yml'
+      - '.github/workflows/factory-*.yml'
       - '.github/workflows/ci-engine.yml'
 
 permissions:

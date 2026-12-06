@@ -1,5 +1,5 @@
 name: Set work item status
-description: Set the stage (and type) labels on a factory issue and create or update its single status comment.
+description: Set the stage (and type, and any extra) labels on a factory issue and create or update its single status comment.
 
 inputs:
   issue:
@@ -16,6 +16,9 @@ inputs:
     default: ""
   meta:
     description: Optional JSON object string merged into the metadata stored in the status comment.
+    default: ""
+  labels:
+    description: Optional comma-separated extra label names to add, for example app:shop,tier:1 or stage:needs-human. Missing ones are created (neutral color unless a factory label). A new app:* or tier:* value replaces the old one.
     default: ""
   github-token:
     description: Token used to edit labels and comments.
@@ -34,6 +37,7 @@ runs:
         TYPE: ${{ inputs.type }}
         MESSAGE: ${{ inputs.message }}
         META: ${{ inputs.meta }}
+        LABELS: ${{ inputs.labels }}
       with:
         github-token: ${{ inputs.github-token }}
         script: |

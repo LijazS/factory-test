@@ -40,6 +40,24 @@ test('planLabels rejects unknown stage and type', () => {
   assert.throws(() => s.planLabels([], 'blocked'), /Unknown stage/);
 });
 
+test('parseExtraLabels trims, drops blanks and duplicates, checks factory labels', () => {
+  assert.deepStrictEqual(s.parseExtraLabels(' app:shop, tier:1,,app:shop '), ['app:shop', 'tier:1']);
+  assert.deepStrictEqual(s.parseExtraLabels(''), []);
+  assert.deepStrictEqual(s.parseExtraLabels(undefined), []);
+  assert.deepStrictEqual(s.parseExtraLabels('stage:needs-human,type:bug'), ['stage:needs-human', 'type:bug']);
+  assert.throws(() => s.parseExtraLabels('stage:nope'), /Unknown factory label/);
+  assert.throws(() => s.parseExtraLabels('type:nope'), /Unknown factory label/);
+  assert.throws(() => s.parseExtraLabels('x'.repeat(51)), /Invalid label name/);
+});
+
+test('planExtraLabels adds missing labels and replaces app:* and tier:* values', () => {
+  assert.deepStrictEqual(s.planExtraLabels(['app:old', 'tier:2', 'bug'], ['app:shop', 'tier:2']), {
+    add: ['app:shop'],
+    remove: ['app:old'],
+  });
+  assert.deepStrictEqual(s.planExtraLabels([], ['stage:needs-human']), { add: ['stage:needs-human'], remove: [] });
+});
+
 test('renderComment and parseMeta round trip', () => {
   const meta = { app: 'shop', tier: 1, prs: ['a/b#1'], note: 'a --> b' };
   const body = s.renderComment({
@@ -124,7 +142,7 @@ function fake({ labels = [], comments = [], existingLabels = [] } = {}) {
 }
 
 function withEnv(env, fn) {
-  const keys = ['ISSUE', 'STAGE', 'TYPE', 'MESSAGE', 'META'];
+  const keys = ['ISSUE', 'STAGE', 'TYPE', 'MESSAGE', 'META', 'LABELS'];
   const old = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   for (const k of keys) delete process.env[k];
   Object.assign(process.env, env);
@@ -150,7 +168,7 @@ test('main creates labels, applies them and creates the status comment', async (
   assert.strictEqual(created[0].color, '0e8a16');
   assert.ok(created[0].description);
   assert.deepStrictEqual(named(f.calls, 'addLabels')[0].labels, ['stage:spec-drafting', 'type:feature']);
-  assert.deepStrictEqual(named(f.calls, 'removeLabel').map((c) => c.name), ['stage:intake']);
+  assert.deepStrictEqual(named(f.calls, 'removeLabel').map((c) => c.name), ['stage:intake', 'stage:needs-human']);
   assert.strictEqual(named(f.calls, 'updateComment').length, 0);
   const [created1] = named(f.calls, 'createComment');
   assert.strictEqual(created1.issue_number, 12);
@@ -194,6 +212,14 @@ test('main ignores a status marker pasted by a person', async () => {
   assert.deepStrictEqual(s.parseMeta(created.body), {});
 });
 
+test('main clears needs-human when the update does not ask for it', async () => {
+  const f = fake({ labels: ['stage:intake', 'stage:needs-human'], existingLabels: ['stage:spec-drafting'] });
+  await withEnv({ ISSUE: '8', STAGE: 'spec-drafting' }, () => s.main(f));
+  assert.deepStrictEqual(f.failures, []);
+  const removed = named(f.calls, 'removeLabel').map((c) => c.name);
+  assert.ok(removed.includes('stage:needs-human'));
+});
+
 test('main ignores 404 when removing a label', async () => {
   const f = fake({ labels: ['stage:gone'], existingLabels: ['stage:intake'] });
   await withEnv({ ISSUE: '3', STAGE: 'intake' }, () => s.main(f));
@@ -216,4 +242,37 @@ test('main fails cleanly on bad input', async () => {
     assert.strictEqual(f.failures.length, 1, JSON.stringify(env));
     assert.strictEqual(named(f.calls, 'createComment').length, 0);
   }
+});
+
+test('main applies extra labels, creating missing ones with a neutral color', async () => {
+  const f = fake({
+    labels: ['stage:intake', 'tier:2'],
+    existingLabels: ['stage:needs-human', 'type:feature'],
+  });
+  await withEnv(
+    { ISSUE: '8', STAGE: 'intake', TYPE: 'feature', LABELS: 'type:feature, app:shop,tier:1,stage:needs-human' },
+    () => s.main(f),
+  );
+  assert.deepStrictEqual(f.failures, []);
+  const created = named(f.calls, 'createLabel');
+  assert.deepStrictEqual(created.map((c) => c.name), ['app:shop', 'tier:1']);
+  assert.strictEqual(created[0].color, 'ededed');
+  assert.deepStrictEqual(named(f.calls, 'addLabels')[0].labels, ['type:feature', 'app:shop', 'tier:1', 'stage:needs-human']);
+  assert.deepStrictEqual(named(f.calls, 'removeLabel').map((c) => c.name), ['tier:2']);
+});
+
+test('main creates the stage:needs-human overlay with its factory color', async () => {
+  const f = fake({ labels: ['stage:intake'], existingLabels: [] });
+  await withEnv({ ISSUE: '9', STAGE: 'intake', LABELS: 'stage:needs-human' }, () => s.main(f));
+  assert.deepStrictEqual(f.failures, []);
+  const [created] = named(f.calls, 'createLabel');
+  assert.strictEqual(created.name, 'stage:needs-human');
+  assert.strictEqual(created.color, 'd93f0b');
+});
+
+test('main fails on an unknown stage label in labels input', async () => {
+  const f = fake({ labels: [], existingLabels: ['stage:intake'] });
+  await withEnv({ ISSUE: '1', STAGE: 'intake', LABELS: 'stage:nope' }, () => s.main(f));
+  assert.strictEqual(f.failures.length, 1);
+  assert.strictEqual(named(f.calls, 'createComment').length, 0);
 });
