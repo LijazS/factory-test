@@ -1,9 +1,10 @@
 'use strict';
-// Publishes a bundle result (CONTRACTS.md section 8). Only kind spec-pr for now.
+// Publishes a bundle result (CONTRACTS.md sections 8 and 8.1): kinds spec-pr and code-pr.
 // Files go through the Git data API (blobs, tree, commit, ref); no git push, no gh.
 
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 const SPEC_DIR_RE = /^specs\/[0-9]{4}-[a-z0-9-]+$/;
 const MAX_FILES = 50;
@@ -168,11 +169,203 @@ async function publishSpecPr({ github, context, core, result, issue, env }) {
   core.info(`Spec PR #${pr.number} on ${branch}: ${pr.html_url}`);
 }
 
-const KINDS = { 'spec-pr': publishSpecPr };
+// ---- code-pr (CONTRACTS.md section 8.1) ----
+
+const MAX_CODE_FILES = 300;
+const MAX_CODE_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_PR_BODY = 50000;
+const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const BRANCH_MOVED = 'branch moved; re-run revise from the latest branch head';
+
+// "Fix the Coupon bug!" -> "fix-the-coupon-bug"
+function slugify(text) {
+  const slug = String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/g, '');
+  return slug || 'change';
+}
+
+// SLUG env first, then outputs.slug, then the title. An explicit value must already be a valid slug.
+function pickSlug(envSlug, outputSlug, title) {
+  for (const value of [envSlug, outputSlug]) {
+    if (value === undefined || value === null || value === '') continue;
+    if (typeof value !== 'string' || value.length > 50 || !SLUG_RE.test(value)) {
+      throw new Error(`Invalid slug ${JSON.stringify(value)}: use lowercase letters, digits and single dashes (max 50)`);
+    }
+    return value;
+  }
+  return slugify(title);
+}
+
+function codeBranch(issue, slug) {
+  return `factory/${issue}-${slug}`;
+}
+
+function codePrTitle(type, title, issue) {
+  const t = typeof type === 'string' && /^[a-z][a-z-]{0,19}$/.test(type) ? type : 'feature';
+  return `${t}: ${title} (#${issue})`;
+}
+
+function codePrBody({ issue, prBody, summary }) {
+  const parts = [];
+  if (typeof prBody === 'string' && prBody.trim()) parts.push(prBody.trim().slice(0, MAX_PR_BODY));
+  if (summary) parts.push(summary);
+  parts.push(`Part of #${issue}`);
+  return parts.join('\n\n') + '\n';
+}
+
+// Parses `git status --porcelain -z -uall` output into [{path, deleted}] sorted by path.
+// Entries are "XY path\0"; a rename or copy is "XY new\0old\0". A rename removes the old path.
+function parsePorcelain(output) {
+  const parts = String(output || '').split('\0');
+  const byPath = new Map();
+  let i = 0;
+  while (i < parts.length) {
+    const entry = parts[i++];
+    if (entry.length < 4) continue;
+    const x = entry[0];
+    const y = entry[1];
+    const file = entry.slice(3);
+    if (x === '!' || y === '!') continue; // ignored files
+    if (x === 'R' || y === 'R' || x === 'C' || y === 'C') {
+      const original = parts[i++];
+      if ((x === 'R' || y === 'R') && original) byPath.set(original, { path: original, deleted: true });
+    }
+    byPath.set(file, { path: file, deleted: x === 'D' || y === 'D' });
+  }
+  return [...byPath.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
+}
+
+// False for .claude/ (agent scratch files), .git, absolute paths and anything that leaves the workspace.
+function isPublishablePath(p) {
+  if (!p || p.startsWith('/') || p.includes('\\') || p.includes('\0')) return false;
+  const segments = p.split('/');
+  if (segments.some((s) => s === '' || s === '.' || s === '..' || s === '.git')) return false;
+  if (segments[0] === '.claude') return false;
+  return true;
+}
+
+function git(workspace, args) {
+  return execFileSync('git', args, { cwd: workspace, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+}
+
+// Returns [{path, deleted, mode?, content?}]; content is a Buffer. Throws "bundle produced no changes" when empty.
+function collectChanges(workspace, parentSha) {
+  let top;
+  let head;
+  let output;
+  try {
+    top = fs.realpathSync(git(workspace, ['rev-parse', '--show-toplevel']).trim());
+    head = git(workspace, ['rev-parse', 'HEAD']).trim();
+    output = git(workspace, ['status', '--porcelain', '-z', '-uall']);
+  } catch (e) {
+    throw new Error(`Cannot read the workspace changes with git: ${e.message}`);
+  }
+  if (top !== fs.realpathSync(workspace)) throw new Error('The workspace must be the root of the git repository');
+  if (head !== parentSha) {
+    throw new Error(`Workspace HEAD ${head} is not PARENT_SHA ${parentSha}; the bundle must leave its changes uncommitted`);
+  }
+
+  const changes = parsePorcelain(output).filter((c) => isPublishablePath(c.path));
+  if (changes.length === 0) throw new Error('bundle produced no changes');
+  if (changes.length > MAX_CODE_FILES) throw new Error(`More than ${MAX_CODE_FILES} changed files`);
+
+  for (const c of changes) {
+    if (c.deleted) continue;
+    const abs = path.join(workspace, ...c.path.split('/'));
+    let st;
+    try {
+      st = fs.lstatSync(abs);
+    } catch (e) {
+      throw new Error(`Changed file ${c.path} is missing from the workspace`);
+    }
+    if (st.isSymbolicLink()) {
+      c.mode = '120000';
+      c.content = Buffer.from(fs.readlinkSync(abs));
+    } else if (st.isFile()) {
+      if (st.size > MAX_CODE_FILE_BYTES) throw new Error(`${c.path} is larger than 5 MB`);
+      c.mode = st.mode & 0o111 ? '100755' : '100644';
+      c.content = fs.readFileSync(abs);
+    } else {
+      throw new Error(`${c.path} is not a regular file`); // for example a submodule or a folder
+    }
+  }
+  return changes;
+}
+
+async function publishCodePr({ github, context, core, result, issue, env }) {
+  const repo = context.repo;
+  if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('result must be a JSON object');
+  if (result.status !== 'success') {
+    throw new Error(`Nothing to publish: result status is "${result.status}", expected "success"`);
+  }
+  if (!/^[0-9a-f]{40}$/.test(env.parentSha || '')) {
+    throw new Error('PARENT_SHA is required: the 40-character workspace HEAD the bundle started from');
+  }
+  const outputs = result.outputs && typeof result.outputs === 'object' ? result.outputs : {};
+  const title = outputs.title || env.title || 'work item';
+  const slug = pickSlug(env.slug, outputs.slug, title);
+  const branch = codeBranch(issue, slug);
+  const prTitle = codePrTitle(env.type, title, issue);
+
+  // Nothing is written to GitHub until the changes are known to be valid.
+  const changes = collectChanges(env.workspace, env.parentSha);
+  const base = env.base || (await github.rest.repos.get({ ...repo })).data.default_branch;
+
+  const parent = await github.rest.git.getCommit({ ...repo, commit_sha: env.parentSha });
+  const tree = [];
+  for (const c of changes) {
+    if (c.deleted) {
+      tree.push({ path: c.path, mode: '100644', type: 'blob', sha: null });
+      continue;
+    }
+    const blob = await github.rest.git.createBlob({ ...repo, content: c.content.toString('base64'), encoding: 'base64' });
+    tree.push({ path: c.path, mode: c.mode, type: 'blob', sha: blob.data.sha });
+  }
+  const newTree = await github.rest.git.createTree({ ...repo, base_tree: parent.data.tree.sha, tree });
+  const commit = await github.rest.git.createCommit({
+    ...repo,
+    message: prTitle,
+    tree: newTree.data.sha,
+    parents: [env.parentSha],
+  });
+
+  // Never force: if the branch moved since the bundle started, a person or another run changed it.
+  try {
+    if (await refExists(github, repo, `heads/${branch}`)) {
+      await github.rest.git.updateRef({ ...repo, ref: `heads/${branch}`, sha: commit.data.sha, force: false });
+    } else {
+      await github.rest.git.createRef({ ...repo, ref: `refs/heads/${branch}`, sha: commit.data.sha });
+    }
+  } catch (e) {
+    if (e.status === 422) throw new Error(BRANCH_MOVED);
+    throw e;
+  }
+
+  const pr = await openOrUpdatePr({
+    github,
+    repo,
+    base,
+    branch,
+    title: prTitle,
+    body: codePrBody({ issue, prBody: outputs.pr_body, summary: result.summary }),
+    draft: env.draft,
+  });
+
+  core.setOutput('pr_number', String(pr.number));
+  core.setOutput('pr_url', pr.html_url);
+  core.setOutput('branch', branch);
+  core.info(`Code PR #${pr.number} on ${branch}: ${pr.html_url} (${changes.length} files)`);
+}
+
+const KINDS = { 'spec-pr': publishSpecPr, 'code-pr': publishCodePr };
 
 async function main({ github, context, core }) {
   try {
-    const { RESULT, KIND, ISSUE, TITLE, BASE, DRAFT, GITHUB_WORKSPACE } = process.env;
+    const { RESULT, KIND, ISSUE, TITLE, BASE, DRAFT, GITHUB_WORKSPACE, PARENT_SHA, SLUG, TYPE } = process.env;
     const handler = KINDS[KIND || 'spec-pr'];
     if (!handler) throw new Error(`Unknown kind "${KIND}". Supported: ${Object.keys(KINDS).join(', ')}`);
     if (!/^[1-9][0-9]*$/.test(ISSUE || '')) throw new Error(`issue must be a positive integer, got "${ISSUE}"`);
@@ -192,11 +385,34 @@ async function main({ github, context, core }) {
       core,
       result,
       issue: Number(ISSUE),
-      env: { workspace, title: TITLE || '', base: BASE || '', draft: DRAFT === 'true' },
+      env: {
+        workspace,
+        title: TITLE || '',
+        base: BASE || '',
+        draft: DRAFT === 'true',
+        parentSha: PARENT_SHA || '',
+        slug: SLUG || '',
+        type: TYPE || '',
+      },
     });
   } catch (e) {
     core.setFailed(e.message);
   }
 }
 
-module.exports = { validateResult, branchFor, prTitle, prBody, listSpecFiles, main };
+module.exports = {
+  validateResult,
+  branchFor,
+  prTitle,
+  prBody,
+  listSpecFiles,
+  slugify,
+  pickSlug,
+  codeBranch,
+  codePrTitle,
+  codePrBody,
+  parsePorcelain,
+  isPublishablePath,
+  collectChanges,
+  main,
+};

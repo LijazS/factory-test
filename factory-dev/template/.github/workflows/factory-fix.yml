@@ -1,0 +1,37 @@
+# Started by intake (workflow_dispatch), by hand, or by "/factory revise" on a factory/<issue>-<slug> pull request of a fix.
+name: factory-fix
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Issue number to fix (bug, vulnerability or pen-test finding)
+        type: string
+        required: true
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  fix:
+    # The engine skips a revise on a pull request that is not a fix.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/factory revise'))
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+    uses: acme/factory-engine/.github/workflows/fix.yml@v1
+    with:
+      issue_number: ${{ inputs.issue_number || '' }}
+      mode: ${{ github.event_name == 'issue_comment' && 'revise' || 'build' }}
+      pr_number: ${{ github.event_name == 'issue_comment' && github.event.issue.number || '' }}
+      # Dispatch already needs write access; a comment can come from anyone, so the engine checks the commenter.
+      requested_by: ${{ github.event_name == 'issue_comment' && github.actor || '' }}
+      review_comments: ${{ github.event_name == 'issue_comment' && github.event.comment.body || '' }}
+    secrets: inherit

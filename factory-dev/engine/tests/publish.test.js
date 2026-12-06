@@ -219,3 +219,287 @@ test('main fails cleanly on bad input and writes nothing', async () => {
     assert.strictEqual(named(f.calls, 'pulls.create').length, 0);
   }
 });
+
+// ---- code-pr ----
+
+const { execFileSync } = require('child_process');
+
+test('parsePorcelain reads added, modified, deleted, untracked and renamed entries', () => {
+  const out = [
+    '?? new.txt',
+    ' M mod.txt',
+    ' D gone.txt',
+    'D  staged-gone.txt',
+    'R  new-name.txt',
+    'old-name.txt',
+    'A  added.txt',
+    'MM both.txt',
+    '?? dir/inner file.txt',
+    '',
+  ].join('\0');
+  assert.deepStrictEqual(p.parsePorcelain(out), [
+    { path: 'added.txt', deleted: false },
+    { path: 'both.txt', deleted: false },
+    { path: 'dir/inner file.txt', deleted: false },
+    { path: 'gone.txt', deleted: true },
+    { path: 'mod.txt', deleted: false },
+    { path: 'new-name.txt', deleted: false },
+    { path: 'new.txt', deleted: false },
+    { path: 'old-name.txt', deleted: true },
+    { path: 'staged-gone.txt', deleted: true },
+  ]);
+  assert.deepStrictEqual(p.parsePorcelain(''), []);
+});
+
+test('parsePorcelain keeps the original of a copy and skips ignored entries', () => {
+  const out = ['C  copy.txt', 'orig.txt', '!! ignored.log', ''].join('\0');
+  assert.deepStrictEqual(p.parsePorcelain(out), [{ path: 'copy.txt', deleted: false }]);
+});
+
+test('isPublishablePath skips .claude, .git and anything outside the workspace', () => {
+  for (const ok of ['a.txt', 'src/a.js', '.github/workflows/x.yml', '.claudefile', 'x/.claude/y']) {
+    assert.ok(p.isPublishablePath(ok), ok);
+  }
+  for (const bad of ['.claude/agents/a.md', '.claude', '.git/config', '../x', 'a/../../x', '/etc/passwd', '', 'a//b', 'a\\b']) {
+    assert.ok(!p.isPublishablePath(bad), bad);
+  }
+});
+
+test('slug, branch, title and body helpers', () => {
+  assert.strictEqual(p.slugify('Add Coupon codes!'), 'add-coupon-codes');
+  assert.strictEqual(p.slugify('!!!'), 'change');
+  assert.ok(p.slugify('x'.repeat(100)).length <= 40);
+  assert.strictEqual(p.pickSlug('from-env', 'from-out', 'T'), 'from-env');
+  assert.strictEqual(p.pickSlug('', 'from-out', 'T'), 'from-out');
+  assert.strictEqual(p.pickSlug('', undefined, 'My Title'), 'my-title');
+  assert.throws(() => p.pickSlug('Bad Slug', undefined, 'T'), /Invalid slug/);
+  assert.throws(() => p.pickSlug('a/../b', undefined, 'T'), /Invalid slug/);
+  assert.strictEqual(p.codeBranch(12, 'coupons'), 'factory/12-coupons');
+  assert.strictEqual(p.codePrTitle('bug', 'Fix it', 3), 'bug: Fix it (#3)');
+  assert.strictEqual(p.codePrTitle('', 'Fix it', 3), 'feature: Fix it (#3)');
+  assert.strictEqual(p.codePrTitle('Bad Type', 'Fix it', 3), 'feature: Fix it (#3)');
+  const body = p.codePrBody({ issue: 12, prBody: '## What changed\n- x', summary: 'Done.' });
+  assert.match(body, /## What changed/);
+  assert.match(body, /Done\./);
+  assert.match(body, /Part of #12\n$/);
+  assert.strictEqual(p.codePrBody({ issue: 4, prBody: undefined, summary: '' }), 'Part of #4\n');
+});
+
+const PARENT_TREE = 'parent-tree';
+
+function sh(cwd, ...args) {
+  return execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd, encoding: 'utf8' }).trim();
+}
+
+// A git repo with one commit: a.txt, b.txt, dir/c.sh (executable).
+function tempRepo() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'publish-code-'));
+  sh(root, 'init', '-q');
+  fs.writeFileSync(path.join(root, 'a.txt'), 'a\n');
+  fs.writeFileSync(path.join(root, 'b.txt'), 'b\n');
+  fs.mkdirSync(path.join(root, 'dir'));
+  fs.writeFileSync(path.join(root, 'dir', 'c.sh'), '#!/bin/sh\n', { mode: 0o755 });
+  sh(root, 'add', '-A');
+  sh(root, 'commit', '-q', '-m', 'init');
+  return { root, sha: sh(root, 'rev-parse', 'HEAD') };
+}
+
+function fakeCode({ branchExists = false, refError = null, openPrs = [] } = {}) {
+  const calls = [];
+  const rec = (name, fn) => async (args) => {
+    calls.push([name, args]);
+    return fn ? fn(args) : {};
+  };
+  const github = {
+    rest: {
+      repos: { get: rec('repos.get', () => ({ data: { default_branch: 'main' } })) },
+      git: {
+        getRef: rec('getRef', () => {
+          if (!branchExists) throw Object.assign(new Error('Not Found'), { status: 404 });
+          return { data: { object: { sha: 'old-branch-sha' } } };
+        }),
+        getCommit: rec('getCommit', () => ({ data: { tree: { sha: PARENT_TREE } } })),
+        createBlob: rec('createBlob', () => ({ data: { sha: `blob-${calls.length}` } })),
+        createTree: rec('createTree', () => ({ data: { sha: 'new-tree' } })),
+        createCommit: rec('createCommit', () => ({ data: { sha: 'new-commit' } })),
+        createRef: rec('createRef', () => {
+          if (refError) throw refError;
+          return {};
+        }),
+        updateRef: rec('updateRef', () => {
+          if (refError) throw refError;
+          return {};
+        }),
+      },
+      pulls: {
+        list: rec('pulls.list', () => ({ data: openPrs })),
+        update: rec('pulls.update'),
+        create: rec('pulls.create', () => ({ data: { number: 88, html_url: 'https://github.com/o/r/pull/88' } })),
+      },
+    },
+  };
+  const failures = [];
+  const outputs = {};
+  const core = { info() {}, setFailed: (m) => failures.push(m), setOutput: (k, v) => (outputs[k] = v) };
+  return { github, core, context: { repo: { owner: 'o', repo: 'r' } }, calls, failures, outputs };
+}
+
+const CODE_RESULT = {
+  status: 'success',
+  summary: 'Built it.',
+  outputs: { title: 'Coupons', pr_body: '## What changed\n- coupons' },
+};
+
+async function runCode(f, { root, sha, result = CODE_RESULT, env = {} }) {
+  const resultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'publish-code-result-'));
+  fs.writeFileSync(path.join(resultDir, 'result.json'), JSON.stringify(result));
+  const keys = ['RESULT', 'KIND', 'ISSUE', 'TITLE', 'BASE', 'DRAFT', 'GITHUB_WORKSPACE', 'PARENT_SHA', 'SLUG', 'TYPE'];
+  const old = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  for (const k of keys) delete process.env[k];
+  Object.assign(process.env, {
+    RESULT: path.join(resultDir, 'result.json'),
+    KIND: 'code-pr',
+    ISSUE: '12',
+    GITHUB_WORKSPACE: root,
+    PARENT_SHA: sha,
+    SLUG: 'coupons',
+    TYPE: 'feature',
+    ...env,
+  });
+  try {
+    await p.main(f);
+  } finally {
+    for (const k of keys) {
+      if (old[k] === undefined) delete process.env[k];
+      else process.env[k] = old[k];
+    }
+  }
+}
+
+test('code-pr: new branch with modified, added, deleted and skipped files', async () => {
+  const { root, sha } = tempRepo();
+  fs.writeFileSync(path.join(root, 'a.txt'), 'a changed\n');
+  fs.rmSync(path.join(root, 'b.txt'));
+  fs.mkdirSync(path.join(root, 'src', 'deep'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'src', 'deep', 'new.js'), 'console.log(1);\n');
+  fs.writeFileSync(path.join(root, 'run.sh'), '#!/bin/sh\n', { mode: 0o755 });
+  fs.mkdirSync(path.join(root, '.claude', 'agents'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.claude', 'agents', 'x.md'), 'scratch');
+
+  const f = fakeCode();
+  await runCode(f, { root, sha, env: { DRAFT: 'true' } });
+  assert.deepStrictEqual(f.failures, []);
+
+  const [tree] = named(f.calls, 'createTree');
+  assert.strictEqual(tree.base_tree, PARENT_TREE);
+  assert.deepStrictEqual(named(f.calls, 'getCommit'), [{ owner: 'o', repo: 'r', commit_sha: sha }]);
+  const byPath = Object.fromEntries(tree.tree.map((t) => [t.path, t]));
+  assert.deepStrictEqual(Object.keys(byPath).sort(), ['a.txt', 'b.txt', 'run.sh', 'src/deep/new.js']);
+  assert.strictEqual(byPath['b.txt'].sha, null);
+  assert.strictEqual(byPath['a.txt'].mode, '100644');
+  assert.strictEqual(byPath['run.sh'].mode, '100755');
+  assert.ok(byPath['a.txt'].sha && byPath['src/deep/new.js'].sha);
+  const blobs = named(f.calls, 'createBlob').map((b) => Buffer.from(b.content, 'base64').toString());
+  assert.deepStrictEqual(blobs.sort(), ['#!/bin/sh\n', 'a changed\n', 'console.log(1);\n']);
+
+  const [commit] = named(f.calls, 'createCommit');
+  assert.deepStrictEqual(commit.parents, [sha]);
+  assert.strictEqual(commit.tree, 'new-tree');
+  assert.strictEqual(commit.message, 'feature: Coupons (#12)');
+
+  assert.strictEqual(named(f.calls, 'updateRef').length, 0);
+  assert.deepStrictEqual(named(f.calls, 'createRef'), [{ owner: 'o', repo: 'r', ref: 'refs/heads/factory/12-coupons', sha: 'new-commit' }]);
+  const [pr] = named(f.calls, 'pulls.create');
+  assert.strictEqual(pr.title, 'feature: Coupons (#12)');
+  assert.strictEqual(pr.head, 'factory/12-coupons');
+  assert.strictEqual(pr.base, 'main');
+  assert.strictEqual(pr.draft, true);
+  assert.match(pr.body, /## What changed/);
+  assert.match(pr.body, /Built it\./);
+  assert.match(pr.body, /Part of #12/);
+  assert.deepStrictEqual(f.outputs, { pr_number: '88', pr_url: 'https://github.com/o/r/pull/88', branch: 'factory/12-coupons' });
+});
+
+test('code-pr: fast-forwards an existing branch without force and updates the open PR', async () => {
+  const { root, sha } = tempRepo();
+  fs.writeFileSync(path.join(root, 'a.txt'), 'again\n');
+  const f = fakeCode({ branchExists: true, openPrs: [{ number: 9, html_url: 'https://github.com/o/r/pull/9' }] });
+  await runCode(f, { root, sha, env: { SLUG: '', TITLE: 'From env' }, result: { status: 'success', summary: 's', outputs: { slug: 'out-slug' } } });
+  assert.deepStrictEqual(f.failures, []);
+  assert.strictEqual(named(f.calls, 'createRef').length, 0);
+  assert.deepStrictEqual(named(f.calls, 'updateRef'), [{ owner: 'o', repo: 'r', ref: 'heads/factory/12-out-slug', sha: 'new-commit', force: false }]);
+  assert.strictEqual(named(f.calls, 'pulls.create').length, 0);
+  assert.strictEqual(named(f.calls, 'pulls.update')[0].pull_number, 9);
+  assert.strictEqual(f.outputs.pr_number, '9');
+  assert.strictEqual(f.outputs.branch, 'factory/12-out-slug');
+});
+
+test('code-pr: a branch that moved fails with a clear message', async () => {
+  for (const branchExists of [true, false]) {
+    const { root, sha } = tempRepo();
+    fs.writeFileSync(path.join(root, 'a.txt'), 'x\n');
+    const f = fakeCode({ branchExists, refError: Object.assign(new Error('Update is not a fast forward'), { status: 422 }) });
+    await runCode(f, { root, sha });
+    assert.deepStrictEqual(f.failures, ['branch moved; re-run revise from the latest branch head']);
+    assert.strictEqual(named(f.calls, 'pulls.create').length, 0);
+  }
+});
+
+test('code-pr: other ref errors are passed through', async () => {
+  const { root, sha } = tempRepo();
+  fs.writeFileSync(path.join(root, 'a.txt'), 'x\n');
+  const f = fakeCode({ refError: Object.assign(new Error('Server Error'), { status: 500 }) });
+  await runCode(f, { root, sha });
+  assert.deepStrictEqual(f.failures, ['Server Error']);
+});
+
+test('code-pr: no changes fails and writes nothing (.claude alone does not count)', async () => {
+  const { root, sha } = tempRepo();
+  fs.mkdirSync(path.join(root, '.claude'));
+  fs.writeFileSync(path.join(root, '.claude', 'x.md'), 'scratch');
+  const f = fakeCode();
+  await runCode(f, { root, sha });
+  assert.deepStrictEqual(f.failures, ['bundle produced no changes']);
+  assert.strictEqual(f.calls.length, 0);
+});
+
+test('code-pr: a deletion alone is a change and becomes a null-sha tree entry', async () => {
+  const { root, sha } = tempRepo();
+  fs.rmSync(path.join(root, 'dir', 'c.sh'));
+  const f = fakeCode();
+  await runCode(f, { root, sha });
+  assert.deepStrictEqual(f.failures, []);
+  assert.strictEqual(named(f.calls, 'createBlob').length, 0);
+  assert.deepStrictEqual(named(f.calls, 'createTree')[0].tree, [{ path: 'dir/c.sh', mode: '100644', type: 'blob', sha: null }]);
+});
+
+test('code-pr: a rename becomes a delete plus an add', async () => {
+  const { root, sha } = tempRepo();
+  sh(root, 'mv', 'a.txt', 'renamed.txt');
+  const f = fakeCode();
+  await runCode(f, { root, sha });
+  assert.deepStrictEqual(f.failures, []);
+  const tree = named(f.calls, 'createTree')[0].tree;
+  assert.deepStrictEqual(tree.map((t) => [t.path, t.sha === null]), [['a.txt', true], ['renamed.txt', false]]);
+});
+
+test('code-pr: bad input fails before any GitHub write', async () => {
+  const cases = [
+    { env: { PARENT_SHA: '' } },
+    { env: { PARENT_SHA: 'abc123' } },
+    { env: { SLUG: 'Bad Slug' } },
+    { result: { ...CODE_RESULT, status: 'needs_human' } },
+    { mutate: (root) => { sh(root, 'commit', '-q', '--allow-empty', '-m', 'agent committed'); } },
+  ];
+  for (const c of cases) {
+    const { root, sha } = tempRepo();
+    fs.writeFileSync(path.join(root, 'a.txt'), 'x\n');
+    if (c.mutate) c.mutate(root);
+    const f = fakeCode();
+    await runCode(f, { root, sha, env: c.env, result: c.result });
+    assert.strictEqual(f.failures.length, 1, JSON.stringify(c));
+    assert.strictEqual(named(f.calls, 'createBlob').length, 0);
+    assert.strictEqual(named(f.calls, 'createRef').length, 0);
+    assert.strictEqual(named(f.calls, 'updateRef').length, 0);
+  }
+});

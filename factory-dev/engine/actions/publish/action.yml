@@ -1,12 +1,12 @@
 name: Publish
-description: Publish a bundle result to GitHub. Kind spec-pr commits the spec folder to a branch through the Git data API and opens or updates a pull request.
+description: Publish a bundle result to GitHub. Kind spec-pr commits the spec folder, and kind code-pr commits the files the bundle changed in the workspace, to a branch through the Git data API and opens or updates a pull request.
 
 inputs:
   result:
     description: Path to the result.json written by bundle-runner.
     required: true
   kind:
-    description: What to publish. Only spec-pr for now.
+    description: What to publish, spec-pr or code-pr.
     default: spec-pr
   issue:
     description: Issue number of the work item.
@@ -20,6 +20,15 @@ inputs:
   draft:
     description: Open the pull request as a draft (true or false).
     default: "false"
+  parent-sha:
+    description: code-pr only. The workspace HEAD the bundle started from (required for code-pr).
+    default: ""
+  slug:
+    description: code-pr only. Branch slug for factory/<issue>-<slug>. Empty means outputs.slug, then the title.
+    default: ""
+  type:
+    description: code-pr only. Work item type (feature, bug, chore ...) used at the start of the pull request title.
+    default: ""
   token:
     description: Token used to write branches and pull requests.
     default: ${{ github.token }}
@@ -50,6 +59,9 @@ runs:
         TITLE: ${{ inputs.title }}
         BASE: ${{ inputs.base }}
         DRAFT: ${{ inputs.draft }}
+        PARENT_SHA: ${{ inputs.parent-sha }}
+        SLUG: ${{ inputs.slug }}
+        TYPE: ${{ inputs.type }}
       with:
         github-token: ${{ inputs.token }}
         script: |

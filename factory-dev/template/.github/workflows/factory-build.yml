@@ -1,0 +1,57 @@
+# Starts when a spec pull request (branch spec/<issue>-<slug>) is merged (gate 1), by hand,
+# by "/factory build" on an issue, or by "/factory revise" on a factory/<issue>-<slug> pull request.
+name: factory-build
+
+on:
+  pull_request:
+    types: [closed]
+    paths:
+      - 'specs/**'
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Issue number to build (for revise, the issue of the open factory/ pull request)
+        type: string
+        required: true
+      mode:
+        description: build or revise
+        type: choice
+        options: [build, revise]
+        default: build
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  build:
+    # The engine skips a revise on a pull request that is not a factory/<issue>-<slug> branch.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'spec/')) ||
+      (github.event_name == 'issue_comment' &&
+      !github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/factory build')) ||
+      (github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/factory revise'))
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+    uses: acme/factory-engine/.github/workflows/build.yml@v1
+    with:
+      # Empty for a merged spec pull request or a revise comment: the engine reads the issue from the branch name.
+      issue_number: ${{ inputs.issue_number || (github.event_name == 'issue_comment' && !github.event.issue.pull_request && github.event.issue.number) || '' }}
+      spec_branch: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || '' }}
+      mode: ${{ (github.event_name == 'issue_comment' && github.event.issue.pull_request && 'revise') || inputs.mode || 'build' }}
+      pr_number: ${{ github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.issue.number || '' }}
+      # Dispatch and merging already need write access; a comment can come from anyone, so the engine checks the commenter.
+      requested_by: ${{ github.event_name == 'issue_comment' && github.actor || '' }}
+      # The engine strips the leading command and uses the rest, plus the pull request's review comments, as feedback.
+      review_comments: ${{ github.event_name == 'issue_comment' && github.event.comment.body || '' }}
+    secrets: inherit
