@@ -11,8 +11,8 @@ The single place to see where the build is. Updated at the end of every phase an
 | 0 | Skeleton and decisions | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #2) |
 | 1 | Intake + spec | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #5) |
 | 2 | Build in a single repo + read-only UI | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #9) |
-| 3 | Multi-repo, GitHub App, reconciler | In progress | 2026-12-07 | | |
-| 4 | Vuln-scan + sec-fix | Not started | | | |
+| 3 | Multi-repo, GitHub App, reconciler | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #15) |
+| 4 | Vuln-scan + sec-fix | In progress | 2026-12-07 | | |
 | 4b | Sensors: the factory starts its own work | Not started | | | |
 | 5 | Pen-test sandbox | Not started | | | |
 | 6 | Release, UI actions, reporting | Not started | | | |
@@ -26,11 +26,19 @@ The owner asked for an unattended overnight build, phase by phase: Opus plans, o
 
 ## Where the last session stopped
 
-Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phases 1 and 2 built and checked locally. Starting Phase 3 at 04:25 IST.
+Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phases 1–3 built and checked locally. Starting Phase 4.
 
 ## Phase log
 
 Newest first. One entry per finished phase: what was built, exit-test evidence, decisions made (ADR numbers), issues opened.
+
+### Phase 3 — 2026-12-07 (overnight run)
+
+- **Built:** GitHub App manifest + permissions table (each permission tied to a lane, test keeps them in sync); per-job App tokens with `GITHUB_TOKEN` fallback in intake/spec/build/fix; build and fix as a matrix, one PR per repo, sibling links, drafts until all green; `reconcile` (every 10 min + Refresh: merges → deploying → released via `version_url`, ready-when-green, stuck → needs-human, paused/dry-run read only); `review` bundle (read-only, COMMENT reviews only) with `engine-review` on factory PRs; runner `runtime`/`model` override for `models.review`; `record-activity` (activity log and receipts on `factory-data`); dashboard v1 gates (new request, spec/PR approve-merge-revise, spec edit, Refresh, Runs, Activity).
+- **Checks:** `check.sh` passes: 171 Python tests, 131 engine Node tests, 75 dashboard tests, configs valid, 26 workflow files parse. actionlint/zizmor not run (not installed; download blocked).
+- **Review fixes:** CONTRACTS stage names aligned with `labels.json` (`code-review`, `released`); a lone draft PR from a multi-repo item is now marked ready when green; reconciler skips items a person owns (needs-human/blocked).
+- **Decisions:** ADR-031 (per-job App tokens, matrix per repo, reconciler), ADR-032 (factory reviews never approve).
+- **Exit test:** not run — ISSUES #15.
 
 ### Phase 2 — 2026-12-07 (overnight run)
 

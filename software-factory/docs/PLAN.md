@@ -86,13 +86,13 @@ flowchart LR
 
 **Goal:** one work item can change several repos; the factory tracks merges without app-repo changes.
 
-- [ ] GitHub App manifest; per-job scoped tokens with `actions/create-github-app-token`.
-- [ ] `checkout-targets` for N repos; one PR per repo; sibling-PR links; draft-until-all-green rule.
-- [ ] `reconcile` workflow (10-minute schedule + Refresh).
-- [ ] Staging version detection via `version_url`.
-- [ ] Stuck-item detection → `needs-human`.
-- [ ] `review` bundle (different vendor) on every factory PR; receipts per change; activity log on `factory-data`.
-- [ ] Dashboard v1 (gates): new request, generate/regenerate spec, spec comment/edit/approve/merge, revise, app PR approve/merge, runs tab, refresh.
+- [x] GitHub App manifest; per-job scoped tokens with `actions/create-github-app-token`.
+- [x] `checkout-targets` for N repos; one PR per repo; sibling-PR links; draft-until-all-green rule.
+- [x] `reconcile` workflow (10-minute schedule + Refresh).
+- [x] Staging version detection via `version_url`.
+- [x] Stuck-item detection → `needs-human`.
+- [x] `review` bundle (different vendor) on every factory PR; receipts per change; activity log on `factory-data`.
+- [x] Dashboard v1 (gates): new request, generate/regenerate spec, spec comment/edit/approve/merge, revise, app PR approve/merge, runs tab, refresh.
 
 **Exit test:** a feature spanning 2–3 repos goes from spec to all PRs merged and `stage:deploying` with no manual state changes.
 
