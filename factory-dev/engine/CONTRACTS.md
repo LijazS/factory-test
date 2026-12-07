@@ -227,3 +227,39 @@ Action `egress-lock` (bash, Linux runners only): resolves the authorized target 
 ## 27. Dashboard v2 part 2
 
 Pen test page: authorization status (parsed file: owner, targets, window, valid now? — validation result from the last run's artifact or a client-side parse with a "server-side check runs at start" note), Start (mode + engine pick, confirm dialog naming the targets), Stop (cancel the in-progress run), recent pentest runs with status and links to artifacts, findings list (`type:pentest` issues).
+
+---
+
+# Phase 6 contracts (release, ops, reporting) — ADR-036
+
+## 28. Release (gate 3)
+
+- `apps[].release` (optional): `{method: tag | dispatch, repo: owner/name (default first repo), workflow: <file> (dispatch), ref: <branch> (default default branch), environment: production}`. Without it, reconcile keeps today's behaviour (staging seen → `released`).
+- With it, reconcile moves staging-verified items to `ready-to-release` instead of `released`.
+- `engine-release.yml` (dispatch with `app`, optional `issues` list; dashboard "Release" button): job `notes` builds release notes from the `ready-to-release` items of that app (title, type, PR links, proof chip counts) with the `release` script bundle (no model by default; `bundles.release.summarise: true` adds an agent summary). Job `release` uses GitHub environment `apps[].release.environment` (default `production`) — the environment's required reviewers are gate 3, configured by the client. It then creates tag `release-YYYYMMDD-HHMM` on the app repo (method tag) or dispatches the client's deploy workflow with inputs `{version, notes_url}` (method dispatch); writes `factory-data/releases/<app>/<version>.json` `{version, items, prs, notes, approved_by, created_at, run_url}`; moves the items to `released`, closes them, records activity.
+
+## 29. Ops
+
+- `ops.runbooks` in factory.yml: `[{name, description, repo, workflow, inputs: {k: v}, environment: production-ops}]`. `engine-ops.yml` (dispatch with `runbook`, `reason`, `issue`): validates the runbook name exists, waits on the environment (approval), dispatches the client workflow with the configured inputs only (no free-form inputs), comments on the issue, records activity. Nothing else can run commands in production.
+- `investigate` bundle (agent, read-only): triggered by `/factory investigate` on an issue or by label `incident`; inputs: issue text, recent releases from factory-data, recent merged factory PRs, failed runs. Writes an analysis comment with evidence and up to 3 suggested runbooks from `ops.runbooks` (names only). Never runs them.
+- Argo CD / Grafana / PagerDuty / Sentry sync and drills are deferred (ISSUES); Sentry and PagerDuty can already open issues that sensors/intake pick up.
+
+## 30. Weekly report
+
+- `report` script bundle + `engine-report.yml` (weekly cron in caller, plus dispatch): reads issues/PRs with factory labels and `factory-data` (receipts, activity, findings) for the past 7 days; writes `factory-data/reports/<YYYY>-W<ww>.json` with the PLAN success metrics: spec acceptance, factory PR merge rate, rework rate (human-changed lines on factory PRs after the factory's last commit / factory lines), reverts within 30 days (merged PRs reverted by title `Revert "…"`), median time to fix high/critical vuln, slop-guard hits per 1,000 lines (from proof lines), cost per merged item (receipts), counts per stage. Each metric has `value`, `numerator`, `denominator` and `note` when it can't be computed.
+- Posts a summary comment on the pinned issue titled `Factory weekly report` (created once) and, if secret `FACTORY_SLACK_WEBHOOK` is set, the same text to Slack.
+
+## 31. Evidence export
+
+`engine-evidence.yml` (dispatch with `from`, `to`): collects activity lines, receipts, releases, findings indexes, pentest authorizations (file history with PR + approvers), and reports in the range into `evidence-<from>-<to>.zip` with a `manifest.json` (file list + sha256) as a 90-day artifact. Read-only token.
+
+## 32. Jira intake
+
+- Client Jira Automation sends `repository_dispatch` `event_type: jira-issue` with `client_payload: {key, summary, description, type, app, url}` to the factory repo. `engine-jira.yml` creates (or finds by meta `jira_key`) a GitHub issue with the matching template sections and `source:jira` label, then dispatches intake.
+- Status back: when secrets `JIRA_BASE_URL`, `JIRA_USER`, `JIRA_TOKEN` exist, `set-status` posts a Jira comment on stage changes for issues whose meta has `jira_key` (one comment per stage change; failures warn only).
+
+## 33. Dashboard v3
+
+- App · Deployments: `ready-to-release` items per app with a Release button (dispatch engine-release), pending environment approvals for release/ops runs (approve/reject via the pending_deployments API, with confirm), past releases from `factory-data/releases`, runbooks list with Run (dispatch engine-ops with reason; confirm).
+- Home: latest weekly report metrics (from `factory-data/reports`), with numerator/denominator on hover/title.
+- Activity: date filter and export as JSON lines download (client-side Blob, no server).

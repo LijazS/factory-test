@@ -66,6 +66,33 @@
             },
             "uniqueItems": true,
             "description": "Sensors that may open work orders for this app (CONTRACTS \u00a721)."
+          },
+          "release": {
+            "type": "object",
+            "properties": {
+              "method": {
+                "enum": [
+                  "tag",
+                  "dispatch"
+                ]
+              },
+              "repo": {
+                "type": "string"
+              },
+              "workflow": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              },
+              "environment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "method"
+            ],
+            "additionalProperties": false
           }
         }
       }
@@ -179,6 +206,52 @@
             "strix",
             "pentagi"
           ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ops": {
+      "type": "object",
+      "properties": {
+        "runbooks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "repo",
+              "workflow"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+$"
+              },
+              "description": {
+                "type": "string"
+              },
+              "repo": {
+                "type": "string"
+              },
+              "workflow": {
+                "type": "string"
+              },
+              "inputs": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                }
+              },
+              "environment": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false
