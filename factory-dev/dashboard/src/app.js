@@ -1,10 +1,12 @@
-// Dashboard. Hash routes: #/ board, #/item/<n>, #/item/<n>/spec, #/new, #/runs, #/activity, #/security[?app=], #/qa, #/pentest, #/deployments[?app=].
-// All data comes from api.github.com with the token the person pasted (kept in sessionStorage only).
+// Dashboard. Hash routes: #/ board, #/item/<n>, #/item/<n>/spec, #/new, #/runs, #/activity, #/security[?app=], #/qa, #/pentest, #/deployments[?app=], #/setup, #/settings, #/engine.
+// All data comes from api.github.com with the person's token (pasted, or from "Sign in with GitHub"; kept in sessionStorage only).
 import { createApi, GitHubError } from './api.js';
 import { parseRoute } from './model.js';
 import { h, note } from './dom.js';
 import { boardView, itemView, specView, newRequestView, runsView, activityView, securityView, qaView, pentestView, deploymentsView } from './views.js';
 import { refreshFactory } from './actions.js';
+import { setupView, settingsView, engineView, updateStopLine } from './admin.js';
+import { authConfig, newState, authorizeUrl, parseReturn, checkReturn, exchangeCode, STATE_KEY } from './auth.js';
 
 const TOKEN_KEY = 'factory-dashboard-token';
 const THEME_KEY = 'factory-theme';
@@ -16,6 +18,7 @@ const ctx = {
   api: null,
   filters: { app: '', type: '' },
   rerender: () => render(),
+  signInError: '',
 };
 let renderId = 0;
 let routeKey = '';
@@ -49,7 +52,40 @@ const setToken = (t) => {
   try { if (t) sessionStorage.setItem(TOKEN_KEY, t); else sessionStorage.removeItem(TOKEN_KEY); } catch (e) { /* private mode */ } // slop-guard: allow swallowed-exceptions
 };
 
+const keepState = (value) => {
+  try { if (value) sessionStorage.setItem(STATE_KEY, value); else sessionStorage.removeItem(STATE_KEY); } catch (e) { /* private mode */ } // slop-guard: allow swallowed-exceptions
+};
+const readState = () => {
+  try { return sessionStorage.getItem(STATE_KEY) || ''; } catch (e) { return ''; }
+};
+
+// "Sign in with GitHub": remember a random state, then go to GitHub. The way back is finishSignIn().
+function beginSignIn(auth) {
+  const state = newState();
+  keepState(state);
+  location.assign(authorizeUrl(auth.clientId, state));
+}
+
+// On the way back from GitHub (?code=...&state=...): check the state, send the code to the helper only, keep the token.
+// The code and state are removed from the address bar first.
+async function finishSignIn() {
+  const ret = parseReturn(location.search);
+  if (!ret) return;
+  history.replaceState(null, '', `${location.pathname}${ret.rest}${location.hash}`);
+  const expected = readState();
+  keepState('');
+  const auth = authConfig(ctx.config);
+  const problem = checkReturn(ret, expected) || (auth ? '' : 'This dashboard has no sign-in helper configured.');
+  if (problem) { ctx.signInError = problem; return; }
+  try {
+    setToken(await exchangeCode(auth.helperUrl, ret.code));
+  } catch (e) {
+    ctx.signInError = e.message;
+  }
+}
+
 function signInView() {
+  const auth = authConfig(ctx.config);
   const input = h('input', {
     class: 'input', id: 'token-input', type: 'password', autocomplete: 'off', spellcheck: 'false',
     placeholder: 'github_pat_...', 'aria-describedby': 'token-help', required: true,
@@ -63,6 +99,7 @@ function signInView() {
     e.preventDefault();
     const token = input.value.trim();
     if (!token) return;
+    ctx.signInError = '';
     setToken(token);
     input.value = '';
     start();
@@ -70,9 +107,12 @@ function signInView() {
   return h('div', { class: 'signin' }, h('div', { class: 'panel' },
     h('div', { class: 'panel-head' }, h('h2', {}, 'Sign in')),
     h('div', { class: 'panel-body' },
+      ctx.signInError && note('bad', ctx.signInError),
+      auth && h('div', { class: 'btns' }, h('button', { class: 'btn primary', type: 'button', onclick: () => beginSignIn(auth) }, 'Sign in with GitHub')),
+      auth && h('p', { class: 'small muted' }, 'Or paste a token:'),
       form,
       h('p', { class: 'small muted' }, 'The token stays in this tab (sessionStorage) and is sent only to api.github.com. Closing the tab forgets it. Nothing is stored on a server.'),
-      h('p', { class: 'small muted' }, '"Sign in with the factory App" comes in v4. Until then, this paste form is how the dashboard signs in.'))));
+      auth && h('p', { class: 'small muted' }, 'Sign in with GitHub sends the one-time code from GitHub to the factory\'s sign-in helper, which swaps it for a token and keeps nothing.'))));
 }
 
 // ---------- render loop ----------
@@ -81,9 +121,10 @@ function setChrome(signedIn) {
   $('signout-btn').hidden = !signedIn;
   $('refresh-btn').hidden = !signedIn;
   $('reload-btn').hidden = !signedIn;
+  if (!signedIn) { $('stop-btn').hidden = true; $('stopline').hidden = true; }
   const view = parseRoute(location.hash).view;
-  const navFor = { board: 'board', item: 'board', spec: 'board', new: 'new', runs: 'runs', activity: 'activity', security: 'security', qa: 'qa', pentest: 'pentest', deployments: 'deployments' }[view];
-  for (const name of ['board', 'new', 'runs', 'activity', 'security', 'qa', 'pentest', 'deployments']) {
+  const navFor = { board: 'board', item: 'board', spec: 'board', new: 'new', runs: 'runs', activity: 'activity', security: 'security', qa: 'qa', pentest: 'pentest', deployments: 'deployments', setup: 'setup', settings: 'settings', engine: 'engine' }[view];
+  for (const name of ['board', 'new', 'runs', 'activity', 'security', 'qa', 'pentest', 'deployments', 'setup', 'settings', 'engine']) {
     if (name === navFor) $(`nav-${name}`).setAttribute('aria-current', 'page');
     else $(`nav-${name}`).removeAttribute('aria-current');
   }
@@ -133,11 +174,15 @@ async function render() {
       : route.view === 'qa' ? await qaView(ctx)
       : route.view === 'pentest' ? await pentestView(ctx)
       : route.view === 'deployments' ? await deploymentsView(ctx, route.app)
+      : route.view === 'setup' ? await setupView(ctx)
+      : route.view === 'settings' ? await settingsView(ctx)
+      : route.view === 'engine' ? await engineView(ctx)
       : await boardView(ctx);
     if (id !== renderId) return; // a newer render started
     main.replaceChildren(node);
     lastUpdated = new Date();
     $('stamp').textContent = `Updated ${lastUpdated.toLocaleTimeString()}`;
+    updateStopLine(ctx, { banner: $('stopline'), button: $('stop-btn') });
   } catch (e) {
     if (id === renderId) showError(e);
   }
@@ -190,6 +235,7 @@ async function init() {
   });
 
   ctx.config = await loadConfig();
+  if (ctx.config) await finishSignIn();
   start();
 }
 

@@ -21,6 +21,13 @@ else
   echo "skipped (no node test files in factory-dev/engine/tests)"
 fi
 
+step "GitHub App tests"
+if compgen -G "factory-dev/github-app/auth-helper/tests/*.test.mjs" >/dev/null; then
+  node --test "factory-dev/github-app/auth-helper/tests/*.test.mjs"
+else
+  echo "skipped (no test files in factory-dev/github-app/auth-helper/tests)"
+fi
+
 step "Dashboard tests"
 if compgen -G "factory-dev/dashboard/tests/*.test.js" >/dev/null; then
   node --test "factory-dev/dashboard/tests/*.test.js"

@@ -3,6 +3,9 @@
   "repo": "your-factory-repo",
   "title": "Lumen Factory",
   "holdout_repo": "your-org/your-holdout-repo",
+  "auth_helper_url": "https://your-helper.example.workers.dev",
+  "client_id": "Iv1.your-app-client-id",
+  "engine_upstream": "your-org/factory-engine",
   "runbooks": [
     {"name": "restart-api", "description": "Restart the API pods (needs ops approval)"}
   ]

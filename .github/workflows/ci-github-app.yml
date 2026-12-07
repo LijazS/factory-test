@@ -1,0 +1,29 @@
+name: ci-github-app
+
+on:
+  pull_request:
+    paths:
+      - 'factory-dev/github-app/**'
+      - '.github/workflows/ci-github-app.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'factory-dev/github-app/**'
+      - '.github/workflows/ci-github-app.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Sign-in helper tests
+        run: node --test "factory-dev/github-app/auth-helper/tests/*.test.mjs"

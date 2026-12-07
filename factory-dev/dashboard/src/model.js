@@ -210,7 +210,7 @@ export function parseRoute(hash) {
   if (m) return { view: 'spec', number: Number(m[1]) };
   m = /^\/item\/([1-9][0-9]*)\/?$/.exec(path);
   if (m) return { view: 'item', number: Number(m[1]) };
-  m = /^\/(new|runs|activity|qa|pentest)\/?$/.exec(path);
+  m = /^\/(new|runs|activity|qa|pentest|setup|settings|engine)\/?$/.exec(path);
   if (m) return { view: m[1] };
   m = /^\/(security|deployments)\/?(?:\?(.*))?$/.exec(path);
   if (m) return { view: m[1], app: new URLSearchParams(m[2] || '').get('app') || '' };
