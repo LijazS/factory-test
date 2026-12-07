@@ -1,0 +1,37 @@
+# Runs the hidden tests on every factory pull request (head branch factory/*) when it opens or gets new commits; "pr" runs it by hand.
+# Needs verify.holdout_repo in factory.yml; without it the check "factory/verify" is neutral.
+name: factory-verify
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number to verify
+        type: string
+        required: true
+      repo:
+        description: Repository of the pull request (owner/name). Empty means this repository.
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  verify:
+    # Only factory branches of this repo: a fork's pull request never gets our secrets.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (startsWith(github.head_ref, 'factory/') &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: write
+    # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+    uses: acme/factory-engine/.github/workflows/verify.yml@v1
+    with:
+      pr: ${{ inputs.pr || github.event.pull_request.number }}
+      repo: ${{ inputs.repo || '' }}
+    secrets: inherit
