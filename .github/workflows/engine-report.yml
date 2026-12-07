@@ -1,0 +1,111 @@
+# Engine: weekly report (reusable). Dev copy; the release pipeline moves it to factory-engine as report.yml.
+# Phase 6: computes the PLAN success metrics for the last 7 days, writes factory-data/reports/<YYYY>-W<ww>.json, comments on
+# the pinned "Factory weekly report" issue and, when the secret FACTORY_SLACK_WEBHOOK is set, posts the same text to Slack
+# (CONTRACTS.md section 30). Read-only on app repos. Paused mode: computes and logs, writes nothing.
+name: engine-report
+
+on:
+  workflow_call:
+    inputs:
+      config:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+    secrets:
+      FACTORY_APP_ID:
+        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the factory GitHub App
+        required: false
+      FACTORY_SLACK_WEBHOOK:
+        description: Slack incoming webhook for the weekly summary (optional)
+        required: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write          # factory-data branch (reports/)
+      issues: write            # the report issue and its comment
+      pull-requests: read      # PRs and commits of the factory repo, when only GITHUB_TOKEN is available
+    concurrency:
+      group: factory-report
+      cancel-in-progress: false
+    env:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+    steps:
+      # Checkout comes first because the local actions below live in the checked-out tree.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config }}
+
+      - name: Work out the repos to read
+        id: plan
+        env:
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          HAS_APP: ${{ env.FACTORY_APP_ID != '' }}
+        run: node factory-dev/engine/bundles/report/report.js plan
+
+      - name: Work out the token scope
+        id: scope
+        run: echo "repositories=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      # ADR-031: one token that only reads the factory and app repos, one that writes the factory repo.
+      - name: Create the read token
+        id: read-app
+        if: env.FACTORY_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.FACTORY_APP_ID }}
+          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.plan.outputs.repos }}
+          permission-contents: read
+          permission-pull-requests: read
+          permission-issues: read
+
+      - name: Create the write token
+        id: write-app
+        if: env.FACTORY_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.FACTORY_APP_ID }}
+          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-contents: write
+          permission-issues: write
+
+      # The App tokens when there are any, else GITHUB_TOKEN.
+      - name: Pick the tokens
+        id: token
+        env:
+          READ_APP: ${{ steps.read-app.outputs.token }}
+          WRITE_APP: ${{ steps.write-app.outputs.token }}
+          FALLBACK: ${{ github.token }}
+        run: |
+          echo "read=${READ_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+          echo "write=${WRITE_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and post the report
+        uses: actions/github-script@v7
+        env:
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          READ_TOKEN: ${{ steps.token.outputs.read }}
+          HAS_APP: ${{ env.FACTORY_APP_ID != '' }}
+          SLACK_WEBHOOK: ${{ secrets.FACTORY_SLACK_WEBHOOK }}
+        with:
+          github-token: ${{ steps.token.outputs.write }}
+          script: |
+            const path = require('path');
+            const report = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/bundles/report/report.js'));
+            await report.main({ github, getOctokit, context, core });

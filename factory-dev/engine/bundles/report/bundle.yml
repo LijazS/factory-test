@@ -1,0 +1,39 @@
+# report: the weekly success-metrics report (CONTRACTS.md section 30). Script bundle, no model.
+name: report
+version: 1.0.0
+stage: verify
+description: Computes the PLAN success metrics for the last 7 days from issues, pull requests and factory-data, writes reports/<YYYY>-W<ww>.json on factory-data and posts a summary on the pinned "Factory weekly report" issue (and Slack when configured).
+
+runtime:
+  agent: script                   # engine-report.yml runs report.js directly (like vuln-scan's sync.js); there is no main.py
+  model_role: worker              # unused by script bundles
+  max_turns: 1
+  timeout_minutes: 15
+
+agents: []
+skills: []
+
+inputs:
+  required: []
+  optional: []                    # reads the factory.yml config through the workflow; no run input
+
+outputs:
+  produces: [report]
+
+permissions:
+  repos: none
+  can_edit:
+    deny_paths:
+      - ".github/workflows/**"
+      - "**/.env*"
+      - "**/*.pem"
+  max_files_changed: 0
+  max_lines_changed: 0
+
+tools:
+  shell: none
+  network: GitHub API and the optional Slack webhook
+
+checks: []
+
+tests: []                         # factory-dev/engine/tests/report_metrics.test.js and report_run.test.js

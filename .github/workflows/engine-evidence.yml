@@ -1,0 +1,105 @@
+# Engine: evidence export (reusable). Dev copy; the release pipeline moves it to factory-engine as evidence.yml.
+# Phase 6: collects activity, receipts, releases, findings indexes, pen-test authorization history and reports for a date
+# range into evidence-<from>-<to>.zip with a manifest.json (file list and sha256), kept as a 90-day artifact (CONTRACTS.md section 31).
+# Read-only token.
+name: engine-evidence
+
+on:
+  workflow_call:
+    inputs:
+      from:
+        description: First day, YYYY-MM-DD (UTC)
+        type: string
+        required: true
+      to:
+        description: Last day, YYYY-MM-DD (UTC, inclusive)
+        type: string
+        required: true
+    secrets:
+      FACTORY_APP_ID:
+        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the factory GitHub App
+        required: false
+
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+    steps:
+      - name: Work out the token scope
+        id: scope
+        run: echo "repositories=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Create the read token
+        id: read-app
+        if: env.FACTORY_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.FACTORY_APP_ID }}
+          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-contents: read
+          permission-pull-requests: read
+
+      - name: Pick the token
+        id: token
+        env:
+          READ_APP: ${{ steps.read-app.outputs.token }}
+          FALLBACK: ${{ github.token }}
+        run: echo "read=${READ_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The data branch is missing until the first activity is recorded; the script then exports what it can and says so.
+      - name: Find the data branch
+        id: data
+        env:
+          GH_READ_TOKEN: ${{ steps.token.outputs.read }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_READ_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/branches/factory-data")
+          if [ "$code" = "200" ]; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Check out factory-data
+        if: steps.data.outputs.exists == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: factory-data
+          path: data
+          token: ${{ steps.token.outputs.read }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyYAML
+        run: pip install --quiet pyyaml
+
+      - name: Build the evidence
+        env:
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+          DATA_DIR: data
+          OUT_DIR: ${{ runner.temp }}/evidence
+          GITHUB_TOKEN: ${{ steps.token.outputs.read }}
+        run: python3 factory-dev/engine/actions/evidence/build_evidence.py
+
+      - name: Upload the evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-${{ inputs.from }}-${{ inputs.to }}
+          path: ${{ runner.temp }}/evidence/
+          retention-days: 90
+          if-no-files-found: error
