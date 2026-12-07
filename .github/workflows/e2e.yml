@@ -1,0 +1,67 @@
+# End-to-end test (RELEASE.md section 2, CONTRACTS.md section 34). Nightly and by hand; run it on the release commit
+# before tagging. A skeleton: it does nothing unless the E2E_* secrets exist, and the steps below are the plan.
+# Secrets: E2E_ORG (a test org the App is installed in), E2E_APP_ID, E2E_APP_PRIVATE_KEY, E2E_MODEL_KEY.
+name: e2e
+
+on:
+  schedule:
+    - cron: '43 1 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: e2e
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    env:
+      E2E_ORG: ${{ secrets.E2E_ORG }}
+      E2E_APP_ID: ${{ secrets.E2E_APP_ID }}
+      E2E_APP_PRIVATE_KEY: ${{ secrets.E2E_APP_PRIVATE_KEY }}
+      E2E_MODEL_KEY: ${{ secrets.E2E_MODEL_KEY }}
+    steps:
+      - name: Check the secrets
+        id: check
+        run: |
+          missing=""
+          for name in E2E_ORG E2E_APP_ID E2E_APP_PRIVATE_KEY E2E_MODEL_KEY; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice::e2e skipped. Missing secrets:$missing"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  e2e:
+    needs: gate
+    if: needs.gate.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Plan, one step each. Build them in this order; each should fail the run with a clear message.
+      # 1. Package the commit: python3 factory-dev/scripts/package.py v0.0.0 "$E2E_ORG" "$RUNNER_TEMP/out" --allow-dirty
+      # 2. Create a throwaway repo <E2E_ORG>/e2e-<run id> from factory-template and push the packaged engine
+      #    to <E2E_ORG>/e2e-engine-<run id> (the mirror).
+      # 3. Add the secrets (App id and key, model key) and run factory-setup in apply mode; expect labels,
+      #    the factory-data branch and Pages. Run it again in check mode; expect all items ok.
+      # 4. Feature: open an issue, expect intake, a spec PR, merge it, a build PR with a green proof section.
+      # 5. CVE fix: seed a repo with a known vulnerable dependency, run the scan, expect a type:vuln issue
+      #    and a sec-fix PR whose rescan no longer reports it.
+      # 6. Clean up: close the PRs and delete the throwaway repos, even when a step failed (if: always()).
+      - name: Run the end-to-end plan
+        run: 'echo "::notice::e2e is a skeleton. The steps are listed in the comments above and are not built yet."'
