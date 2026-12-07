@@ -203,14 +203,14 @@ export function summarizePr(pr, checkRuns) {
   return { number: pr.number, title: pr.title || '', url: pr.html_url || '', state, stateLabel, checks, checksLabel };
 }
 
-// location.hash -> {view: 'board'|'new'|'runs'|'activity'|'qa'} | {view: 'security', app} | {view: 'item'|'spec', number}
+// location.hash -> {view: 'board'|'new'|'runs'|'activity'|'qa'|'pentest'} | {view: 'security', app} | {view: 'item'|'spec', number}
 export function parseRoute(hash) {
   const path = String(hash || '').replace(/^#/, '');
   let m = /^\/item\/([1-9][0-9]*)\/spec\/?$/.exec(path);
   if (m) return { view: 'spec', number: Number(m[1]) };
   m = /^\/item\/([1-9][0-9]*)\/?$/.exec(path);
   if (m) return { view: 'item', number: Number(m[1]) };
-  m = /^\/(new|runs|activity|qa)\/?$/.exec(path);
+  m = /^\/(new|runs|activity|qa|pentest)\/?$/.exec(path);
   if (m) return { view: m[1] };
   m = /^\/security\/?(?:\?(.*))?$/.exec(path);
   if (m) return { view: 'security', app: new URLSearchParams(m[1] || '').get('app') || '' };

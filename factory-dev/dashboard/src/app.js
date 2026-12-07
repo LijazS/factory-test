@@ -1,9 +1,9 @@
-// Dashboard. Hash routes: #/ board, #/item/<n>, #/item/<n>/spec, #/new, #/runs, #/activity, #/security[?app=], #/qa.
+// Dashboard. Hash routes: #/ board, #/item/<n>, #/item/<n>/spec, #/new, #/runs, #/activity, #/security[?app=], #/qa, #/pentest.
 // All data comes from api.github.com with the token the person pasted (kept in sessionStorage only).
 import { createApi, GitHubError } from './api.js';
 import { parseRoute } from './model.js';
 import { h, note } from './dom.js';
-import { boardView, itemView, specView, newRequestView, runsView, activityView, securityView, qaView } from './views.js';
+import { boardView, itemView, specView, newRequestView, runsView, activityView, securityView, qaView, pentestView } from './views.js';
 import { refreshFactory } from './actions.js';
 
 const TOKEN_KEY = 'factory-dashboard-token';
@@ -82,8 +82,8 @@ function setChrome(signedIn) {
   $('refresh-btn').hidden = !signedIn;
   $('reload-btn').hidden = !signedIn;
   const view = parseRoute(location.hash).view;
-  const navFor = { board: 'board', item: 'board', spec: 'board', new: 'new', runs: 'runs', activity: 'activity', security: 'security', qa: 'qa' }[view];
-  for (const name of ['board', 'new', 'runs', 'activity', 'security', 'qa']) {
+  const navFor = { board: 'board', item: 'board', spec: 'board', new: 'new', runs: 'runs', activity: 'activity', security: 'security', qa: 'qa', pentest: 'pentest' }[view];
+  for (const name of ['board', 'new', 'runs', 'activity', 'security', 'qa', 'pentest']) {
     if (name === navFor) $(`nav-${name}`).setAttribute('aria-current', 'page');
     else $(`nav-${name}`).removeAttribute('aria-current');
   }
@@ -131,6 +131,7 @@ async function render() {
       : route.view === 'activity' ? await activityView(ctx)
       : route.view === 'security' ? await securityView(ctx, route.app)
       : route.view === 'qa' ? await qaView(ctx)
+      : route.view === 'pentest' ? await pentestView(ctx)
       : await boardView(ctx);
     if (id !== renderId) return; // a newer render started
     main.replaceChildren(node);
