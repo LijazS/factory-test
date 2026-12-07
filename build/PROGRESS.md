@@ -12,8 +12,8 @@ The single place to see where the build is. Updated at the end of every phase an
 | 1 | Intake + spec | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #5) |
 | 2 | Build in a single repo + read-only UI | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #9) |
 | 3 | Multi-repo, GitHub App, reconciler | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #15) |
-| 4 | Vuln-scan + sec-fix | In progress | 2026-12-07 | | |
-| 4b | Sensors: the factory starts its own work | Not started | | | |
+| 4 | Vuln-scan + sec-fix | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #22) |
+| 4b | Sensors: the factory starts its own work | In progress | 2026-12-07 | | |
 | 5 | Pen-test sandbox | Not started | | | |
 | 6 | Release, UI actions, reporting | Not started | | | |
 | 7 | Package and first pilot | Not started | | | |
@@ -26,11 +26,19 @@ The owner asked for an unattended overnight build, phase by phase: Opus plans, o
 
 ## Where the last session stopped
 
-Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phases 1–3 built and checked locally. Starting Phase 4.
+Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phases 1–4 built and checked locally. Usage limit hit ~06:15 IST 07-Dec (two Phase 4 builders cut off); computer offline at the 09:15 checkpoint; resumed 18:41 IST at the owner's request. Check-ins scheduled 21:15, 23:45, 02:15, 04:45, 07:15 and 09:00 (summary). Starting Phase 4b.
 
 ## Phase log
 
 Newest first. One entry per finished phase: what was built, exit-test evidence, decisions made (ADR numbers), issues opened.
+
+### Phase 4 — 2026-12-07
+
+- **Built:** `runners.<lane>` labels (default `ubuntu-latest`) and a self-hosted runner guide; `vuln-scan` script bundle (Semgrep, OSV-Scanner, Gitleaks, Trivy config → normalised, fingerprinted findings; secrets redacted; severities never downgraded; pinned tool installs checked against checksums); findings index on `factory-data` with one `type:vuln` issue per finding (per package for SCA), closed when a rescan no longer reports it; `engine-scan` nightly and after release (reconcile dispatches it); `sec-fix` bundle (rescan with vuln-scan's own scan and fingerprints proves the fix; rejects suppressions and major bumps); `engine-fix` picks bugfix vs sec-fix by type; holdout `verify` (check run `factory/verify`, failing test names only, no tokens in the test step); `qa` bundle and `/factory qa`; dashboard Security and QA views.
+- **Checks:** `check.sh` passes: 233 Python tests, engine and dashboard Node tests (80 dashboard), configs valid, workflows parse. actionlint/zizmor not run.
+- **Review fixes:** rescan reuses vuln-scan's `scan.sh`/`main.py` (scanner settings had drifted); `engine-fix` uses the shared installer; Pages config carries `holdout_repo`.
+- **Decisions:** ADR-033.
+- **Exit test:** not run — ISSUES #22.
 
 ### Phase 3 — 2026-12-07 (overnight run)
 

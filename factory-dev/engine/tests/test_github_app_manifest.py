@@ -37,7 +37,7 @@ class GitHubAppManifestTest(unittest.TestCase):
     def test_minimum_permissions(self):
         self.assertEqual(
             self.manifest["default_permissions"],
-            {"metadata": "read", "contents": "write", "pull_requests": "write", "issues": "write", "checks": "read", "actions": "write"},
+            {"metadata": "read", "contents": "write", "pull_requests": "write", "issues": "write", "checks": "write", "actions": "write"},
         )
         self.assertEqual(
             self.manifest["default_events"],

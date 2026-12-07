@@ -4,6 +4,12 @@ Problems, workarounds and doubts found while building. Newest first. Close an it
 
 | # | Date | Phase | Issue | Impact | Status | Resolution / link |
 |---|---|---|---|---|---|---|
+| 27 | 2026-12-07 | 4 | Scanner versions and download names in `vuln-scan/tools.json` were set without network access | First real run may fail to install a tool (fails loudly on checksum/name) | Open | Verify on the first scan run and fix `tools.json` |
+| 26 | 2026-12-07 | 4 | App permission `checks` raised from read to write (verify lane) | Breaking permission change for clients | Open | Follow the permission-change SOP in RELEASE.md before the first client release |
+| 25 | 2026-12-07 | 4 | Importing Dependabot/code-scanning alerts needs App permissions `security_events: read` and `vulnerability_alerts: read`, not in the manifest | Import is skipped (403/404 tolerated) | Open | Owner decides; add via the permission-change SOP |
+| 24 | 2026-12-07 | 4 | A grouped SCA issue gives sec-fix one finding; others in the group wait for the next scan | Slower closure of multi-CVE packages | Open | Pass all group fingerprints to sec-fix |
+| 23 | 2026-12-07 | 4 | `type:vuln` issues opened with `GITHUB_TOKEN` don't trigger intake/fix; `schedules.vuln_scan` is not read (cron is fixed in the caller) | Without the App, findings sit until someone runs `/factory` | Open | App token fixes triggering; document cron in the caller |
+| 22 | 2026-12-07 | 4 | Phase 4 exit test needs GitHub, the App and Juice Shop + the owner's app | Can't be marked Done offline | Open | Owner runs it after pushing |
 | 21 | 2026-12-07 | 3 | `software-factory/examples/github-app-manifest.json` still lists the older, wider permissions | Two manifests disagree | Open | Point docs at `factory-dev/github-app/manifest.json`; delete or update the example |
 | 20 | 2026-12-07 | 3 | Reconcile App token covers every repo in the installation (no `repositories:` scope) | Wider token than needed | Open | Load config before minting and scope to factory + configured repos |
 | 19 | 2026-12-07 | 3 | Targets owned by a different account than the factory repo stop the leg; `/factory revise` only works for PRs in the factory repo | Cross-org apps and cross-repo revise unsupported | Open | One token per owner; dispatch revise per repo |
