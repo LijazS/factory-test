@@ -1,0 +1,27 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-evidence.yml). Manual only.
+name: factory-evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: First day, YYYY-MM-DD (UTC)
+        type: string
+        required: true
+      to:
+        description: Last day, YYYY-MM-DD (UTC, inclusive)
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  evidence:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/engine-evidence.yml
+    with:
+      from: ${{ inputs.from }}
+      to: ${{ inputs.to }}
+    secrets: inherit

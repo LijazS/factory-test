@@ -1,0 +1,29 @@
+# By hand: exports activity, receipts, releases, findings, pen-test authorization history and reports for a date range
+# as a zip with a manifest (file list and sha256), kept as an artifact for 90 days.
+name: factory-evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: First day, YYYY-MM-DD (UTC)
+        type: string
+        required: true
+      to:
+        description: Last day, YYYY-MM-DD (UTC, inclusive)
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  evidence:
+    permissions:
+      contents: read
+      pull-requests: read
+    # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+    uses: acme/factory-engine/.github/workflows/evidence.yml@v1
+    with:
+      from: ${{ inputs.from }}
+      to: ${{ inputs.to }}
+    secrets: inherit

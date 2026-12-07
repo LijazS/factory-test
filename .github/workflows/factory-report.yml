@@ -1,0 +1,21 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-report.yml).
+# Weekly on Monday (at a non-zero minute) and by hand. Set the secret FACTORY_SLACK_WEBHOOK to also post to Slack.
+name: factory-report
+
+on:
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  report:
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: read
+    uses: ./.github/workflows/engine-report.yml
+    with:
+      config: factory-dev/dogfood/factory.yml
+    secrets: inherit
