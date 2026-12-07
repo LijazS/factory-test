@@ -54,7 +54,20 @@
       "type": "array",
       "minItems": 1,
       "items": {
-        "$ref": "#/$defs/app"
+        "$ref": "#/$defs/app",
+        "properties": {
+          "sensors": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "alerts",
+                "failed-runs"
+              ]
+            },
+            "uniqueItems": true,
+            "description": "Sensors that may open work orders for this app (CONTRACTS \u00a721)."
+          }
+        }
       }
     },
     "models": {

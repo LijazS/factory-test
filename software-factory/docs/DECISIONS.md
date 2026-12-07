@@ -39,6 +39,7 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 031 | App tokens per job with GITHUB_TOKEN fallback; one PR per repo via a matrix; reconciler owns merge/deploy/stuck transitions | Decided |
 | 032 | Factory review posts COMMENT reviews only; humans approve | Decided |
 | 033 | Phase 4: scanners on hosted runners by default (pinned installs), findings index on factory-data, rescan closes findings, no model triage yet | Decided |
+| 034 | Sensors poll hourly from a scheduled workflow (no webhooks, no server); opt-in per app; proof section on every factory PR | Decided |
 
 ---
 
@@ -426,3 +427,10 @@ GitHub-specific code is isolated in `app-token`, `checkout-targets`, `set-status
 **Decision.** Scanners install per run with pinned versions on whatever runner `runners.verify` names (default `ubuntu-latest`). Findings are normalised and fingerprinted into `factory-data/findings/index.json`; high/critical become `type:vuln` items; a rescan that no longer reports a fingerprint closes it. `sec-fix` proves a fix by re-running the scanner. No model triage in Phase 4. Details: CONTRACTS.md §16–§20.
 **Why.** Works on any client without new infrastructure; every claim of "fixed" is the scanner's, not the model's.
 **Trade-offs.** Slower runs (tool installs); no reachability analysis yet; private registries need a self-hosted runner.
+
+## ADR-034 — Sensors poll, they don't listen
+
+**Context.** SELF-RUNNING.md wants alerts and failed runs to start work by themselves. GitHub Actions can't receive the App's webhooks for other repos, and a webhook receiver means a server we said we wouldn't run.
+**Decision.** One scheduled workflow (hourly) polls Dependabot and code-scanning alerts and default-branch workflow failures for each app's repos, opt-in per app (`apps[].sensors`). Alerts reuse the vuln-scan index and issue rules; failed runs become one `type:bug` issue per repo and workflow. Intake starts fixes for sensor issues when the app's autonomy allows. Every factory PR carries a `## Proof` section built from the run's checks. Details: CONTRACTS.md §21–§22.
+**Why.** Keeps the "one App, no server" shape; an hour of latency is fine for CVEs and broken builds.
+**Trade-offs.** Up to an hour before work starts; API calls scale with repos (fine below a few hundred).
