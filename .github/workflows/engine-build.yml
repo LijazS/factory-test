@@ -3,6 +3,8 @@
 # code pull request per repo, links them as siblings and moves the item to code-review (gate 2).
 # Mode revise re-runs the bundle on an open factory/ pull request with reviewer feedback (the factory repo only).
 # Writing to a repo other than this one needs the client's GitHub App (ADR-030, ADR-031, CONTRACTS.md section 10 and 11).
+# Each leg is two jobs (finding N1): `agent` runs agent-written code with no write token and uploads only a patch and a result;
+# `publish` runs on a fresh runner, validates that artifact and opens the pull request (CONTRACTS.md section 11).
 name: engine-build
 
 on:
@@ -89,6 +91,7 @@ jobs:
       app: ${{ steps.resolve.outputs.app }}
       meta: ${{ steps.resolve.outputs.meta }}
       targets: ${{ steps.resolve.outputs.targets }}
+      foreign: ${{ steps.resolve.outputs.foreign }}
       multi: ${{ steps.resolve.outputs.multi }}
       stop: ${{ steps.resolve.outputs.stop }}
     steps:
@@ -227,19 +230,143 @@ jobs:
             core.setOutput('app', app ? app.name : '');
             core.setOutput('meta', JSON.stringify(meta));
             core.setOutput('targets', JSON.stringify(targets));
+            // The repos other than the factory repo: the fetch job checks them out with a read-only token.
+            core.setOutput('foreign', JSON.stringify(targets.filter((t) => String(t.name).toLowerCase() !== fullName.toLowerCase())));
             core.setOutput('multi', targets.length > 1 ? 'true' : 'false');
             core.setOutput('stop', stop);
 
-  # One leg per repo of the app. Each leg opens at most one pull request and leaves pr-<index>.json for the link job.
-  build:
+  # Moves the work item to its working stage. Writes to the issue, so it holds the App token, but it never runs agent code.
+  announce:
     needs: resolve
-    if: needs.resolve.outputs.skip == 'false'
+    if: needs.resolve.outputs.skip == 'false' && needs.resolve.outputs.stop == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.base }}
+          persist-credentials: false
+
+      - name: Check permission
+        if: inputs.requested_by != ''
+        uses: ./factory-dev/engine/actions/check-permission
+        with:
+          actor: ${{ inputs.requested_by }}
+
+      - name: Work out the token scope
+        id: scope
+        run: echo "repositories=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Create the App token
+        id: app-token
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-issues: write
+
+      - name: Pick the token
+        id: token
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
+
+      - name: Set status
+        uses: ./factory-dev/engine/actions/set-status
+        env:
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_USER: ${{ secrets.JIRA_USER }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+        with:
+          issue: ${{ needs.resolve.outputs.issue }}
+          stage: building
+          message: ${{ inputs.mode == 'revise' && 'The agent is revising the pull request.' || 'The agent is building the change.' }}
+          github-token: ${{ steps.token.outputs.token }}
+
+  # Foreign repos only: fetches each repo of the app other than the factory repo with a read-only App token and hands the
+  # checkout to the agent job as a tar file. The App private key is therefore never referenced by the agent job, which
+  # runs agent-written code (CONTRACTS.md section 11).
+  fetch:
+    needs: resolve
+    if: needs.resolve.outputs.skip == 'false' && needs.resolve.outputs.foreign != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.resolve.outputs.foreign) }}
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+    steps:
+      # Without the App, or for another account, nothing is fetched; the agent leg stops with the reason.
+      - name: Work out whether to fetch
+        id: scope
+        env:
+          TARGET: ${{ matrix.target.name }}
+        run: |
+          owner="${TARGET%%/*}"
+          if [ "$HAS_APP" = "true" ] && [ "${owner,,}" = "${GITHUB_REPOSITORY_OWNER,,}" ]; then
+            echo "fetch=true" >> "$GITHUB_OUTPUT"
+            echo "repository=${TARGET#*/}" >> "$GITHUB_OUTPUT"
+          else
+            echo "fetch=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create a read-only App token for this repo
+        id: app-token
+        if: steps.scope.outputs.fetch == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repository }}
+          permission-contents: read
+
+      - name: Check out the target repo
+        if: steps.scope.outputs.fetch == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.target.name }}
+          token: ${{ steps.app-token.outputs.token }}
+          path: target
+          persist-credentials: false
+
+      - name: Pack the checkout
+        if: steps.scope.outputs.fetch == 'true'
+        run: tar -C target -cf "$RUNNER_TEMP/target.tar" .
+
+      - name: Upload the checkout
+        if: steps.scope.outputs.fetch == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-target-${{ github.run_attempt }}-${{ matrix.target.index }}
+          path: ${{ runner.temp }}/target.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  # One leg per repo of the app. The agent runs here and ONLY here (finding N1, CONTRACTS.md section 11): this job has no write
+  # permission, no App token, no Jira token and nothing that publishes. Everything it makes leaves as the small
+  # factory-agent artifact (leg.json, result.json, changes.patch), which the publish job treats as untrusted input.
+  agent:
+    needs: [resolve, fetch]
+    if: ${{ !cancelled() && needs.resolve.outputs.skip == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
+      contents: read
+      issues: read
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix:
@@ -251,8 +378,7 @@ jobs:
       group: factory-item-${{ needs.resolve.outputs.issue }}${{ matrix.target.index != 0 && format('-{0}', matrix.target.index) || '' }}
       cancel-in-progress: false
     steps:
-      # The token scope: this repo (status comments) plus the repo this leg builds in.
-      - name: Work out the target and the token scope
+      - name: Work out the target
         id: scope
         env:
           TARGET: ${{ matrix.target.name }}
@@ -261,34 +387,11 @@ jobs:
             if [ "${TARGET,,}" = "${GITHUB_REPOSITORY,,}" ]; then
               echo "current=true"
               echo "workspace=${GITHUB_WORKSPACE}"
-              echo "repositories=${GITHUB_REPOSITORY#*/}"
             else
               echo "current=false"
               echo "workspace=${GITHUB_WORKSPACE}/targets/${TARGET}"
-              echo "repositories=${GITHUB_REPOSITORY#*/},${TARGET#*/}"
             fi
           } >> "$GITHUB_OUTPUT"
-
-      - name: Create the App token
-        id: app-token
-        if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
-        with:
-          app-id: ${{ secrets.FACTORY_APP_ID }}
-          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ steps.scope.outputs.repositories }}
-          permission-contents: write
-          permission-pull-requests: write
-          permission-issues: write
-
-      # The App token when there is one, else GITHUB_TOKEN (the factory repo only).
-      - name: Pick the token
-        id: token
-        env:
-          APP_TOKEN: ${{ steps.app-token.outputs.token }}
-          FALLBACK_TOKEN: ${{ github.token }}
-        run: echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
 
       # Checkout comes first because the local actions below live in the checked-out tree.
       # Always the default branch here; a revise run switches to the pull request branch after the permission check.
@@ -298,9 +401,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Copy the engine out of the workspace while it is still the default branch. Everything that runs after the
-      # agent (the bundle runner, its checks, publish, status, receipts) loads engine code from this copy, never from
-      # the workspace, which the agent can write.
+      # Copy the engine out of the workspace while it is still the default branch. The runner and its checks run from this
+      # copy, never from the workspace. (The agent can still write it later; nothing trusts it after the agent ran: the
+      # publish job stages its own copy from the default branch on a fresh runner.)
       - name: Stage the trusted engine
         run: |
           mkdir -p "$RUNNER_TEMP/engine"
@@ -347,7 +450,7 @@ jobs:
           TARGET_JSON: ${{ toJSON(matrix.target) }}
           IS_CURRENT: ${{ steps.scope.outputs.current }}
         with:
-          github-token: ${{ steps.token.outputs.token }}
+          github-token: ${{ github.token }}
           script: |
             const fs = require('fs');
             const path = require('path');
@@ -360,18 +463,12 @@ jobs:
             const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
             const prefix = MULTI === 'true' ? `${target.name}: ` : '';
 
-            // The link job reads this file: a leg that stops leaves "blocked" (its status is already reported).
-            const legDir = path.join(process.env.RUNNER_TEMP, 'leg');
-            const legFile = path.join(legDir, `pr-${index}.json`);
-
-            // A clean stop: the status step reports it and the later steps are skipped.
+            // A clean stop: the later steps are skipped and the publish job reports it (leg.json carries the reason).
             const stop = (message, { stage = 'building', needsHuman = true } = {}) => {
               core.setOutput('proceed', 'false');
               core.setOutput('stop_stage', stage);
               core.setOutput('stop_labels', needsHuman ? 'stage:needs-human' : '');
               core.setOutput('stop_message', prefix + message);
-              fs.mkdirSync(legDir, { recursive: true });
-              fs.writeFileSync(legFile, JSON.stringify({ repo: target.name, blocked: true }));
             };
 
             if (STOP) return stop(STOP);
@@ -478,7 +575,7 @@ jobs:
               run_url: `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${context.runId}`,
               app,
               repo: target,
-              spec_dir: IS_CURRENT === 'true' ? specDir : '.claude/factory-spec',
+              spec_dir: IS_CURRENT === 'true' ? specDir : '.factory-spec',
               slices: mine,
               mode: MODE,
               review_comments: reviewComments,
@@ -491,63 +588,41 @@ jobs:
             core.setOutput('slug', slug);
             core.setOutput('spec_dir', specDir);
 
-      - name: Report a clean stop
-        if: steps.prepare.outcome == 'success' && steps.prepare.outputs.proceed != 'true' && steps.prepare.outputs.stop_message != ''
-        uses: actions/github-script@v7
-        env:
-          ISSUE: ${{ needs.resolve.outputs.issue }}
-          STAGE: ${{ steps.prepare.outputs.stop_stage }}
-          MESSAGE: ${{ steps.prepare.outputs.stop_message }}
-          LABELS: ${{ steps.prepare.outputs.stop_labels }}
-          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
-          JIRA_USER: ${{ secrets.JIRA_USER }}
-          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
-        with:
-          github-token: ${{ steps.token.outputs.token }}
-          script: |
-            await require(process.env.RUNNER_TEMP + '/engine/actions/set-status/set_status.js').main({ github, context, core });
-
-      # A repo other than this one: its checkout is the workspace of the bundle, and the spec is copied in (never published).
-      - name: Check out the target repo
+      # A repo other than this one: the fetch job checked it out with a read-only token; its checkout is the workspace of the bundle.
+      - name: Download the target repo
         if: steps.prepare.outputs.proceed == 'true' && steps.scope.outputs.current != 'true'
-        uses: actions/checkout@v4
+        uses: actions/download-artifact@v4
         with:
-          repository: ${{ matrix.target.name }}
-          token: ${{ steps.token.outputs.token }}
-          path: targets/${{ matrix.target.name }}
-          persist-credentials: false
+          name: factory-target-${{ github.run_attempt }}-${{ matrix.target.index }}
+          path: ${{ runner.temp }}/target-tar
 
+      - name: Unpack the target repo
+        if: steps.prepare.outputs.proceed == 'true' && steps.scope.outputs.current != 'true'
+        env:
+          WORKSPACE_DIR: ${{ steps.scope.outputs.workspace }}
+        run: |
+          mkdir -p "$WORKSPACE_DIR"
+          tar -xf "$RUNNER_TEMP/target-tar/target.tar" -C "$WORKSPACE_DIR"
+          rm -rf "$RUNNER_TEMP/target-tar"
+
+      # The spec lives in the factory repo; the agent cannot see it from another repo, so it is copied to .factory-spec (never published;
+      # not under .claude, which the runner wipes before the agent starts).
       - name: Copy the spec into the target repo
         if: steps.prepare.outputs.proceed == 'true' && steps.scope.outputs.current != 'true'
         env:
           WORKSPACE_DIR: ${{ steps.scope.outputs.workspace }}
           SPEC_DIR: ${{ steps.prepare.outputs.spec_dir }}
         run: |
-          mkdir -p "${WORKSPACE_DIR}/.claude/factory-spec"
-          cp -R "${GITHUB_WORKSPACE}/${SPEC_DIR}/." "${WORKSPACE_DIR}/.claude/factory-spec/"
+          mkdir -p "${WORKSPACE_DIR}/.factory-spec"
+          cp -R "${GITHUB_WORKSPACE}/${SPEC_DIR}/." "${WORKSPACE_DIR}/.factory-spec/"
 
-      # Bundles must leave their changes uncommitted; publish builds the commit on top of this sha.
+      # Bundles must leave their changes uncommitted; the publish job builds the commit on top of this sha.
       - name: Record the starting commit
         id: parent
         if: steps.prepare.outputs.proceed == 'true'
         env:
           WORKSPACE_DIR: ${{ steps.scope.outputs.workspace }}
         run: echo "sha=$(git -C "$WORKSPACE_DIR" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Set status
-        if: steps.prepare.outputs.proceed == 'true'
-        uses: actions/github-script@v7
-        env:
-          ISSUE: ${{ needs.resolve.outputs.issue }}
-          STAGE: building
-          MESSAGE: ${{ inputs.mode == 'revise' && 'The agent is revising the pull request.' || 'The agent is building the change.' }}
-          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
-          JIRA_USER: ${{ secrets.JIRA_USER }}
-          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
-        with:
-          github-token: ${{ steps.token.outputs.token }}
-          script: |
-            await require(process.env.RUNNER_TEMP + '/engine/actions/set-status/set_status.js').main({ github, context, core });
 
       - name: Set up Node
         if: steps.prepare.outputs.proceed == 'true'
@@ -575,22 +650,204 @@ jobs:
           pip install --quiet pyyaml jsonschema
           python3 "$RUNNER_TEMP/engine/actions/bundle-runner/runner.py"
 
+      # Packs leg.json, result.json and changes.patch (git diff --binary against the starting commit) and nothing else.
+      # Runs also when the bundle crashed, so the publish job can tell a crash from a clean stop.
+      - name: Pack the output for the publish job
+        if: always() && steps.scope.outcome == 'success'
+        env:
+          LEG_OUT: ${{ runner.temp }}/leg-out
+          INDEX: ${{ matrix.target.index }}
+          PREPARED: ${{ steps.prepare.outcome }}
+          PROCEED: ${{ steps.prepare.outputs.proceed }}
+          STOP_MESSAGE: ${{ steps.prepare.outputs.stop_message }}
+          STOP_STAGE: ${{ steps.prepare.outputs.stop_stage }}
+          STOP_LABELS: ${{ steps.prepare.outputs.stop_labels }}
+          PARENT_SHA: ${{ steps.parent.outputs.sha }}
+          TITLE: ${{ steps.prepare.outputs.title }}
+          TYPE: ${{ steps.prepare.outputs.type }}
+          SLUG: ${{ steps.prepare.outputs.slug }}
+          SPEC_DIR: ${{ steps.prepare.outputs.spec_dir }}
+          KIND: ${{ steps.prepare.outputs.kind }}
+          RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
+          WORKSPACE: ${{ steps.scope.outputs.workspace }}
+          BUNDLE: ${{ steps.prepare.outputs.bundle }}
+          RUN_ROOT: ${{ runner.temp }}/factory-run
+        run: python3 "$RUNNER_TEMP/engine/actions/bundle-runner/export_leg.py"
+
+      - name: Upload the agent output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-agent-${{ github.run_attempt }}-${{ matrix.target.index }}
+          path: ${{ runner.temp }}/leg-out
+          retention-days: 1
+          if-no-files-found: ignore
+
+      # For people reading a failed run. No later job reads this artifact.
+      - name: Upload run files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-build-${{ needs.resolve.outputs.issue }}-${{ github.run_attempt }}-${{ matrix.target.index }}
+          path: ${{ runner.temp }}/factory-run
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # Turns the agent job's artifact into a pull request, on a fresh runner where no agent code ever ran, so it may hold the write
+  # token. Every field of the artifact is untrusted: it is validated, the patch is applied to a clean checkout of the parent
+  # commit, and the bundle's limits are enforced again with the engine from the default branch (verify_leg.py, CONTRACTS.md section 11).
+  publish:
+    needs: [resolve, announce, agent]
+    if: ${{ !cancelled() && needs.resolve.outputs.skip == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.resolve.outputs.targets) }}
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+    steps:
+      # The token scope: this repo (status comments) plus the repo this leg works in. ref: what to check the target out at.
+      - name: Work out the target and the token scope
+        id: scope
+        env:
+          TARGET: ${{ matrix.target.name }}
+          MODE: ${{ inputs.mode }}
+          BRANCH: ${{ needs.resolve.outputs.branch }}
+          BASE: ${{ needs.resolve.outputs.base }}
+        run: |
+          {
+            if [ "${TARGET,,}" = "${GITHUB_REPOSITORY,,}" ]; then
+              echo "current=true"
+              echo "repositories=${GITHUB_REPOSITORY#*/}"
+              if [ "$MODE" = "revise" ]; then echo "ref=${BRANCH}"; else echo "ref=${BASE}"; fi
+            else
+              echo "current=false"
+              echo "repositories=${GITHUB_REPOSITORY#*/},${TARGET#*/}"
+              echo "ref="
+            fi
+          } >> "$GITHUB_OUTPUT"
+
+      # The engine comes from the default branch of this repo, never from the agent job.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.base }}
+          persist-credentials: false
+
+      - name: Stage the trusted engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine"
+          cp -R "$GITHUB_WORKSPACE/factory-dev/engine/." "$RUNNER_TEMP/engine/"
+          # Client bundle overrides come only from this copy of the default branch.
+          mkdir -p "$RUNNER_TEMP/overrides"
+          if [ -d "$GITHUB_WORKSPACE/bundles" ]; then
+            cp -R "$GITHUB_WORKSPACE/bundles/." "$RUNNER_TEMP/overrides/"
+          fi
+
+      # Checked again here: this job writes, so a stranger must not reach it even though the agent job also checks.
+      - name: Check permission
+        if: inputs.requested_by != ''
+        uses: ./factory-dev/engine/actions/check-permission
+        with:
+          actor: ${{ inputs.requested_by }}
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config_path }}
+
+      - name: Create the App token
+        id: app-token
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      # The App token when there is one, else GITHUB_TOKEN (the factory repo only).
+      - name: Pick the token
+        id: token
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
+
+      - name: Download the agent output
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: factory-agent-${{ github.run_attempt }}-${{ matrix.target.index }}
+          path: ${{ runner.temp }}/agent-leg
+
+      # Validates leg.json and result.json (state: missing, stopped, crashed or done). Nothing in them is believed.
+      - name: Check the agent output
+        id: inspect
+        env:
+          LEG_DIR: ${{ runner.temp }}/agent-leg
+          OUT_DIR: ${{ runner.temp }}/verified
+          INDEX: ${{ matrix.target.index }}
+          WORKING_STAGE: building
+        run: |
+          pip install --quiet pyyaml jsonschema
+          python3 "$RUNNER_TEMP/engine/actions/bundle-runner/verify_leg.py" inspect
+
+      # A clean copy of the repo: the tip of the default branch (the pull request branch for a revise).
+      - name: Check out a clean copy of the target repo
+        if: steps.inspect.outputs.apply == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.target.name }}
+          ref: ${{ steps.scope.outputs.ref }}
+          token: ${{ steps.token.outputs.token }}
+          path: leg-target
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Applies the patch on the parent commit and enforces deny_paths, never_edit and the size limits with the engine's own
+      # code. The bundle and the limits come from the config and the engine here, not from the artifact. A violation turns the
+      # result into needs_human.
+      - name: Apply the patch and check the limits
+        id: apply
+        if: steps.inspect.outputs.apply == 'true'
+        env:
+          WORKSPACE: ${{ github.workspace }}/leg-target
+          LEG_DIR: ${{ runner.temp }}/agent-leg
+          PARENT_SHA: ${{ steps.inspect.outputs.parent_sha }}
+          RESULT_PATH: ${{ steps.inspect.outputs.result_path }}
+          BUNDLE: ${{ fromJSON(steps.config.outputs.config_json).bundles.build.use || 'core/dev@1' }}
+          OVERRIDES_PATH: ${{ runner.temp }}/overrides
+          ENGINE_PATH: ${{ runner.temp }}/engine
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+        run: python3 "$RUNNER_TEMP/engine/actions/bundle-runner/verify_leg.py" apply
+
       # More than one target, or shadow mode: the pull request is a draft (the reconciler marks a set ready when all is green).
       - name: Open or update the pull request
         id: publish
-        if: steps.prepare.outputs.proceed == 'true' && steps.bundle.outputs.status == 'success'
+        if: steps.apply.outputs.status == 'success'
         uses: actions/github-script@v7
         env:
-          RESULT: ${{ steps.bundle.outputs.result_path }}
+          RESULT: ${{ steps.apply.outputs.result_path }}
           KIND: code-pr
           ISSUE: ${{ needs.resolve.outputs.issue }}
-          TITLE: ${{ steps.prepare.outputs.title }}
+          TITLE: ${{ steps.inspect.outputs.title }}
           DRAFT: ${{ steps.config.outputs.policy_mode == 'shadow' || needs.resolve.outputs.multi == 'true' }}
-          PARENT_SHA: ${{ steps.parent.outputs.sha }}
-          SLUG: ${{ steps.prepare.outputs.slug }}
-          TYPE: ${{ steps.prepare.outputs.type }}
+          PARENT_SHA: ${{ steps.inspect.outputs.parent_sha }}
+          SLUG: ${{ needs.resolve.outputs.slug || steps.inspect.outputs.slug }}
+          TYPE: ${{ steps.inspect.outputs.type || 'feature' }}
           REPO: ${{ matrix.target.name }}
-          WORKSPACE: ${{ steps.scope.outputs.workspace }}
+          WORKSPACE: ${{ github.workspace }}/leg-target
         with:
           github-token: ${{ steps.token.outputs.token }}
           script: |
@@ -600,20 +857,24 @@ jobs:
       # A leg whose bundle did not finish says why in the status comment now.
       - name: Write the leg result
         id: leg
-        if: steps.prepare.outputs.proceed == 'true'
+        if: steps.inspect.outputs.state == 'done'
         uses: actions/github-script@v7
         env:
-          RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
-          BUNDLE_STATUS: ${{ steps.bundle.outputs.status }}
+          RESULT_PATH: ${{ steps.apply.outputs.result_path || steps.inspect.outputs.result_path }}
+          BUNDLE_STATUS: ${{ steps.apply.outputs.status || steps.inspect.outputs.status }}
           PR_NUMBER: ${{ steps.publish.outputs.pr_number }}
           PR_URL: ${{ steps.publish.outputs.pr_url }}
           PR_BRANCH: ${{ steps.publish.outputs.branch }}
-          SPEC_DIR: ${{ steps.prepare.outputs.spec_dir }}
+          SPEC_DIR: ${{ steps.inspect.outputs.spec_dir }}
           REPO: ${{ matrix.target.name }}
           INDEX: ${{ matrix.target.index }}
           MULTI: ${{ needs.resolve.outputs.multi }}
-          BUNDLE: ${{ steps.prepare.outputs.bundle }}
-          PARENT_SHA: ${{ steps.parent.outputs.sha }}
+          BUNDLE: ${{ fromJSON(steps.config.outputs.config_json).bundles.build.use || 'core/dev@1' }}
+          RAN_NAME: ${{ steps.inspect.outputs.bundle_name }}
+          RAN_VERSION: ${{ steps.inspect.outputs.bundle_version }}
+          RAN_RUNTIME: ${{ steps.inspect.outputs.bundle_runtime }}
+          RAN_MODEL: ${{ steps.inspect.outputs.bundle_model }}
+          PARENT_SHA: ${{ steps.inspect.outputs.parent_sha }}
         with:
           github-token: ${{ steps.token.outputs.token }}
           script: |
@@ -637,8 +898,7 @@ jobs:
               }));
               // Receipt of this run (CONTRACTS.md section 14), written by the next step; the proof block links to it.
               const name = (/^core\/([a-z0-9-]+)@/.exec(process.env.BUNDLE) || [])[1] || '';
-              let ran = {};
-              try { ran = JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP, 'factory-run', name, 'input.json'), 'utf8')).bundle || {}; } catch (e) { ran = {}; }
+              const ran = { name: process.env.RAN_NAME, version: process.env.RAN_VERSION, runtime: process.env.RAN_RUNTIME, model: process.env.RAN_MODEL };
               let head = '';
               try {
                 const [owner, repo] = process.env.REPO.split('/');
@@ -722,10 +982,34 @@ jobs:
           script: |
             await require(process.env.RUNNER_TEMP + '/engine/actions/set-status/set_status.js').main({ github, context, core });
 
-      # The runner normally reports problems through the result. This covers a crash.
+      # The leg ended before the agent ran (for example the spec is not merged yet): say why, and leave "blocked" for the link job.
+      - name: Report a clean stop
+        if: steps.inspect.outputs.state == 'stopped' && steps.inspect.outputs.stop_message != ''
+        uses: actions/github-script@v7
+        env:
+          ISSUE: ${{ needs.resolve.outputs.issue }}
+          STAGE: ${{ steps.inspect.outputs.stop_stage }}
+          MESSAGE: ${{ steps.inspect.outputs.stop_message }}
+          LABELS: ${{ steps.inspect.outputs.stop_labels }}
+          INDEX: ${{ matrix.target.index }}
+          REPO: ${{ matrix.target.name }}
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_USER: ${{ secrets.JIRA_USER }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+        with:
+          github-token: ${{ steps.token.outputs.token }}
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            await require(process.env.RUNNER_TEMP + '/engine/actions/set-status/set_status.js').main({ github, context, core });
+            const dir = path.join(process.env.RUNNER_TEMP, 'leg');
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(path.join(dir, `pr-${process.env.INDEX}.json`), JSON.stringify({ repo: process.env.REPO, blocked: true }));
+
+      # The agent job left nothing usable (it crashed, was cancelled or timed out), or a step of this job failed.
       # steps.config succeeds only after the permission check passed, so strangers cannot trigger it.
       - name: Report a crashed run
-        if: failure() && steps.config.outcome == 'success' && steps.publish.outcome != 'failure'
+        if: (failure() && steps.config.outcome == 'success' && steps.publish.outcome != 'failure') || steps.inspect.outputs.state == 'crashed' || steps.inspect.outputs.state == 'missing'
         uses: actions/github-script@v7
         env:
           ISSUE: ${{ needs.resolve.outputs.issue }}
@@ -740,6 +1024,15 @@ jobs:
           script: |
             await require(process.env.RUNNER_TEMP + '/engine/actions/set-status/set_status.js').main({ github, context, core });
 
+      # Fails this leg so the link job sees that it did not finish.
+      - name: Fail a leg without a usable result
+        if: steps.inspect.outputs.state == 'crashed' || steps.inspect.outputs.state == 'missing'
+        env:
+          PROBLEM: ${{ steps.inspect.outputs.problem }}
+        run: |
+          echo "The agent job left no usable result: $(printf '%s' "$PROBLEM" | tr -d '\r\n' | cut -c1-300)"
+          exit 1
+
       - name: Upload the leg result
         if: always()
         uses: actions/upload-artifact@v4
@@ -749,18 +1042,9 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
-      - name: Upload run files
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: factory-build-${{ needs.resolve.outputs.issue }}-${{ github.run_attempt }}-${{ matrix.target.index }}
-          path: ${{ runner.temp }}/factory-run
-          retention-days: 14
-          if-no-files-found: ignore
-
-  # After every leg: writes status meta prs, edits the sibling block of each pull request and sets the final status.
+  # After every publish leg: writes status meta prs, edits the sibling block of each pull request and sets the final status.
   link:
-    needs: [resolve, build]
+    needs: [resolve, publish]
     if: always() && needs.resolve.outputs.skip == 'false' && needs.resolve.outputs.stop == ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -817,7 +1101,7 @@ jobs:
         uses: actions/github-script@v7
         env:
           LEGS_DIR: ${{ runner.temp }}/legs
-          BUILD_RESULT: ${{ needs.build.result }}
+          BUILD_RESULT: ${{ needs.publish.result }}
           MODE: ${{ inputs.mode }}
           APP: ${{ needs.resolve.outputs.app }}
           WORKING_STAGE: building
