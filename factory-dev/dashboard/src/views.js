@@ -454,3 +454,5 @@ export async function qaView(ctx) {
   return h('div', {}, head, panel('Open pull requests', body),
     issues.length === QA_MAX_ITEMS && h('p', { class: 'small muted' }, `Showing the ${QA_MAX_ITEMS} most recently updated open work items.`));
 }
+
+export { pentestView } from './pentest.js';

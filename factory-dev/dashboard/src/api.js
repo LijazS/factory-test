@@ -171,6 +171,8 @@ export function createApi({ token, fetchImpl, base = API_BASE } = {}) {
     return send('POST', `${checkRepo(repo)}/actions/workflows/${file}/dispatches`, inputs && Object.keys(inputs).length ? { ref, inputs } : { ref });
   };
 
+  api.cancelRun = async (repo, runId) => send('POST', `${checkRepo(repo)}/actions/runs/${checkNumber(runId)}/cancel`);
+
   // ---------- reads for the new screens ----------
 
   api.fileSha = async (repo, path, ref) => (await api.get(`${checkRepo(repo)}/contents/${encodePath(path)}?ref=${encodeURIComponent(ref)}`)).sha;
@@ -186,6 +188,14 @@ export function createApi({ token, fetchImpl, base = API_BASE } = {}) {
   // Recent workflow runs, newest first, only for factory-*.yml workflows.
   api.listRuns = async (repo, { perPage = 100 } = {}) =>
     (await api.get(`${checkRepo(repo)}/actions/runs?per_page=${perPage}`)).workflow_runs.filter(isFactoryRun);
+  // Recent runs of one workflow file (e.g. factory-pentest.yml), newest first.
+  api.listWorkflowRuns = async (repo, file, { perPage = 20 } = {}) => {
+    if (!/^[\w.-]+\.ya?ml$/.test(file)) throw new GitHubError(0, `Not a workflow file name: ${file}`);
+    return (await api.get(`${checkRepo(repo)}/actions/workflows/${file}/runs?per_page=${perPage}`)).workflow_runs;
+  };
+  // Open and closed issues with one label (pull requests are left out).
+  api.listIssuesByLabel = async (repo, label, { maxPages = 3 } = {}) =>
+    (await api.getAll(`${checkRepo(repo)}/issues?state=all&per_page=100&labels=${encodeURIComponent(label)}`, { maxPages })).filter((i) => !i.pull_request);
   api.defaultBranch = async (repo) => (await api.get(checkRepo(repo))).default_branch;
   return api;
 }
