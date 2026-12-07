@@ -41,6 +41,7 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 033 | Phase 4: scanners on hosted runners by default (pinned installs), findings index on factory-data, rescan closes findings, no model triage yet | Decided |
 | 034 | Sensors poll hourly from a scheduled workflow (no webhooks, no server); opt-in per app; proof section on every factory PR | Decided |
 | 035 | Pen tests: merged-and-reviewed authorization file, iptables egress lock on the runner, PoC-or-drop, manual start only, both engines behind one adapter | Decided |
+| 036 | Phase 6: gate 3 is a GitHub environment; production actions only via named runbooks; metrics computed from GitHub + factory-data; ops integrations deferred | Decided |
 
 ---
 
@@ -442,3 +443,10 @@ GitHub-specific code is isolated in `app-token`, `checkout-targets`, `set-status
 **Decision.** A pen test runs only when `security/pentest-authorization.md` is valid: inside its date window, every target in `pentest.scope`, and merged through a PR approved by the named security team (checked through the API, fails closed). The runner locks outbound traffic with iptables to the authorized hosts and the model endpoint and logs every dropped packet; any drop sends the run to a person. Runs start only by hand (dashboard or dispatch). Findings without a working PoC are dropped. Strix and PentAGI sit behind the same adapter so the pilot can compare them (ADR-013 stays open until then). Details: CONTRACTS.md §23–§27.
 **Why.** Authorization and scope are enforced by machines, not prompts; proof-only findings keep noise down.
 **Trade-offs.** iptables needs sudo (fine on hosted and most self-hosted runners); DNS-based hosts that change IPs mid-run can be blocked; no scheduled pen tests by default.
+
+## ADR-036 — Phase 6 shape: environments as gates, runbooks only
+
+**Context.** Phase 6 adds release, production operations and reporting. These touch production and need clear human gates and audit.
+**Decision.** Release approval (gate 3) is a GitHub environment with required reviewers set by the client; the factory only tags or dispatches the client's own deploy. Production actions are limited to named runbooks in `factory.yml`, each dispatching a client workflow with fixed inputs behind an environment approval. Weekly metrics are computed from GitHub and `factory-data` only. Jira comes in through `repository_dispatch`. Argo CD, Grafana, PagerDuty and Sentry sync and drills wait for a pilot that needs them. Details: CONTRACTS.md §28–§33.
+**Why.** Reuses GitHub's own approval and audit features; the factory never holds production credentials.
+**Trade-offs.** Clients must configure environments and runbooks; no canary or incident views until the ops integrations exist.
