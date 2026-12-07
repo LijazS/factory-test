@@ -14,6 +14,7 @@ const { PENTEST_WORKFLOW, rerunInputs } = require('./pentest-rerun.js');
 const STAGE_REVIEW = 'code-review';
 const STAGE_DEPLOYING = 'deploying';
 const STAGE_DONE = 'released';
+const STAGE_READY = 'ready-to-release';
 const PR_STAGES = ['building', STAGE_REVIEW, STAGE_DEPLOYING];
 const STUCK_STAGES = ['intake', 'spec-drafting', 'building', 'fixing'];
 const NEEDS_HUMAN = 'stage:needs-human';
@@ -80,6 +81,12 @@ function appFor(issue, config) {
   return apps.find((a) => a.name === named) || (apps.length === 1 ? apps[0] : null);
 }
 
+// Gate 3 (CONTRACTS.md section 28): an app with a release config waits for a person at ready-to-release; the
+// engine-release workflow moves the item to released. Without the config the item is released here.
+function doneStage(app) {
+  return app && app.release ? STAGE_READY : STAGE_DONE;
+}
+
 function needsVersion(issue, config) {
   const app = appFor(issue, config);
   return Boolean(issue.stage === STAGE_DEPLOYING && app && app.version_url && issue.meta && issue.meta.merged_shas);
@@ -95,6 +102,15 @@ function needsHuman(issue, reason) {
     message: `Needs a person: ${reason}.`,
     why: reason,
   };
+}
+
+// The status action for an item whose change is verified: released and closed, or ready-to-release and still open.
+// text: {done, ready} messages for the two outcomes.
+function finished(app, meta, text, why) {
+  if (doneStage(app) === STAGE_READY) {
+    return { type: 'status', event: 'ready_to_release', stage: STAGE_READY, meta, message: text.ready, why: `${why}, release approval needed` };
+  }
+  return { type: 'status', event: 'done', stage: STAGE_DONE, close: true, meta, message: text.done, why };
 }
 
 // issue:  {number, stage, labels, app, meta, statusUpdatedAt, versionBody}
@@ -116,9 +132,10 @@ function decide(issue, prs, checks, config, now) {
       const merged_shas = {};
       for (const p of prs) if (p.mergeSha) merged_shas[p.repo] = p.mergeSha;
       if (!app || !app.version_url) {
-        return [{ type: 'status', event: 'done', stage: STAGE_DONE, close: true, meta: { merged_shas },
-          message: 'All pull requests are merged. No version_url is set for this app, so the item is done.',
-          why: 'all PRs merged, no version_url' }];
+        return [finished(app, { merged_shas }, {
+          done: 'All pull requests are merged. No version_url is set for this app, so the item is done.',
+          ready: 'All pull requests are merged. No version_url is set for this app. Waiting for a person to approve the release (gate 3).',
+        }, 'all PRs merged, no version_url')];
       }
       return [{ type: 'status', event: 'merged', stage: STAGE_DEPLOYING, meta: { merged_shas },
         message: 'All pull requests are merged. Waiting for the new version to show on staging.',
@@ -127,9 +144,10 @@ function decide(issue, prs, checks, config, now) {
     if (allMerged && needsVersion(issue, config) && issue.versionBody != null) {
       const shas = Object.values(issue.meta.merged_shas);
       if (versionMatches(issue.versionBody, shas)) {
-        return [{ type: 'status', event: 'done', stage: STAGE_DONE, close: true, meta: {},
-          message: 'The merged changes are live on staging. The item is done.',
-          why: 'version_url shows every merged sha' }];
+        return [finished(app, {}, {
+          done: 'The merged changes are live on staging. The item is done.',
+          ready: 'The merged changes are live on staging. Waiting for a person to approve the release (gate 3).',
+        }, 'version_url shows every merged sha')];
       }
     }
     if (isDraftSet(prs, mode) && prs.every((p) => isGreen(checks && checks[p.ref]))) {

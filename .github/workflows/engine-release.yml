@@ -1,0 +1,209 @@
+# Engine: release (reusable). Dev copy; the release pipeline moves it to factory-engine as release.yml.
+# Gate 3 (CONTRACTS.md section 28): builds release notes from the ready-to-release items of one app (job notes), then
+# waits for the approval of the GitHub environment apps[].release.environment (default production) before it tags the
+# app repo or dispatches the client's deploy workflow, writes factory-data/releases/<app>/<version>.json, moves the
+# items to released and closes them (job release). The environment's required reviewers are gate 3; the client sets them up.
+name: engine-release
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: App to release (name in factory.yml)
+        type: string
+        required: true
+      issues:
+        description: Only these issues, comma-separated numbers (empty releases every ready-to-release item of the app)
+        type: string
+        default: ''
+      config_path:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+    secrets:
+      FACTORY_APP_ID:
+        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the factory GitHub App
+        required: false
+
+jobs:
+  # Read-only: no environment, so nothing waits here. The notes are what the approvers read.
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      has_items: ${{ steps.collect.outputs.has_items }}
+      environment: ${{ steps.collect.outputs.environment }}
+      version: ${{ steps.collect.outputs.version }}
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      PLAN_DIR: ${{ github.workspace }}/release-plan
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Get the read token
+        id: app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: read
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config_path }}
+
+      - name: Collect the ready-to-release items
+        id: collect
+        uses: actions/github-script@v7
+        env:
+          APP: ${{ inputs.app }}
+          ISSUES: ${{ inputs.issues }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+        with:
+          github-token: ${{ steps.app.outputs.token || github.token }}
+          script: |
+            const path = require('path');
+            const release = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/release/release.js'));
+            await release.collect({ github, context, core });
+
+      - name: Build the release notes
+        id: bundle
+        if: steps.collect.outputs.has_items == 'true'
+        uses: ./factory-dev/engine/actions/bundle-runner
+        with:
+          bundle: ${{ fromJSON(steps.config.outputs.config_json).bundles.release.use || 'core/release@1' }}
+          input-json: ${{ env.PLAN_DIR }}/bundle-input.json
+
+      - name: Keep the notes with the plan
+        if: steps.collect.outputs.has_items == 'true'
+        env:
+          RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
+          STATUS: ${{ steps.bundle.outputs.status }}
+          SUMMARY: ${{ steps.bundle.outputs.summary }}
+        run: |
+          if [ "$STATUS" != "success" ]; then
+            echo "::error::The release notes could not be built: $SUMMARY"
+            exit 1
+          fi
+          cp "$(dirname "$RESULT_PATH")/notes.md" "$PLAN_DIR/notes.md"
+          cat "$PLAN_DIR/notes.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the plan
+        if: steps.collect.outputs.has_items == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-release-plan-${{ github.run_id }}
+          path: ${{ env.PLAN_DIR }}
+          retention-days: 7
+
+  # Waits on the environment (gate 3). Everything below runs only after a reviewer approved.
+  release:
+    needs: notes
+    if: needs.notes.outputs.has_items == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ needs.notes.outputs.environment }}
+    permissions:
+      contents: write        # factory-data branch
+      issues: write          # move the items to released
+      actions: write         # start the scan; read the environment approvals
+    concurrency:
+      group: factory-release-${{ inputs.app }}
+      cancel-in-progress: false
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      PLAN_DIR: ${{ github.workspace }}/release-plan
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Download the plan
+        uses: actions/download-artifact@v4
+        with:
+          name: factory-release-plan-${{ github.run_id }}
+          path: ${{ env.PLAN_DIR }}
+
+      - name: Read the plan
+        id: plan
+        run: |
+          python3 - <<'PY'
+          import json, os
+          target = json.load(open(os.path.join(os.environ["PLAN_DIR"], "plan.json")))["target"]
+          owner, name = target["repo"].split("/", 1)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"method={target['method']}\nowner={owner}\nname={name}\n")
+          PY
+
+      # ADR-031: one token writes the factory repo, a second one only touches the repo that is released.
+      - name: Get the factory token
+        id: factory-app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-issues: write
+          permission-actions: write
+
+      - name: Get the release token
+        id: release-app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ steps.plan.outputs.owner }}
+          repositories: ${{ steps.plan.outputs.name }}
+          permission-contents: ${{ steps.plan.outputs.method == 'tag' && 'write' || 'read' }}
+          permission-actions: ${{ steps.plan.outputs.method == 'dispatch' && 'write' || 'read' }}
+
+      - name: Check the items are still ready
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ steps.factory-app.outputs.token || github.token }}
+          script: |
+            const path = require('path');
+            const release = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/release/release.js'));
+            await release.recheck({ github, context, core });
+
+      - name: Tag or dispatch
+        id: perform
+        uses: actions/github-script@v7
+        env:
+          TOKEN_IS_APP: ${{ steps.release-app.outputs.token != '' }}
+        with:
+          github-token: ${{ steps.release-app.outputs.token || github.token }}
+          script: |
+            const path = require('path');
+            const release = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/release/release.js'));
+            await release.perform({ github, context, core });
+
+      - name: Record the release and move the items to released
+        uses: actions/github-script@v7
+        env:
+          SHA: ${{ steps.perform.outputs.sha }}
+        with:
+          github-token: ${{ steps.factory-app.outputs.token || github.token }}
+          script: |
+            const path = require('path');
+            const release = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/release/release.js'));
+            await release.finish({ github, context, core });

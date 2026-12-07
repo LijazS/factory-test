@@ -1,0 +1,31 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-release.yml).
+# By hand only (the dashboard's Release button dispatches it). The job waits for the approval of the GitHub
+# environment named in apps[].release.environment (default production): its required reviewers are gate 3.
+name: factory-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App to release (name in factory.yml)
+        type: string
+        required: true
+      issues:
+        description: Only these issues, comma-separated numbers (empty releases every ready-to-release item of the app)
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  release:
+    permissions:
+      contents: write
+      issues: write
+      actions: write
+    uses: ./.github/workflows/engine-release.yml
+    with:
+      app: ${{ inputs.app }}
+      issues: ${{ inputs.issues || '' }}
+      config_path: factory-dev/dogfood/factory.yml
+    secrets: inherit
