@@ -1,0 +1,38 @@
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Trivy",
+          "rules": [
+            {
+              "id": "AVD-AWS-0107",
+              "shortDescription": {"text": "Security group allows ingress from the public internet"},
+              "properties": {"tags": ["misconfiguration", "security", "CRITICAL"], "security-severity": "9.5"}
+            },
+            {
+              "id": "CVE-2021-44228",
+              "shortDescription": {"text": "log4j-core: remote code execution"},
+              "properties": {"tags": ["vulnerability", "security", "CRITICAL"], "security-severity": "10.0"}
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "AVD-AWS-0107",
+          "level": "error",
+          "message": {"text": "Artifact: infra/main.tf\nType: terraform\nVulnerability AVD-AWS-0107\nSeverity: CRITICAL\nMessage: Security group rule allows ingress from public internet.\nLink: https://avd.aquasec.com/misconfig/avd-aws-0107"},
+          "locations": [{"physicalLocation": {"artifactLocation": {"uri": "infra/main.tf"}, "region": {"startLine": 12, "endLine": 18}}}]
+        },
+        {
+          "ruleId": "CVE-2021-44228",
+          "level": "error",
+          "message": {"text": "Package: log4j-core\nInstalled Version: 2.14.1\nVulnerability CVE-2021-44228\nSeverity: CRITICAL\nFixed Version: 2.15.0\nLink: https://avd.aquasec.com/nvd/cve-2021-44228"},
+          "locations": [{"physicalLocation": {"artifactLocation": {"uri": "pom.xml"}, "region": {"startLine": 1}}}]
+        }
+      ]
+    }
+  ]
+}

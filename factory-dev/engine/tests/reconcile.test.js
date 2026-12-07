@@ -330,3 +330,58 @@ test('run: one failing issue does not stop the others', async () => {
   assert.strictEqual(res.failures, 1);
   assert.strictEqual(res.changes, 1);
 });
+
+// ---- scan after release (CONTRACTS.md section 17) ----
+
+const dispatches = (gh) => gh.writes().filter((w) => w.method === 'POST' && w.path.endsWith('/actions/workflows/factory-scan.yml/dispatches'));
+const releasedFixture = () => fakeGitHub({
+  issues: [rawIssue(2, ['stage:code-review', 'app:shop'])],
+  comments: { 2: [statusComment({ prs: ['acme/web#1', 'acme/api#2', 'acme/web#3'] })] },
+  pulls: {
+    'acme/web#1': rawPr({ state: 'closed', merged: true, draft: false, merge_commit_sha: 'a1' }),
+    'acme/api#2': rawPr({ state: 'closed', merged: true, draft: false, merge_commit_sha: 'b2' }),
+    'acme/web#3': rawPr({ state: 'closed', merged: true, draft: false, merge_commit_sha: 'c3' }),
+  },
+});
+
+test('scanRepos lists each repo of the item once', () => {
+  assert.deepStrictEqual(r.scanRepos([pr('acme/web#1'), pr('acme/api#2'), pr('acme/web#3')]), ['acme/web', 'acme/api']);
+  assert.deepStrictEqual(r.scanRepos([]), []);
+});
+
+test('run: an item that reaches released dispatches factory-scan.yml with its repos', async () => {
+  const gh = releasedFixture();
+  await r.run({ env: env({ GITHUB_REF_NAME: 'main' }), fetchImpl: gh.fetchImpl, now: NOW, log: () => {} });
+  const sent = dispatches(gh);
+  assert.strictEqual(sent.length, 1);
+  assert.strictEqual(sent[0].path, '/repos/acme/factory/actions/workflows/factory-scan.yml/dispatches');
+  assert.deepStrictEqual(sent[0].body, { ref: 'main', inputs: { repo: 'acme/web,acme/api' } });
+});
+
+test('run: no scan is dispatched for paused mode, dry runs or items that are not released', async () => {
+  for (const extra of [{ CONFIG_JSON: JSON.stringify(cfg({ policies: { mode: 'paused' } })) }, { DRY_RUN: 'true' }]) {
+    const gh = releasedFixture();
+    await r.run({ env: env(extra), fetchImpl: gh.fetchImpl, now: NOW, log: () => {} });
+    assert.strictEqual(dispatches(gh).length, 0);
+  }
+  // deploying is not released yet
+  const gh = fakeGitHub({
+    issues: [rawIssue(2, ['stage:code-review', 'app:shop'])],
+    comments: { 2: [statusComment({ prs: ['acme/web#1'] })] },
+    pulls: { 'acme/web#1': rawPr({ state: 'closed', merged: true, draft: false, merge_commit_sha: 'a1' }) },
+  });
+  await r.run({ env: env({ CONFIG_JSON: JSON.stringify(withVersionUrl(cfg())) }), fetchImpl: gh.fetchImpl, now: NOW, log: () => {} });
+  assert.strictEqual(dispatches(gh).length, 0);
+});
+
+test('run: a failed scan dispatch is logged and the item still finishes', async () => {
+  const gh = releasedFixture();
+  const fetchImpl = (url, o = {}) => (String(url).includes('/dispatches')
+    ? Promise.resolve({ ok: false, status: 404, text: async () => '{"message":"Not Found"}' })
+    : gh.fetchImpl(url, o));
+  const lines = [];
+  const res = await r.run({ env: env(), fetchImpl, now: NOW, log: (l) => lines.push(l) });
+  assert.strictEqual(res.failures, 0);
+  assert.ok(gh.writes().some((w) => w.method === 'PATCH' && w.path === '/repos/acme/factory/issues/2'));
+  assert.ok(lines.some((l) => l.includes('Could not dispatch factory-scan.yml')));
+});

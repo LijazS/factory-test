@@ -1,0 +1,267 @@
+# Engine: scan (reusable). Dev copy; the release pipeline moves it to factory-engine as scan.yml.
+# Phase 4: runs the vuln-scan bundle's scanners on every repo of the config (a matrix, one job per repo), merges the
+# output, files and closes type:vuln issues and keeps factory-data/findings/index.json (CONTRACTS.md section 16 and 17).
+# Runs on runners.verify from factory.yml (default ubuntu-latest). Paused mode: scans and logs, writes nothing.
+name: engine-scan
+
+on:
+  workflow_call:
+    inputs:
+      config:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+      app:
+        description: Scan only the repos of this app (empty scans every app)
+        type: string
+        default: ''
+      repo:
+        description: Scan only these repos, comma-separated owner/name, each of them in factory.yml (empty scans all)
+        type: string
+        default: ''
+    secrets:
+      FACTORY_APP_ID:
+        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the factory GitHub App
+        required: false
+
+jobs:
+  # Works out the repo matrix, the runner and the scanners from factory.yml. Read-only.
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      repos: ${{ steps.plan.outputs.repos }}
+      runs_on: ${{ steps.plan.outputs.runs_on }}
+      scanners: ${{ steps.plan.outputs.scanners }}
+      semgrep_config: ${{ steps.plan.outputs.semgrep_config }}
+      bundle: ${{ steps.plan.outputs.bundle }}
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config }}
+
+      - name: Plan the scan
+        id: plan
+        env:
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          INPUT_APP: ${{ inputs.app }}
+          INPUT_REPO: ${{ inputs.repo }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+
+          cfg = json.loads(os.environ["CONFIG_JSON"])
+          factory = os.environ["GITHUB_REPOSITORY"]
+          bundles = cfg.get("bundles") or {}
+          settings = bundles.get("vuln-scan") or bundles.get("vuln_scan") or {}
+          app = os.environ["INPUT_APP"].strip()
+          only = {r.strip() for r in os.environ["INPUT_REPO"].split(",") if r.strip()}
+
+          # Only repos named in factory.yml are scanned, whatever the inputs say.
+          repos, seen = [], set()
+          for a in cfg.get("apps") or []:
+              if app and a["name"] != app:
+                  continue
+              for r in a.get("repos") or []:
+                  name = r["name"]
+                  if name in seen or (only and name not in only):
+                      continue
+                  seen.add(name)
+                  owner, short = name.split("/", 1)
+                  repos.append({"name": name, "owner": owner, "short": short, "app": a["name"]})
+          if os.environ["HAS_APP"] != "true":
+              skipped = [r["name"] for r in repos if r["name"] != factory]
+              if skipped:
+                  print("::notice::GitHub App not installed: only the factory repo is scanned, skipping " + ", ".join(skipped))
+              repos = [r for r in repos if r["name"] == factory]
+          if not repos:
+              print("::notice::No repos to scan.")
+
+          known = ["semgrep", "osv-scanner", "gitleaks", "trivy-config"]
+          wanted = settings.get("scanners") or known
+          for s in wanted:
+              if s not in known:
+                  print(f"::notice::Scanner '{s}' is not run by engine-scan (known: {', '.join(known)}); code-scanning alerts are imported instead.")
+          scanners = [s for s in wanted if s in known]
+
+          runner = (cfg.get("runners") or {}).get("verify") or "ubuntu-latest"
+          # A CodeBuild-hosted runner is addressed as codebuild-<project>-<run id>-<attempt>.
+          if isinstance(runner, str) and runner.startswith("codebuild-"):
+              runner += "-" + os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
+
+          out = {
+              "repos": json.dumps(repos, separators=(",", ":")),
+              "runs_on": json.dumps(runner, separators=(",", ":")),
+              "scanners": ",".join(scanners),
+              "semgrep_config": settings.get("semgrep_config") or "p/default",
+              "bundle": settings.get("use") or "core/vuln-scan@1",
+          }
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              for k, v in out.items():
+                  f.write(f"{k}={v}\n")
+          PY
+
+  scan:
+    needs: resolve
+    if: needs.resolve.outputs.repos != '[]'
+    runs-on: ${{ fromJSON(needs.resolve.outputs.runs_on) }}
+    timeout-minutes: 60
+    permissions:
+      contents: write          # factory-data branch
+      issues: write            # type:vuln issues
+      security-events: read    # code-scanning alerts, when only GITHUB_TOKEN is available
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.resolve.outputs.repos) }}
+    concurrency:
+      group: factory-scan-${{ matrix.target.name }}
+      cancel-in-progress: false
+    env:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      SCANNERS: ${{ needs.resolve.outputs.scanners }}
+      TARGET: ${{ matrix.target.name }}
+    steps:
+      - name: Work out the token scope
+        id: scope
+        run: echo "repositories=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      # ADR-031: one token that only reads the scanned repo, one that writes the factory repo (issues, factory-data).
+      - name: Create the read token
+        id: read-app
+        if: env.FACTORY_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.FACTORY_APP_ID }}
+          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ matrix.target.owner }}
+          repositories: ${{ matrix.target.short }}
+          permission-contents: read
+
+      - name: Create the write token
+        id: write-app
+        if: env.FACTORY_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.FACTORY_APP_ID }}
+          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-contents: write
+          permission-issues: write
+
+      - name: Pick the tokens
+        id: token
+        env:
+          READ_APP: ${{ steps.read-app.outputs.token }}
+          WRITE_APP: ${{ steps.write-app.outputs.token }}
+          FALLBACK: ${{ github.token }}
+        run: |
+          echo "read=${READ_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+          echo "write=${WRITE_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+
+      # The factory repo: engine code, factory.yml and the bundle runner workspace.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check out the repo to scan
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.target.name }}
+          token: ${{ steps.token.outputs.read }}
+          path: targets/${{ matrix.target.name }}
+          persist-credentials: false
+
+      # Keeps the target checkout out of the workspace diff the bundle runner checks.
+      - name: Ignore the target checkouts
+        run: echo "targets/" >> .git/info/exclude
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config }}
+
+      - name: Install scanners
+        run: |
+          IFS=, read -r -a list <<< "$SCANNERS"
+          python3 factory-dev/engine/bundles/vuln-scan/install_tools.py "$RUNNER_TEMP/factory-bin" "${list[@]}"
+
+      # Every scanner runs and never fails the job; a scanner that did not finish leaves <tool>.failed.
+      - name: Run scanners
+        env:
+          SEMGREP_CONFIG: ${{ needs.resolve.outputs.semgrep_config }}
+        run: bash factory-dev/engine/bundles/vuln-scan/scan.sh "$GITHUB_WORKSPACE/targets/$TARGET" "$RUNNER_TEMP/scan/sarif" "$SCANNERS"
+
+      # Open Dependabot and code-scanning alerts; a token without access skips that source.
+      - name: Import alerts
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.read }}
+        run: python3 factory-dev/engine/bundles/vuln-scan/import_alerts.py "$TARGET" "$RUNNER_TEMP/scan/sarif/alerts.json"
+
+      - name: Build bundle input
+        env:
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+
+          path = os.path.join(os.environ["RUNNER_TEMP"], "scan", "input.json")
+          data = {
+              "config": json.loads(os.environ["CONFIG_JSON"]),
+              "repo": os.environ["TARGET"],
+              "sarif_dir": os.path.join(os.environ["RUNNER_TEMP"], "scan", "sarif"),
+              "root": os.path.join(os.environ["GITHUB_WORKSPACE"], "targets", os.environ["TARGET"]),
+              "run_url": os.environ["RUN_URL"],
+          }
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(data, f)
+          PY
+
+      - name: Run vuln-scan bundle
+        id: bundle
+        uses: ./factory-dev/engine/actions/bundle-runner
+        with:
+          bundle: ${{ needs.resolve.outputs.bundle }}
+          input-json: ${{ runner.temp }}/scan/input.json
+
+      - name: Report
+        env:
+          SUMMARY: ${{ steps.bundle.outputs.summary }}
+          STATUS: ${{ steps.bundle.outputs.status }}
+        run: |
+          echo "### ${TARGET}" >> "$GITHUB_STEP_SUMMARY"
+          echo "$SUMMARY" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$STATUS" != "success" ]; then echo "::warning::No scanner produced usable output for ${TARGET}; findings were not synced."; fi
+
+      # findings-sync: merge into factory-data/findings/index.json, then open, update and close issues.
+      - name: Sync findings
+        if: steps.bundle.outputs.status == 'success'
+        uses: actions/github-script@v7
+        env:
+          RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          github-token: ${{ steps.token.outputs.write }}
+          script: |
+            const path = require('path');
+            process.env.SCAN_JSON = path.join(path.dirname(process.env.RESULT_PATH), 'scan.json');
+            const sync = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/bundles/vuln-scan/sync.js'));
+            await sync.main({ github, context, core });

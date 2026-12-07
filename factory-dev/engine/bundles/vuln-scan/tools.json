@@ -1,0 +1,25 @@
+{
+  "_comment": "Pinned scanner versions for engine-scan (CONTRACTS.md section 16). install_tools.py downloads each URL and verifies it against the published checksums file. Bump a version here, never in a workflow.",
+  "semgrep": {
+    "version": "1.185.0",
+    "pip": "semgrep"
+  },
+  "osv-scanner": {
+    "version": "2.7.0",
+    "url": "https://github.com/google/osv-scanner/releases/download/v{version}/osv-scanner_linux_amd64",
+    "checksums": "https://github.com/google/osv-scanner/releases/download/v{version}/osv-scanner_SHA256SUMS",
+    "binary": "osv-scanner"
+  },
+  "gitleaks": {
+    "version": "8.30.1",
+    "url": "https://github.com/gitleaks/gitleaks/releases/download/v{version}/gitleaks_{version}_linux_x64.tar.gz",
+    "checksums": "https://github.com/gitleaks/gitleaks/releases/download/v{version}/gitleaks_{version}_checksums.txt",
+    "binary": "gitleaks"
+  },
+  "trivy": {
+    "version": "0.76.2",
+    "url": "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_Linux-64bit.tar.gz",
+    "checksums": "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_checksums.txt",
+    "binary": "trivy"
+  }
+}

@@ -1,0 +1,32 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-scan.yml).
+# Runs nightly, by hand, and after an item is released (the reconciler dispatches it with the changed repos).
+name: factory-scan
+
+on:
+  schedule:
+    - cron: '17 21 * * *'
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Scan only the repos of this app (empty scans every app)
+        type: string
+        default: ''
+      repo:
+        description: Scan only these repos, comma-separated owner/name (empty scans all)
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  scan:
+    permissions:
+      contents: write
+      issues: write
+      security-events: read
+    uses: ./.github/workflows/engine-scan.yml
+    with:
+      config: factory-dev/dogfood/factory.yml
+      app: ${{ inputs.app || '' }}
+      repo: ${{ inputs.repo || '' }}
+    secrets: inherit
