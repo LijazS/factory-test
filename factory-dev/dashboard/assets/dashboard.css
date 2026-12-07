@@ -54,3 +54,8 @@ textarea.mono { font: 12.5px/1.6 var(--mono); }
 .metric { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; background: var(--fill); }
 .metric-v { font: 600 22px var(--mono); }
 .metric-l { font-size: 12.5px; color: var(--muted); text-transform: capitalize; }
+
+/* v4: settings, stop the line */
+.config-text { font: 12.5px/1.6 var(--mono); overflow: auto; white-space: pre; margin: 0; }
+#stopline { padding-top: 16px; padding-bottom: 0; }
+#stop-btn { color: var(--bad); }

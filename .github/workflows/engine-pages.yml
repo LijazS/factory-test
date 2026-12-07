@@ -1,6 +1,6 @@
 # Engine: pages (reusable). Dev copy; the release pipeline moves it to factory-engine as pages.yml.
 # Publishes the dashboard to GitHub Pages. The site holds only app files plus a public config.json
-# (owner, repo, title). Nothing else may be in it (ADR-027); the job fails if it is.
+# (owner, repo, title, and the optional public sign-in and engine keys). Nothing else may be in it (ADR-027); the job fails if it is.
 name: engine-pages
 
 on:
@@ -18,10 +18,34 @@ on:
         description: Optional owner/name of the hidden-test repo, linked from the QA view
         type: string
         default: ''
+      auth_helper_url:
+        description: Optional https address of the sign-in helper; turns on "Sign in with GitHub" and is added to the page's connect-src
+        type: string
+        default: ''
+      client_id:
+        description: Optional GitHub App client ID (public); needed together with auth_helper_url
+        type: string
+        default: ''
+      engine_upstream:
+        description: Optional owner/name of the engine repository whose latest release the Engine page compares with VERSION
+        type: string
+        default: ''
 
 jobs:
+  # Stop the line (CONTRACTS.md section 36): with FACTORY_STOP set the first job below is skipped, so every later job is too.
+  stopped:
+    if: vars.FACTORY_STOP != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions: {}
+    env:
+      REASON: ${{ vars.FACTORY_STOP }}
+    steps:
+      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+
   deploy:
     runs-on: ubuntu-latest
+    if: vars.FACTORY_STOP == ''
     timeout-minutes: 10
     permissions:
       contents: read
@@ -43,6 +67,9 @@ jobs:
           DASHBOARD_PATH: ${{ inputs.dashboard_path }}
           TITLE: ${{ inputs.title }}
           HOLDOUT: ${{ inputs.holdout_repo }}
+          AUTH_HELPER_URL: ${{ inputs.auth_helper_url }}
+          CLIENT_ID: ${{ inputs.client_id }}
+          ENGINE_UPSTREAM: ${{ inputs.engine_upstream }}
           OWNER: ${{ github.repository_owner }}
           REPO: ${{ github.event.repository.name }}
         run: |
@@ -56,9 +83,25 @@ jobs:
           # Not part of the site: tests, dev-only files, and any config.json that was committed by mistake.
           rm -rf "$RUNNER_TEMP/site/tests" "$RUNNER_TEMP/site/package.json" "$RUNNER_TEMP/site/.gitignore" \
                  "$RUNNER_TEMP/site/config.json.example" "$RUNNER_TEMP/site/config.json"
+          # Sign-in helper: both values or neither. The helper's origin is added to connect-src in index.html (the page's CSP is a static meta tag).
+          if [ -n "$AUTH_HELPER_URL$CLIENT_ID" ]; then
+            [ -n "$AUTH_HELPER_URL" ] && [ -n "$CLIENT_ID" ] || { echo "auth_helper_url and client_id go together"; exit 1; }
+            printf '%s' "$AUTH_HELPER_URL" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$' || { echo "auth_helper_url must be a plain https URL"; exit 1; }
+            printf '%s' "$CLIENT_ID" | grep -Eq '^[A-Za-z0-9._-]+$' || { echo "client_id has characters a client ID does not have"; exit 1; }
+            HELPER_ORIGIN=$(printf '%s' "$AUTH_HELPER_URL" | sed -E 's#^(https://[^/]+).*#\1#')
+            sed -i "s#connect-src 'self' https://api.github.com#connect-src 'self' https://api.github.com $HELPER_ORIGIN#" "$RUNNER_TEMP/site/index.html"
+            grep -qF "https://api.github.com $HELPER_ORIGIN" "$RUNNER_TEMP/site/index.html" || { echo "Could not add the helper to the page's connect-src"; exit 1; }
+          fi
+          if [ -n "$ENGINE_UPSTREAM" ]; then
+            printf '%s' "$ENGINE_UPSTREAM" | grep -Eq '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$' || { echo "engine_upstream must be owner/name"; exit 1; }
+          fi
           # Public values only. Never put a secret here.
           jq -n --arg owner "$OWNER" --arg repo "$REPO" --arg title "$TITLE" --arg holdout "$HOLDOUT" \
-            '{owner: $owner, repo: $repo, title: $title} + (if $holdout == "" then {} else {holdout_repo: $holdout} end)' > "$RUNNER_TEMP/site/config.json"
+                --arg helper "$AUTH_HELPER_URL" --arg client "$CLIENT_ID" --arg upstream "$ENGINE_UPSTREAM" \
+            '{owner: $owner, repo: $repo, title: $title}
+             + (if $holdout == "" then {} else {holdout_repo: $holdout} end)
+             + (if $helper == "" then {} else {auth_helper_url: $helper, client_id: $client} end)
+             + (if $upstream == "" then {} else {engine_upstream: $upstream} end)' > "$RUNNER_TEMP/site/config.json"
           cat "$RUNNER_TEMP/site/config.json"
 
       - name: Check the site holds only app files (ADR-027)

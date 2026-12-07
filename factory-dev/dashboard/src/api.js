@@ -214,6 +214,46 @@ export function createApi({ token, fetchImpl, base = API_BASE } = {}) {
       throw e;
     }
   };
+
+  // ---------- v4: setup, settings, engine, stop the line (CONTRACTS.md sections 35 to 38) ----------
+
+  api.listRunArtifacts = async (repo, runId) => (await api.get(`${checkRepo(repo)}/actions/runs/${checkNumber(runId)}/artifacts?per_page=30`)).artifacts || [];
+  // Latest published release of a repository; null when it has none or cannot be seen.
+  api.latestRelease = async (repo) => {
+    try {
+      return await api.get(`${checkRepo(repo)}/releases/latest`);
+    } catch (e) {
+      if (e instanceof GitHubError && e.status === 404) return null;
+      throw e;
+    }
+  };
+  api.listOpenPulls = async (repo) => api.get(`${checkRepo(repo)}/pulls?state=open&per_page=50`);
+  api.branchSha = async (repo, branch) => (await api.get(`${checkRepo(repo)}/git/ref/heads/${encodePath(branch)}`)).object.sha;
+  api.createBranch = async (repo, name, sha) => {
+    if (!/^[\w.-]+(\/[\w.-]+)*$/.test(name) || name.includes('..')) throw new GitHubError(0, `Not a branch name: ${name}`);
+    if (!/^[0-9a-f]{40}$/.test(String(sha))) throw new GitHubError(0, 'Not a commit sha.');
+    return send('POST', `${checkRepo(repo)}/git/refs`, { ref: `refs/heads/${name}`, sha });
+  };
+  api.createPullRequest = async (repo, { title, head, base, body }) => send('POST', `${checkRepo(repo)}/pulls`, { title, head, base, body });
+
+  // Repository variables (Actions). getVariable returns the value, or null when the variable does not exist.
+  const checkVar = (name) => {
+    if (!/^[A-Z_][A-Z0-9_]*$/.test(name)) throw new GitHubError(0, `Not a variable name: ${name}`);
+    return name;
+  };
+  api.getVariable = async (repo, name) => {
+    try {
+      return (await api.get(`${checkRepo(repo)}/actions/variables/${checkVar(name)}`)).value;
+    } catch (e) {
+      if (e instanceof GitHubError && e.status === 404) return null;
+      throw e;
+    }
+  };
+  // Lists at most one variable: succeeds only for people who may read variables (403 or 404 otherwise).
+  api.probeVariables = async (repo) => { await api.get(`${checkRepo(repo)}/actions/variables?per_page=1`); };
+  api.createVariable = async (repo, name, value) => send('POST', `${checkRepo(repo)}/actions/variables`, { name: checkVar(name), value });
+  api.updateVariable = async (repo, name, value) => send('PATCH', `${checkRepo(repo)}/actions/variables/${checkVar(name)}`, { name, value });
+  api.deleteVariable = async (repo, name) => send('DELETE', `${checkRepo(repo)}/actions/variables/${checkVar(name)}`);
   api.defaultBranch = async (repo) => (await api.get(checkRepo(repo))).default_branch;
   return api;
 }
