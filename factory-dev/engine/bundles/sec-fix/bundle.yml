@@ -1,8 +1,8 @@
-# sec-fix: fixes one security finding (dependency, code or secret) and proves the scanner no longer reports it.
+# sec-fix: fixes one security finding (dependency, code, secret or pen-test PoC) and proves the fix: the scanner no longer reports it, or the new PoC test fails before and passes after.
 name: sec-fix
 version: 1.0.0
 stage: fix
-description: Fixes one normalised security finding. SCA - upgrades to the lowest fixing version (a major bump stops with needs_human). SAST - patches the code. Secrets - removes the secret and tells the owner to rotate it. A check re-runs the scanner that found it and the repo's tests.
+description: Fixes one normalised security finding. SCA - upgrades to the lowest fixing version (a major bump stops with needs_human). SAST - patches the code. Secrets - removes the secret and tells the owner to rotate it. A check re-runs the scanner that found it and the repo's tests. Pen-test - turns the PoC into a regression test that fails without the fix.
 
 runtime:
   agent: claude-code
@@ -20,7 +20,7 @@ inputs:
   optional: [mode, review_comments, rescan_warning]
 
 outputs:
-  produces: [outputs, questions]  # outputs.slug, outputs.pr_body
+  produces: [outputs, questions]  # outputs.slug, outputs.pr_body, outputs.poc_test (pen test)
 
 permissions:
   repos: target
@@ -41,8 +41,11 @@ checks:
   - repo_commands
   - slop_guard
   - rescan_check
+  - poc_check
 
 tests:
   - tests/sca-good
   - tests/sca-major
   - tests/secret-good
+  - tests/pentest-good
+  - tests/pentest-weak-test

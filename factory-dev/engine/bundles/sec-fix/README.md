@@ -13,12 +13,14 @@ Fixes one security finding with proof that the scanner no longer reports it. Age
 | Dependency (has `package`) | Upgrades to `fixed_version`, the lowest fixing version, and lets the package manager rewrite the lockfile. A major version bump stops with `needs_human` "major upgrade needs a spec". |
 | Code (SAST) | Patches the code the rule flags, with the smallest change, and adds a test when the repo has tests. |
 | Secret | Removes it from the tree and reads it from the environment. The PR body has a "Rotate this secret" section. The value is never written anywhere. |
+| Pen test (`tool: pentest`, has `poc`) | Fixes the code behind `endpoint` and turns the PoC into an automated test in the repo (HTTP-level test against the app run locally, or a unit test of the handler). Returns `outputs.poc_test {test_files, command}`. Never calls the live target. |
 
 Returns `success` with `next: code-review` and `outputs.slug`, `outputs.pr_body`. The `publish` action (`code-pr`) opens the PR; this bundle never writes to GitHub.
 
 ## Checks
 
 - `repo_commands.py`, `slop_guard.py`: copies of the `bugfix` ones.
+- `poc_check.py` (pen-test findings only, others are skipped): the test files must exist and be new or changed, must not name the live target host, the command must pass with the fix and fail again when the non-test changes are stashed (like `bugfix`'s `repro_check`). Prints `PROOF: PoC test ... fails without the fix ... and passes with it`. For a pen-test finding `rescan_check` skips the rescan (no local scanner) and `poc_check` is the proof.
 - `rescan_check.py`:
   1. Fails when the change adds `nosemgrep`, `nosec`, `gitleaks:allow` or `trivy:ignore`, or edits a scanner ignore file.
   2. Fails a dependency finding whose `fixed_version` has a higher major version than `installed_version` (also when the agent said success).
@@ -33,4 +35,4 @@ Denied paths `.github/workflows/**`, `**/.env*`, `**/*.pem`, `**/*.key`; at most
 
 ## Tests
 
-`tests/sca-good` (dependency upgrade), `tests/sca-major` (agent stops on a major bump), `tests/secret-good` (secret removed). Each has `input.json`, `fake_result.json`, `base/`, `files/` and `expected.json`. Run by `engine/tests/test_sec_fix_qa.py` with the fake adapter and fake scanner scripts on `PATH`.
+`tests/sca-good` (dependency upgrade), `tests/sca-major` (agent stops on a major bump), `tests/secret-good` (secret removed), `tests/pentest-good` (PoC test fails before, passes after), `tests/pentest-weak-test` (the test also passes without the fix, so the check stops the run). Each has `input.json`, `fake_result.json`, `base/`, `files/` and `expected.json`. Run by `engine/tests/test_sec_fix_qa.py` with the fake adapter and fake scanner scripts on `PATH`.

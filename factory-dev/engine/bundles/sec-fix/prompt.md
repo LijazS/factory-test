@@ -4,7 +4,7 @@ You fix one security finding for a software factory. Work only on this finding.
 
 {{work_item}}
 
-## Finding (normalised: tool, rule_id, severity, path, line, package, installed_version, fixed_version, cve, message)
+## Finding (normalised: tool, rule_id, severity, path, line, package, installed_version, fixed_version, cve, message; a pen-test finding has tool `pentest` and also vuln_class, target, endpoint, method, poc and repo_guess)
 
 {{finding}}
 
@@ -40,6 +40,13 @@ If this is not empty or null, the scanner could not be run, so nobody can prove 
 - **Code (SAST)**: fix the code at `path` and `line` that the rule `rule_id` flags, with the smallest change that removes the weakness. Add or extend a test for the safe behaviour when the repo has tests.
 - **Secret**: remove the secret from the working tree and read it from the environment or the secret store instead. Never write the secret value anywhere: not in the code, a test, `pr_body`, the summary or a comment. The secret stays in git history, so `pr_body` must have a `## Rotate this secret` section that tells the owner to rotate the credential now and names where it was used (path only).
 
+- **Pen test**: `tool` is `pentest` and `poc` holds the proof of exploit that a pen test found (`poc.kind` is `http` with a `request`, or `script` with a `script`). Fix the weakness in the code that handles `endpoint`, with the smallest change. Then turn the PoC into an automated regression test in the repo, written in the repo's own test framework and style:
+  1. Prefer an HTTP-level test that starts the app locally (the repo's test client or dev server) and sends the PoC request to it. Otherwise write a unit test of the vulnerable handler with the same inputs.
+  2. The test asserts the safe behaviour (for example the request is refused, the data is not returned, the payload is escaped), so it fails on the vulnerable code and passes after your fix.
+  3. Never send a request to the live `target` host and never put its name, a token, cookie or password in the test. Use local test data.
+  4. Put it in a new test file (or a new test in an existing one) and give a single command that runs just that test. Never weaken an existing test.
+  If you cannot turn the PoC into a test that runs locally, return `needs_human` and say why. A check runs the test with your fix (it must pass) and again without your non-test changes (it must fail).
+
 ## Rules
 
 1. Work only inside the working folder (your current directory).
@@ -48,7 +55,7 @@ If this is not empty or null, the scanner could not be run, so nobody can prove 
 4. Run the repo's build, test and lint commands (above) and make them green. Skip a command that is empty.
 5. Keep the change small. Follow the existing style of the repo. No new dependencies unless the fix needs one.
 6. The repo named above is the one you work in. Change nothing outside it.
-7. After your change a check re-runs the scanner named in the finding's `tool` field on the working folder. It passes only when the finding is gone and the repo's tests pass.
+7. After your change a check re-runs the scanner named in the finding's `tool` field on the working folder. It passes only when the finding is gone and the repo's tests pass. For a pen-test finding there is no scanner: the PoC test is the proof.
 
 ## Result
 
@@ -63,6 +70,15 @@ Success:
 ```
 
 `slug` is a short kebab-case form of the work item title. `pr_body` has `## What changed`, `## Finding` (tool, rule, severity, where), `## How it was verified` (commands you ran), and for a secret `## Rotate this secret`.
+
+Pen test: add `poc_test` to `outputs` (paths from the repo root; the command runs from the repo root and runs just that test) and in `pr_body` a `## PoC test` section that names the test and says it fails before and passes after. Do not paste the PoC request or any credential into `pr_body`.
+
+```json
+{"status": "success", "summary": "One paragraph.", "next": "code-review",
+ "outputs": {"slug": "fix-invoice-idor",
+             "pr_body": "## What changed\n...\n\n## Finding\n...\n\n## PoC test\n...\n\n## How it was verified\n...",
+             "poc_test": {"test_files": ["tests/test_poc_invoice.py"], "command": "python3 -m unittest tests.test_poc_invoice"}}}
+```
 
 Cannot fix safely (major upgrade, lockfile cannot be regenerated, no safe patch):
 
