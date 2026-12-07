@@ -176,9 +176,11 @@
         },
         "engine": {
           "enum": [
-            "strix",
-            "pentagi"
-          ]
+            "pentagi",
+            "strix"
+          ],
+          "default": "pentagi",
+          "description": "Pen-test engine. Default pentagi (ADR-039): it runs without the Docker socket, so the egress lock is a real control. strix stays selectable; it needs the Docker socket, so the lock is best effort."
         }
       },
       "additionalProperties": false

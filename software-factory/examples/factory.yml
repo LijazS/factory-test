@@ -126,7 +126,7 @@ bundles:
   review:     { use: core/slop-guard@1 }
   bugfix:     { use: core/bugfix@1 }
   vuln_scan:  { use: core/vuln-scan@1, scanners: [codeql, osv-scanner, gitleaks, trivy] }
-  pentest:    { use: core/pentest@1, engine: strix }
+  pentest:    { use: core/pentest@1, engine: pentagi }
   sec_fix:    { use: core/sec-fix@1 }
   release:    { use: core/release@1 }
   report:     { use: core/report@1 }

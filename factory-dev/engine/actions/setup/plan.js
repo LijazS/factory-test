@@ -69,6 +69,27 @@ function planSecrets(present) {
   return items;
 }
 
+// ---------- dashboard domain (ADR-039) ----------
+
+// Every Pages site of an org shares one <org>.github.io origin (ISSUES #45), so a custom domain is recommended, never required.
+// url: the dashboard's Pages address. Returns a report item, or null when the address is unknown.
+function planDashboardDomain(url) {
+  const known = String(url || '').trim();
+  if (!known) return null;
+  let host = '';
+  try { host = new URL(known).hostname.toLowerCase(); } catch { return null; }
+  const id = 'dashboard-domain';
+  const title = 'Dashboard domain';
+  if (!host.endsWith('.github.io')) return { id, title, status: 'ok', detail: `custom domain ${host}`, fix: '' };
+  return {
+    id, title, status: 'warn',
+    detail: `the dashboard is served from ${host}; every GitHub Pages site of this organisation shares that origin`,
+    fix: 'Recommended, not required: it keeps working as it is. To close the gap, give the dashboard a custom domain you control '
+      + '(Settings, Pages, Custom domain; add the DNS record; tick Enforce HTTPS), then set the sign-in helper variable DASHBOARD_ORIGIN '
+      + 'to the new origin and run engine-pages again.',
+  };
+}
+
 // ---------- stack guess ----------
 
 const NO_TEST_SCRIPT = /no test specified/i;
@@ -257,6 +278,6 @@ function renderSummary(report) {
 }
 
 module.exports = {
-  SECRETS, STATUSES, RULESET_NAME, desiredLabels, planLabels, planSecrets, guessStack, appName, draftFactoryYml, pickRepos,
+  SECRETS, STATUSES, RULESET_NAME, planDashboardDomain, desiredLabels, planLabels, planSecrets, guessStack, appName, draftFactoryYml, pickRepos,
   codeownersCoversSpecs, codeownersHasPlaceholder, rulesetBody, buildReport, renderSummary,
 };

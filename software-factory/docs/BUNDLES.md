@@ -266,7 +266,7 @@ When `factory.yml` says `bundles.build: { use: core/dev@1 }`:
 |---|---|
 | Trigger | After staging deploy of a tier-1/2 change (targeted), weekly (full), on demand |
 | Inputs | `pentest.scope` from `factory.yml`, signed `security/pentest-authorization.md`, test accounts (secrets), changed endpoints from the spec (for targeted runs) |
-| Does | Recon → hypothesis → exploit attempt → **proof of concept** → report. Uses a pentest engine (Strix by default) and/or a Kali MCP toolset, orchestrated by the bundle's planner agent |
+| Does | Recon → hypothesis → exploit attempt → **proof of concept** → report. Uses a pentest engine (PentAGI by default, Strix optional) and/or a Kali MCP toolset, orchestrated by the bundle's planner agent |
 | Outputs | `type:pentest` work items, each with reproduction steps, PoC script/request as an artifact, severity, affected repo guess |
 | Runner | `factory-pentest` — ephemeral, egress allowlisted to scope + model endpoint only |
 | Guardrails | Refuses to start without a valid authorization file and in-scope targets; no DoS, no data destruction, no persistence; privilege escalation stops at proof; every command logged; findings without a working PoC are dropped (or filed as `unconfirmed` low priority if configured) |
@@ -276,8 +276,8 @@ When `factory.yml` says `bundles.build: { use: core/dev@1 }`:
 
 | Option | Strength | Notes |
 |---|---|---|
-| Strix | Web apps/APIs, PoC per finding, Apache-2.0 | Default; results vary with setup and model — validate in pilot |
-| PentAGI | Broader, self-hosted, MIT | Heavier setup; did better than Strix in one independent single-run benchmark on an authenticated API |
+| PentAGI | Broader, self-hosted, MIT | Default (ADR-039). Runs without the Docker socket, so the egress lock is a real control. Heavier setup: needs a wrapper image (ISSUES #32); did better than Strix in one independent single-run benchmark on an authenticated API |
+| Strix | Web apps/APIs, PoC per finding, Apache-2.0 | Optional (`pentest.engine: strix`). Needs the Docker socket, so the egress lock is best effort; results vary with setup and model |
 | Kali MCP + bundle agents | Full control of tools and rules | Most work; best for custom scopes |
 
 `security/pentest-authorization.md` must contain: owner, approved targets, date window, allowed techniques, emergency contact. It is merged via PR with a required review from the security team — the merge is the authorization record.
