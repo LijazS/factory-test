@@ -13,8 +13,8 @@ The single place to see where the build is. Updated at the end of every phase an
 | 2 | Build in a single repo + read-only UI | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #9) |
 | 3 | Multi-repo, GitHub App, reconciler | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #15) |
 | 4 | Vuln-scan + sec-fix | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #22) |
-| 4b | Sensors: the factory starts its own work | In progress | 2026-12-07 | | |
-| 5 | Pen-test sandbox | Not started | | | |
+| 4b | Sensors: the factory starts its own work | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #28) |
+| 5 | Pen-test sandbox | In progress | 2026-12-07 | | |
 | 6 | Release, UI actions, reporting | Not started | | | |
 | 7 | Package and first pilot | Not started | | | |
 
@@ -26,11 +26,19 @@ The owner asked for an unattended overnight build, phase by phase: Opus plans, o
 
 ## Where the last session stopped
 
-Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phases 1–4 built and checked locally. Usage limit hit ~06:15 IST 07-Dec (two Phase 4 builders cut off); computer offline at the 09:15 checkpoint; resumed 18:41 IST at the owner's request. Check-ins scheduled 21:15, 23:45, 02:15, 04:45, 07:15 and 09:00 (summary). Starting Phase 4b.
+Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phases 1–4 built and checked locally. Usage limit hit ~06:15 IST 07-Dec (two Phase 4 builders cut off); computer offline at the 09:15 checkpoint; resumed 18:41 IST at the owner's request. Check-ins scheduled 21:15, 23:45, 02:15, 04:45, 07:15 and 09:00 (summary). Phase 4b done; starting Phase 5.
 
 ## Phase log
 
 Newest first. One entry per finished phase: what was built, exit-test evidence, decisions made (ADR numbers), issues opened.
+
+### Phase 4b — 2026-12-07
+
+- **Built:** hourly `engine-sensors` (opt-in per app via `apps[].sensors`): Dependabot/code-scanning alerts through the vuln-scan index and issue rules; failed default-branch runs → one `type:bug` issue per repo and workflow, closed when passing again if no factory PR exists; `source:sensor` label; intake skips missing-field checks for sensor issues and starts fixes only at `open-prs` or higher autonomy (watch/propose stop at intake); scan- and sensor-opened issues dispatch intake (bot-opened issues don't trigger it otherwise); `## Proof` section on every factory PR built from each check's `PROOF:` line plus review verdict and verify result; receipts written per leg to `factory-data`; proof chip on the board and proof panel on the work item.
+- **Checks:** `check.sh` passes: 240 Python, 216 engine Node, 85 dashboard tests; 38 workflow files parse.
+- **Review fixes:** receipts actually written (the proof link would have 404'd); scan-opened issues now start intake; dashboard labels copy synced (owner approved).
+- **Decisions:** ADR-034 (sensors poll hourly, no webhooks).
+- **Exit test:** not run — ISSUES #28.
 
 ### Phase 4 — 2026-12-07
 
