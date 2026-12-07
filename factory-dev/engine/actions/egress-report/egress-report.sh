@@ -27,6 +27,11 @@ for tool in iptables ip6tables; do
   sudo "$tool" -X "$chain" 2>/dev/null || true
 done
 
+# Remove the host pins the lock wrote ("# factory-egress" lines). cp, not sed -i: /etc/hosts may be a bind mount.
+hosts_tmp="$(mktemp)"
+if grep -v '# factory-egress$' /etc/hosts > "$hosts_tmp"; then sudo cp "$hosts_tmp" /etc/hosts; fi
+rm -f "$hosts_tmp"
+
 echo "Egress drops: $drops (see egress-drops.log)"
 if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "drops=$drops" >> "$GITHUB_OUTPUT"; fi
 exit 0

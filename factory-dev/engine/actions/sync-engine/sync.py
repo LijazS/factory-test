@@ -6,11 +6,18 @@ Environment:
   MIRROR           owner/repo of the client's engine mirror
   GH_TOKEN         token that can push branches (including workflow files) and open PRs in the mirror
   UPSTREAM_TOKEN   optional token that can read the upstream releases (default: no token, public repo)
+  ALLOW_UNATTESTED "true" accepts a release whose build attestation cannot be read (default: refuse)
 
 Steps: read VERSION from the mirror, read the latest upstream release, stop when it is not newer, download
-factory-engine.tar.gz and SHA256SUMS, verify the checksum, replace the mirror's files on a new branch and open a
+factory-engine.tar.gz and SHA256SUMS, verify the checksum AND the release's build attestation, replace the mirror's files on a new branch and open a
 PR whose body carries the release notes and flags "Permission changes" and "Breaking" sections.
 CONTRACTS.md section 34, RELEASE.md section 4.
+
+SHA256SUMS comes from the same release as the tarball, so on its own it only catches a damaged download. The build
+attestation (made by release-engine.yml with actions/attest-build-provenance) says which repository, workflow and tag
+built a file with that hash. It is read over the REST API (no gh needed): GET /repos/{o}/{r}/attestations/sha256:{digest}.
+Limit: the Sigstore signature in the bundle is not checked here (that needs a Sigstore verifier); the check trusts what
+GitHub's attestation store returns for the upstream repo over TLS. For a full check run `gh attestation verify` by hand.
 """
 import base64
 import hashlib
@@ -32,11 +39,17 @@ SUMS = "SHA256SUMS"
 API = "https://api.github.com"
 GIT_HOST = "https://github.com"
 NO_CONTENT = {"", "none", "n/a", "na", "-", "- none", "- n/a", "nothing", "_none_", "no"}
+ATTEST_WORKFLOW = ".github/workflows/release-engine.yml"
+PROVENANCE_TYPES = ("https://slsa.dev/provenance/v1",)
 FLAG_HEADINGS = {"permission changes": "Permission changes", "breaking": "Breaking"}
 
 
 class SyncError(Exception):
     pass
+
+
+class Unattested(SyncError):
+    """No build attestation could be read (none stored, or the API is not reachable). allow_unattested may accept this."""
 
 
 # ---- pure helpers (unit tested) ----
@@ -114,18 +127,23 @@ def pr_title(new):
     return f"Update the engine to {new}"
 
 
-def pr_body(current, new, notes, checksum):
+def pr_body(current, new, notes, checksum, attestation=None):
+    """attestation: None (not checked, old callers), a description (verified) or '' (missing and accepted)."""
     lines = [f"Updates the engine mirror from {current or 'no version'} to {new}.", ""]
     found = flags(notes)
-    if found:
+    if found or attestation == "":
         lines.append("**Read before merging**")
+        if attestation == "":
+            lines.append("- **Not attested:** no build attestation could be read for this release and `allow_unattested` was set. Only the checksum from the same release was checked.")
         if "Permission changes" in found:
             lines.append("- **Permission changes:** an org owner must approve the new App permissions before this is merged (RELEASE.md section 6).")
         if "Breaking" in found:
             lines.append("- **Breaking:** this release changes `factory.yml`, workflow inputs or permissions; follow the notes below.")
         lines.append("")
-    lines += [f"The tarball matched `SHA256SUMS` (sha256 `{checksum}`).", "",
-              "## Release notes", "", (notes or "").strip()[:60000] or "No release notes."]
+    lines += [f"The tarball matched `SHA256SUMS` (sha256 `{checksum}`).", ""]
+    if attestation:
+        lines += [f"The build attestation matched: {attestation}.", ""]
+    lines += ["## Release notes", "", (notes or "").strip()[:60000] or "No release notes."]
     return "\n".join(lines) + "\n"
 
 
@@ -143,6 +161,51 @@ def safe_extract(tar_path, dest):
                 tar.extract(m, dest, filter="data")
             else:
                 tar.extract(m, dest)
+
+
+def statement_of(attestation):
+    """The in-toto statement inside an attestation's DSSE envelope, or None when it cannot be read."""
+    try:
+        payload = attestation["bundle"]["dsseEnvelope"]["payload"]
+        statement = json.loads(base64.b64decode(payload))
+    except (KeyError, TypeError, ValueError):
+        return None
+    return statement if isinstance(statement, dict) else None
+
+
+def attestation_problem(statement, digest, upstream, tag):
+    """None when the statement is a provenance for `digest` built by release-engine.yml of `upstream` at tag `tag`;
+    else the reason it does not match."""
+    if not statement:
+        return "the attestation cannot be read"
+    if statement.get("predicateType") not in PROVENANCE_TYPES:
+        return f"unexpected predicate type {statement.get('predicateType')!r}"
+    subjects = statement.get("subject") if isinstance(statement.get("subject"), list) else []
+    if not any(isinstance(x, dict) and str((x.get("digest") or {}).get("sha256", "")).lower() == digest for x in subjects):
+        return "it is for a different file (the digest does not match)"
+    predicate = statement.get("predicate") if isinstance(statement.get("predicate"), dict) else {}
+    build = predicate.get("buildDefinition") if isinstance(predicate.get("buildDefinition"), dict) else {}
+    params = build.get("externalParameters") if isinstance(build.get("externalParameters"), dict) else {}
+    workflow = params.get("workflow") if isinstance(params.get("workflow"), dict) else {}
+    repository = str(workflow.get("repository") or "").rstrip("/").lower()
+    if repository != f"{GIT_HOST}/{upstream}".lower():
+        return f"built in {workflow.get('repository') or 'an unknown repository'}, not {upstream}"
+    if workflow.get("path") != ATTEST_WORKFLOW:
+        return f"built by workflow {workflow.get('path') or 'unknown'}, not {ATTEST_WORKFLOW}"
+    if workflow.get("ref") != f"refs/tags/{tag}":
+        return f"built from {workflow.get('ref') or 'an unknown ref'}, not refs/tags/{tag}"
+    return None
+
+
+def verify_attestations(attestations, digest, upstream, tag):
+    """Raise SyncError unless at least one attestation matches. Returns a short description of the one that did."""
+    problems = []
+    for attestation in attestations:
+        problem = attestation_problem(statement_of(attestation), digest, upstream, tag)
+        if problem is None:
+            return f"built by {ATTEST_WORKFLOW} in {upstream} at refs/tags/{tag}"
+        problems.append(problem)
+    raise SyncError("no build attestation matches this release: " + "; ".join(problems or ["none given"]))
 
 
 # ---- GitHub access ----
@@ -171,6 +234,34 @@ def request(url, token="", method="GET", body=None, accept="application/vnd.gith
 
 def api_json(path, token, **kw):
     return json.loads(request(f"{API}{path}", token, **kw) or b"null")
+
+
+def fetch_attestations(upstream, digest, token):
+    """The attestations GitHub stores for this file hash. Unattested when there are none or the API cannot be reached."""
+    try:
+        data = api_json(f"/repos/{upstream}/attestations/sha256:{digest}", token)
+    except SyncError as e:
+        raise Unattested(str(e)) from e
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise Unattested(f"attestation API not reachable: {e}") from e
+    found = data.get("attestations") if isinstance(data, dict) else None
+    if not isinstance(found, list) or not found:
+        raise Unattested(f"GitHub has no attestation for sha256:{digest}")
+    return found
+
+
+def check_attestation(upstream, digest, tag, token, allow_unattested=False, fetch=None):
+    """Returns a description when the attestation matches, '' when it is missing and allow_unattested accepted that.
+    A missing or unreadable attestation fails closed. An attestation that does not match always fails."""
+    try:
+        found = (fetch or fetch_attestations)(upstream, digest, token)
+    except Unattested as e:
+        if allow_unattested:
+            print(f"::warning::No build attestation could be read ({e}); continuing because allow_unattested is true.")
+            return ""
+        raise SyncError(f"cannot verify the build attestation of {tag} ({e}). Refusing. "
+                        "Set allow_unattested: true only if you accept a release that is not attested.") from e
+    return verify_attestations(found, digest, upstream, tag)
 
 
 def mirror_version(mirror, token):
@@ -212,7 +303,7 @@ def replace_tree(repo_dir, new_tree):
         shutil.copytree(child, dest) if child.is_dir() else shutil.copy2(child, dest)
 
 
-def sync(upstream, mirror, token, upstream_token=""):
+def sync(upstream, mirror, token, upstream_token="", allow_unattested=False):
     current = mirror_version(mirror, token)
     release = api_json(f"/repos/{upstream}/releases/latest", upstream_token)
     latest = release["tag_name"]
@@ -230,6 +321,7 @@ def sync(upstream, mirror, token, upstream_token=""):
         download_asset(release, TARBALL, tmp / TARBALL, upstream_token)
         download_asset(release, SUMS, tmp / SUMS, upstream_token)
         checksum = verify_checksum(tmp / TARBALL, (tmp / SUMS).read_text(), TARBALL)
+        attestation = check_attestation(upstream, checksum, latest, upstream_token, allow_unattested)
         safe_extract(tmp / TARBALL, tmp / "new")
         base = api_json(f"/repos/{mirror}", token)["default_branch"]
         clone = tmp / "mirror"
@@ -244,7 +336,7 @@ def sync(upstream, mirror, token, upstream_token=""):
         git(["push", "origin", branch], clone, token)
     pr = api_json(f"/repos/{mirror}/pulls", token, method="POST", body={
         "title": pr_title(latest), "head": branch, "base": base,
-        "body": pr_body(current, latest, release.get("body") or "", checksum)})
+        "body": pr_body(current, latest, release.get("body") or "", checksum, attestation)})
     print(f"Opened {pr['html_url']}")
     return pr["html_url"]
 
@@ -260,7 +352,8 @@ def main():
         print("::error::GH_TOKEN is empty", file=sys.stderr)
         return 1
     try:
-        url = sync(upstream, mirror, token, os.environ.get("UPSTREAM_TOKEN", ""))
+        allow_unattested = os.environ.get("ALLOW_UNATTESTED", "").strip().lower() == "true"
+        url = sync(upstream, mirror, token, os.environ.get("UPSTREAM_TOKEN", ""), allow_unattested)
     except SyncError as e:
         print(f"::error::sync-engine: {e}", file=sys.stderr)
         return 1

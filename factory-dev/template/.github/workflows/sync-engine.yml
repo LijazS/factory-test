@@ -1,6 +1,6 @@
 # Weekly on Monday and by hand: when the upstream engine has a newer release than this org's engine mirror
 # (factory-engine), opens a pull request in the mirror with the new files and the release notes. The tarball is
-# checked against SHA256SUMS first. Read the notes before merging; "Permission changes" need an org owner (RELEASE.md section 6).
+# checked against SHA256SUMS and against the release's build attestation (made by release-engine.yml) first; a release without one is refused unless allow_unattested is true. Read the notes before merging; "Permission changes" need an org owner (RELEASE.md section 6).
 # Setup: repository variable FACTORY_UPSTREAM (owner/repo of the upstream engine) and the secret ENGINE_SYNC_TOKEN
 # (a fine-grained token for the mirror with contents, pull requests and workflows write; the App cannot edit workflow files).
 name: sync-engine
@@ -14,6 +14,10 @@ on:
         description: "Upstream engine repo as owner/repo (empty means the variable FACTORY_UPSTREAM)"
         type: string
         default: ''
+      allow_unattested:
+        description: "Accept a release whose build attestation cannot be read (default: refuse)"
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -46,3 +50,4 @@ jobs:
           upstream: ${{ env.UPSTREAM }}
           mirror: ${{ github.repository_owner }}/factory-engine
           token: ${{ env.SYNC_TOKEN }}
+          allow-unattested: ${{ inputs.allow_unattested && 'true' || 'false' }}

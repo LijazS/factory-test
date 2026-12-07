@@ -1,5 +1,5 @@
 name: Sync the engine mirror
-description: Open a PR in the client's engine mirror when the upstream engine has a newer release (checksum verified).
+description: Open a PR in the client's engine mirror when the upstream engine has a newer release (checksum and build attestation verified).
 
 inputs:
   upstream:
@@ -14,6 +14,9 @@ inputs:
   upstream-token:
     description: Optional token that can read the upstream releases. Empty means no token (public upstream).
     default: ""
+  allow-unattested:
+    description: "Set true to accept a release whose build attestation cannot be read (none stored, or the API is not reachable). Default false: the sync refuses. An attestation that does not match is always refused."
+    default: "false"
 
 outputs:
   pr_url:
@@ -31,4 +34,5 @@ runs:
         MIRROR: ${{ inputs.mirror }}
         GH_TOKEN: ${{ inputs.token }}
         UPSTREAM_TOKEN: ${{ inputs.upstream-token }}
+        ALLOW_UNATTESTED: ${{ inputs.allow-unattested }}
       run: python3 "$GITHUB_ACTION_PATH/sync.py"
