@@ -341,7 +341,7 @@ function fakeCode({ branchExists = false, refError = null, openPrs = [] } = {}) 
   const failures = [];
   const outputs = {};
   const core = { info() {}, setFailed: (m) => failures.push(m), setOutput: (k, v) => (outputs[k] = v) };
-  return { github, core, context: { repo: { owner: 'o', repo: 'r' } }, calls, failures, outputs };
+  return { github, core, context: { repo: { owner: 'o', repo: 'r' }, runId: 77, serverUrl: 'https://github.com' }, calls, failures, outputs };
 }
 
 const CODE_RESULT = {
@@ -418,6 +418,34 @@ test('code-pr: new branch with modified, added, deleted and skipped files', asyn
   assert.match(pr.body, /Built it\./);
   assert.match(pr.body, /Part of #12/);
   assert.deepStrictEqual(f.outputs, { pr_number: '88', pr_url: 'https://github.com/o/r/pull/88', branch: 'factory/12-coupons' });
+});
+
+test('code-pr: the PR body carries the proof block built from the checks, and a second publish rewrites it', async () => {
+  const { root, sha } = tempRepo();
+  fs.writeFileSync(path.join(root, 'a.txt'), 'proof\n');
+  const checks = [
+    { name: 'repro_check', passed: true, detail: 'x', summary: 'repro test t.test.js fails without the fix and passes with it' },
+    { name: 'slop_guard', passed: true, detail: 'slop-guard: 0 blocking, 0 warning(s)' },
+  ];
+  const f = fakeCode();
+  await runCode(f, { root, sha, result: { ...CODE_RESULT, checks } });
+  assert.deepStrictEqual(f.failures, []);
+  const [pr] = named(f.calls, 'pulls.create');
+  const block = pr.body.slice(pr.body.indexOf('<!-- factory:proof -->'), pr.body.indexOf('<!-- /factory:proof -->'));
+  assert.match(block, /## Proof/);
+  assert.match(block, /2 of 2 checks passed\./);
+  assert.match(block, /`repro_check`: \*\*passed\*\*\. repro test t\.test\.js fails without the fix/);
+  assert.match(block, /`slop_guard`: \*\*passed\*\*\. slop-guard: 0 blocking, 0 warning\(s\)/);
+  assert.match(block, /\[workflow run\]\(https:\/\/github\.com\/o\/r\/actions\/runs\/77\)/);
+  assert.match(block, /receipts\/12\/77\.json/);
+  assert.ok(pr.body.indexOf('<!-- /factory:proof -->') < pr.body.indexOf('Part of #12'), 'proof comes before the Part of line');
+
+  const again = fakeCode({ branchExists: true, openPrs: [{ number: 9, html_url: 'https://github.com/o/r/pull/9' }] });
+  await runCode(again, { root, sha, result: { ...CODE_RESULT, checks: [{ name: 'only', passed: false, detail: 'd' }] } });
+  const [updated] = named(again.calls, 'pulls.update');
+  assert.strictEqual(updated.body.split('<!-- factory:proof -->').length, 2);
+  assert.match(updated.body, /0 of 1 checks passed\./);
+  assert.ok(!updated.body.includes('repro_check'));
 });
 
 test('code-pr: BRANCH_PREFIX moves the branch, for example qa/<issue>-<slug> in the holdout repo', async () => {

@@ -93,8 +93,9 @@ test('resolveRepo', () => {
 
 // ---- through publish.main with a fake github ----
 
-function fake({ state = 'open', files = [{ filename: 'a.py', patch: PATCH }], reviewError = null } = {}) {
+function fake({ state = 'open', files = [{ filename: 'a.py', patch: PATCH }], reviewError = null, body = 'PR text' } = {}) {
   const calls = [];
+  const pr = { body };
   const github = {
     paginate: async (fn, args) => {
       calls.push(['paginate', args]);
@@ -105,7 +106,12 @@ function fake({ state = 'open', files = [{ filename: 'a.py', patch: PATCH }], re
         listFiles: () => {},
         get: async (args) => {
           calls.push(['pulls.get', args]);
-          return { data: { state, number: args.pull_number, html_url: 'https://github.com/o/r/pull/9', head: { sha: 'head-sha', ref: 'factory/12-coupons' } } };
+          return { data: { state, number: args.pull_number, body: pr.body, html_url: 'https://github.com/o/r/pull/9', head: { sha: 'head-sha', ref: 'factory/12-coupons' } } };
+        },
+        update: async (args) => {
+          calls.push(['pulls.update', args]);
+          pr.body = args.body;
+          return {};
         },
         createReview: async (args) => {
           calls.push(['createReview', args]);
@@ -117,8 +123,9 @@ function fake({ state = 'open', files = [{ filename: 'a.py', patch: PATCH }], re
   };
   const failures = [];
   const outputs = {};
-  const core = { info() {}, setFailed: (m) => failures.push(m), setOutput: (k, v) => (outputs[k] = v) };
-  return { github, core, context: { repo: { owner: 'o', repo: 'r' }, runId: 42, serverUrl: 'https://github.com' }, calls, failures, outputs };
+  const warnings = [];
+  const core = { info() {}, warning: (m) => warnings.push(m), setFailed: (m) => failures.push(m), setOutput: (k, v) => (outputs[k] = v) };
+  return { github, core, context: { repo: { owner: 'o', repo: 'r' }, runId: 42, serverUrl: 'https://github.com' }, calls, failures, outputs, warnings, pr };
 }
 
 async function run(f, { result = GOOD(), env = {} } = {}) {
@@ -161,6 +168,26 @@ test('main posts one COMMENT review on the head commit with inline comments', as
     verdict: 'request_changes',
     needs_human: 'true',
   });
+});
+
+test('main adds the verdict to the proof block of the PR body, and a second review replaces that line', async () => {
+  const f = fake({ body: 'Intro\n\n<!-- factory:proof -->\n## Proof\n\n- `x`: **passed**\n<!-- /factory:proof -->\n' });
+  await run(f, { result: GOOD({ verdict: 'comment' }, [finding()]) });
+  assert.deepStrictEqual(f.failures, []);
+  assert.match(f.pr.body, /- <!-- proof:review -->Factory review: comment, 1 finding \(\[run\]\(https:\/\/github\.com\/o\/r\/actions\/runs\/42\)\)\n<!-- \/factory:proof -->/);
+  await run(f, { result: GOOD({ verdict: 'approve' }, []) });
+  assert.strictEqual(f.pr.body.split('proof:review').length, 2);
+  assert.match(f.pr.body, /Factory review: approve, 0 findings/);
+  assert.ok(f.pr.body.startsWith('Intro'));
+});
+
+test('a proof block that cannot be updated only warns; the review is still posted', async () => {
+  const f = fake();
+  f.github.rest.pulls.update = async () => { throw new Error('Resource not accessible'); };
+  await run(f);
+  assert.deepStrictEqual(f.failures, []);
+  assert.strictEqual(f.outputs.review_id, '555');
+  assert.match(f.warnings[0], /proof block.*Resource not accessible/);
 });
 
 test('main never sends APPROVE, whatever the verdict', async () => {

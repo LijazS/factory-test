@@ -133,8 +133,10 @@ def _inside(base, rel):
     return path
 
 
-def prepare_run(manifest, input_obj, bundle_dir, run_dir):
-    """Create a fresh run dir with input.json, rendered prompt.md and out/. Return the paths."""
+def prepare_run(manifest, input_obj, bundle_dir, run_dir, model=""):
+    """Create a fresh run dir with input.json, rendered prompt.md and out/. Return the paths.
+
+    input.json `bundle` also names the runtime adapter and model, so a workflow can write the receipt (CONTRACTS section 14)."""
     run_dir = Path(os.path.abspath(run_dir))
     if run_dir.exists():
         shutil.rmtree(run_dir)
@@ -143,7 +145,8 @@ def prepare_run(manifest, input_obj, bundle_dir, run_dir):
 
     full_input = dict(input_obj)
     full_input["stage"] = manifest["stage"]
-    full_input["bundle"] = {"name": manifest["name"], "version": manifest["version"]}
+    full_input["bundle"] = {"name": manifest["name"], "version": manifest["version"],
+                            "runtime": manifest["runtime"]["agent"], "model": model or ""}
     input_file = run_dir / "input.json"
     input_file.write_text(json.dumps(full_input, indent=2), encoding="utf-8")
 
@@ -223,8 +226,19 @@ def validate_result(result_path):
     return (result if isinstance(result, dict) else None), (["result.json is invalid: " + "; ".join(problems)] if problems else [])
 
 
+PROOF_PREFIX = "PROOF: "
+
+
+def proof_summary(stdout):
+    """The text after the last stdout line that starts with `PROOF: ` (CONTRACTS section 22), or ''."""
+    found = [line[len(PROOF_PREFIX):].strip() for line in str(stdout or "").splitlines() if line.startswith(PROOF_PREFIX)]
+    return found[-1][:300] if found else ""
+
+
 def run_checks(manifest, bundle_dir, workspace, out_dir, result_path, input_file, engine_path=None):
-    """Run checks/<name>.py for each named check. Return [{name, passed, detail}]."""
+    """Run checks/<name>.py for each named check. Return [{name, passed, detail, summary?}].
+
+    summary is the last `PROOF: ` line the check printed (left out when there is none)."""
     results = []
     env = dict(os.environ, WORKSPACE=str(workspace), OUTPUT_DIR=str(out_dir), RESULT_PATH=str(result_path),
                INPUT_JSON=str(input_file), ENGINE_PATH=str(engine_path or ENGINE_DEFAULT))
@@ -238,9 +252,10 @@ def run_checks(manifest, bundle_dir, workspace, out_dir, result_path, input_file
                                   capture_output=True, text=True, timeout=900)
             passed = proc.returncode == 0
             detail = (proc.stdout + proc.stderr).strip()[-500:]
+            summary = proof_summary(proc.stdout)
         except subprocess.TimeoutExpired:
-            passed, detail = False, "timed out after 15 minutes"
-        results.append({"name": name, "passed": passed, "detail": detail})
+            passed, detail, summary = False, "timed out after 15 minutes", ""
+        results.append({"name": name, "passed": passed, "detail": detail, **({"summary": summary} if summary else {})})
     return results
 
 
@@ -403,7 +418,7 @@ def _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir):
     check_inputs(manifest, input_obj)
     manifest, model = apply_overrides(manifest, input_obj, model)
 
-    paths = prepare_run(manifest, input_obj, bundle_dir, run_dir)
+    paths = prepare_run(manifest, input_obj, bundle_dir, run_dir, model)
     copy_agents_and_skills(manifest, bundle_dir, workspace)
     permissions = with_policy_denies(manifest.get("permissions") or {}, input_obj)
     before = workspace_changes(workspace) if _has_limits(permissions) else {}

@@ -561,11 +561,15 @@ jobs:
           REPO: ${{ matrix.target.name }}
           INDEX: ${{ matrix.target.index }}
           MULTI: ${{ needs.resolve.outputs.multi }}
+          BUNDLE: ${{ steps.prepare.outputs.bundle }}
+          PARENT_SHA: ${{ steps.parent.outputs.sha }}
         with:
+          github-token: ${{ steps.token.outputs.token }}
           script: |
             const fs = require('fs');
             const path = require('path');
             const result = JSON.parse(fs.readFileSync(process.env.RESULT_PATH, 'utf8'));
+            const checks = Array.isArray(result.checks) ? result.checks : [];
             const dir = path.join(process.env.RUNNER_TEMP, 'leg');
             fs.mkdirSync(dir, { recursive: true });
             const file = path.join(dir, `pr-${process.env.INDEX}.json`);
@@ -575,8 +579,35 @@ jobs:
                 pr_number: Number(process.env.PR_NUMBER),
                 pr_url: process.env.PR_URL,
                 branch: process.env.PR_BRANCH,
+                checks_passed: checks.filter((c) => c && c.passed === true).length,
+                checks_total: checks.length,
                 spec_dir: process.env.SPEC_DIR,
                 summary: String(result.summary || '').slice(0, 2000),
+              }));
+              // Receipt of this run (CONTRACTS.md section 14), written by the next step; the proof block links to it.
+              const name = (/^core\/([a-z0-9-]+)@/.exec(process.env.BUNDLE) || [])[1] || '';
+              let ran = {};
+              try { ran = JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP, 'factory-run', name, 'input.json'), 'utf8')).bundle || {}; } catch (e) { ran = {}; }
+              let head = '';
+              try {
+                const [owner, repo] = process.env.REPO.split('/');
+                head = (await github.rest.pulls.get({ owner, repo, pull_number: Number(process.env.PR_NUMBER) })).data.head.sha;
+              } catch (e) {
+                core.warning(`Could not read the head sha of the pull request: ${e.message}`);
+              }
+              const metrics = result.metrics || {};
+              core.setOutput('receipt', JSON.stringify({
+                repo: process.env.REPO,
+                pr: Number(process.env.PR_NUMBER),
+                bundle: ran.name || name,
+                bundle_version: ran.version || '',
+                runtime: ran.runtime || '',
+                model: ran.model || '',
+                cost_usd: metrics.cost_usd,
+                duration_s: metrics.duration_s,
+                checks: (Array.isArray(result.checks) ? result.checks : []).map((c) => ({ name: c.name, passed: c.passed === true })),
+                parent_sha: process.env.PARENT_SHA,
+                head_sha: head,
               }));
               core.setOutput('blocked', 'false');
               return;
@@ -587,6 +618,19 @@ jobs:
             fs.writeFileSync(file, JSON.stringify({ repo: process.env.REPO, blocked: true }));
             core.setOutput('blocked', 'true');
             core.setOutput('message', (process.env.MULTI === 'true' ? `${process.env.REPO}: ` : '') + message);
+
+      # The proof block of the pull request links to this receipt (receipts/<issue>/<run id>.json on factory-data).
+      - name: Record the receipt
+        if: steps.leg.outputs.receipt != ''
+        continue-on-error: true
+        uses: ./factory-dev/engine/actions/record-activity
+        with:
+          event: pr-opened
+          issue: ${{ needs.resolve.outputs.issue }}
+          detail: ${{ format('{0}#{1}', matrix.target.name, steps.publish.outputs.pr_number) }}
+          receipt: ${{ steps.leg.outputs.receipt }}
+          repo: ${{ github.repository }}
+          token: ${{ steps.token.outputs.token }}
 
       - name: Report a bundle that did not finish
         if: steps.leg.outputs.blocked == 'true'

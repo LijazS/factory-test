@@ -56,13 +56,18 @@ def main():
         return 1
     if not isinstance(result, dict) or result.get("status") != "success":
         print("skipped: result is not success")
+        print("PROOF: skipped, the result is not a success")
         return 0
     problems = problems_for(result)
     for problem in problems:
         print(problem)
-    if not problems:
-        print("review result ok")
-    return 1 if problems else 0
+    if problems:
+        print(f"PROOF: FAILED, {problems[0]}")
+        return 1
+    print("review result ok")
+    outputs = result["outputs"]
+    print(f"PROOF: review result is valid: verdict {outputs['verdict']}, {len(outputs['findings'])} finding(s)")
+    return 0
 
 
 if __name__ == "__main__":

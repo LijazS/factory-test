@@ -60,6 +60,16 @@ class ManifestTests(unittest.TestCase):
 
 
 class LintTests(unittest.TestCase):
+    def test_check_prints_a_proof_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "result.json"
+            for result, expected in ((good_result(), "PROOF: review result is valid: verdict "),
+                                     (good_result(verdict="request_changes", findings=[]), "PROOF: FAILED, request_changes needs")):
+                path.write_text(json.dumps(result))
+                proc = subprocess.run([sys.executable, str(BUNDLE / "checks" / "review_lint.py")],
+                                      env=dict(os.environ, RESULT_PATH=str(path)), capture_output=True, text=True)
+                self.assertTrue(proc.stdout.strip().splitlines()[-1].startswith(expected), proc.stdout)
+
     def test_good_results_pass(self):
         self.assertEqual(review_lint.problems_for(good_result()), [])
         finding = {"path": "a.py", "line": 3, "severity": "high", "message": "bug"}

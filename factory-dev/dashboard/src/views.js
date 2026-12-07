@@ -36,9 +36,26 @@ async function loadItem(ctx, number) {
 
 // ---------- Board ----------
 
+// Only items waiting on a code pull request have proof, so only their status comments are read (at most 30, in parallel).
+const PROOF_STAGES = ['code-review', 'ready-to-release'];
+const PROOF_MAX_ITEMS = 30;
+
+async function addProofChips(ctx, board) {
+  const items = board.columns.filter((c) => PROOF_STAGES.includes(c.stage)).flatMap((c) => c.items).slice(0, PROOF_MAX_ITEMS);
+  await Promise.all(items.map(async (it) => {
+    try {
+      const status = M.parseStatusMeta(await ctx.api.getAll(`${repoPath(factoryRepo(ctx))}/issues/${it.number}/comments?per_page=100`));
+      it.proof = M.proofChip(status ? status.meta : {});
+    } catch (e) {
+      it.proof = null; // no chip when the status cannot be read
+    }
+  }));
+}
+
 export async function boardView(ctx) {
   const issues = await ctx.api.getAll(`${repoPath(factoryRepo(ctx))}/issues?state=all&sort=updated&direction=desc&per_page=100`, { maxPages: 3 });
   const board = M.groupBoard(issues, ctx.labels, ctx.filters);
+  await addProofChips(ctx, board);
 
   const select = (id, label, values, key) => {
     const sel = h('select', { class: 'input', id, 'aria-label': label },
@@ -61,6 +78,7 @@ export async function boardView(ctx) {
             it.type && chip(it.type, 'plain'),
             it.app && chip(it.app, 'plain'),
             it.tier !== null && chip(`tier ${it.tier}`, 'plain'),
+            it.proof && chip(it.proof.text, it.proof.kind),
             it.needsHuman && chip('needs human', 'gate'),
             it.blocked && chip('blocked', 'bad')))),
         col.count > shown.length && h('div', { class: 'st-more' }, `+${col.count - shown.length} more on GitHub`),
@@ -120,6 +138,11 @@ export async function itemView(ctx, number) {
   const left = [];
   if (parsed.needsHuman) left.push(note('gate', h('b', {}, 'Needs a person.'), ' The factory is waiting for someone to decide.'));
   if (parsed.blocked) left.push(note('bad', h('b', {}, 'Blocked.'), ' It cannot continue until something external changes.'));
+  // The proof block the factory keeps in each code PR body (checks, run, receipt, review and hidden-test lines).
+  for (const e of codePrs) {
+    const text = e.raw ? M.proofText(e.raw.body) : '';
+    if (text) left.push(panel(codePrs.length > 1 ? `Proof: ${M.refKey(e.ref)}` : 'Proof', h('div', { class: 'panel-body' }, markdown(text))));
+  }
   left.push(panel('Status', h('div', { class: 'panel-body' }, status ? markdown(status.body) : h('p', { class: 'muted' }, 'No status comment from the factory yet.'))));
   if (timeline.length) {
     left.push(panel('Stage timeline', h('ol', { class: 'tl' }, timeline.map((t) =>

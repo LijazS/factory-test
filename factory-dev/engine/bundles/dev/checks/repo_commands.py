@@ -38,6 +38,7 @@ def main():
     commands = [(n, repo.get(n)) for n in NAMES if isinstance(repo.get(n), str) and repo.get(n).strip()]
     if not commands:
         print("repo_commands: the repo has no build, test or lint command configured; nothing was run")
+        print("PROOF: no build, test or lint command is configured for this repo; nothing was run")
         return 0
     failed = []
     for name, command in commands:
@@ -47,10 +48,13 @@ def main():
             failed.append(name)
             if output:
                 print(output)
+    ran = "; ".join(f"{n} `{c}`" for n, c in commands)
     if failed:
         print("repo_commands FAILED: " + ", ".join(failed))
+        print(f"PROOF: FAILED {', '.join(failed)} (ran {ran})")
         return 1
     print("repo_commands: " + ", ".join(n for n, _ in commands) + " passed")
+    print(f"PROOF: passed {ran}")
     return 0
 
 

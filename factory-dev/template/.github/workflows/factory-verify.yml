@@ -27,7 +27,7 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository)
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write   # adds the hidden-test result to the proof block of the PR body
       checks: write
     # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
     uses: acme/factory-engine/.github/workflows/verify.yml@v1

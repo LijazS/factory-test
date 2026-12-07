@@ -134,6 +134,7 @@ def main():
     result = json.load(open(os.environ["RESULT_PATH"]))
     if result.get("status") != "success":
         print("spec_lint: skipped (result is not success)")
+        print("PROOF: skipped, the result is not a success")
         return 0
     input_data = None
     if os.environ.get("INPUT_JSON"):
@@ -142,8 +143,12 @@ def main():
     for p in problems:
         print(f"spec_lint: {p}")
     if problems:
+        print(f"PROOF: FAILED, {problems[0]}")
         return 1
     print("spec_lint: ok")
+    spec_dir = result["outputs"]["spec_dir"]
+    slices = json.load(open(os.path.join(os.environ["WORKSPACE"], spec_dir, "slices.json"), encoding="utf-8"))
+    print(f"PROOF: {spec_dir} has all {len(SECTIONS)} sections and {len(slices)} valid slice(s)")
     return 0
 
 

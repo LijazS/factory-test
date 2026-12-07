@@ -431,10 +431,11 @@ class MainAndCommandTests(RepoCase):
                               capture_output=True, text=True)
         self.assertEqual(proc.returncode, 1)
         self.assertTrue(proc.stdout.startswith("a.js:1: [swallowed-exceptions] "), proc.stdout)
+        self.assertEqual(proc.stdout.strip().splitlines()[-1], "PROOF: slop-guard: 1 blocking, 0 warning(s)")
         write(ws, "a.js", "run();\n")
         proc = subprocess.run([sys.executable, os.path.join(BUNDLE, "rules.py")], env=env,
                               capture_output=True, text=True)
-        self.assertEqual((proc.returncode, proc.stdout), (0, ""))
+        self.assertEqual((proc.returncode, proc.stdout), (0, "PROOF: slop-guard: 0 blocking, 0 warning(s)\n"))
 
 
 class BundleFilesTests(RepoCase):

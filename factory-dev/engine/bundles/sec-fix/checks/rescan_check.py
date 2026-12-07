@@ -37,6 +37,7 @@ IGNORE_FILES = {".semgrepignore", ".gitleaksignore", ".trivyignore", ".trivyigno
 
 def fail(*lines):
     print("rescan_check FAILED: " + "\n".join(lines))
+    print("PROOF: FAILED, " + lines[0])
     return 1
 
 
@@ -140,6 +141,7 @@ def main():
         return fail(f"cannot read RESULT_PATH or INPUT_JSON: {exc}")
     if result.get("status") != "success":
         print("rescan_check: result is not a success, skipped")
+        print("PROOF: skipped, the result is not a success")
         return 0
     finding = data.get("finding")
     if not isinstance(finding, dict) or not finding.get("tool"):
@@ -153,11 +155,14 @@ def main():
                     f"{finding.get('fixed_version')} changes the major version.")
 
     tool = str(finding["tool"])
+    proof = f"{tool} finding {finding.get('fingerprint')}: reported before, rescan skipped"
     if tool not in SCANNERS:
         print(f"rescan_check: no local scanner for tool '{tool}', rescan skipped")
+        proof = f"{tool} finding {finding.get('fingerprint')}: no local scanner, rescan skipped"
     elif shutil.which(SCANNERS[tool][0]) is None:
         if os.environ.get("FACTORY_RESCAN_OPTIONAL") == "1":
             print(f"rescan_check: WARNING {SCANNERS[tool][0]} is not installed; rescan skipped (FACTORY_RESCAN_OPTIONAL=1)")
+            proof = f"{tool} finding {finding.get('fingerprint')}: scanner not installed, rescan skipped"
         else:
             return fail(f"the scanner '{SCANNERS[tool][0]}' is not installed, so the fix cannot be proved. "
                         "Install it on the runner, or set FACTORY_RESCAN_OPTIONAL=1 to accept an unproved fix.")
@@ -171,6 +176,7 @@ def main():
             where = hit.get("path") or hit.get("package") or ""
             return fail(f"{tool} still reports the finding (rule {hit.get('rule_id') or finding.get('rule_id')}, {where}); the fix did not remove it.")
         print(f"rescan_check: {tool} no longer reports fingerprint {finding.get('fingerprint')}")
+        proof = f"{tool} finding {finding.get('fingerprint')}: reported before, gone after the fix"
 
     test = (data.get("repo") or {}).get("test")
     if isinstance(test, str) and test.strip():
@@ -178,7 +184,9 @@ def main():
         if not passed:
             return fail(f"the repo test command fails: {test}", output)
         print(f"rescan_check: test command passed: {test}")
+        proof += f"; tests passed `{test}`"
     print("rescan_check: ok")
+    print(f"PROOF: {proof}")
     return 0
 
 

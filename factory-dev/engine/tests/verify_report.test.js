@@ -69,12 +69,16 @@ test('main creates one completed check run named factory/verify', async () => {
   const log = path.join(dir, 'verify.log');
   fs.writeFileSync(log, 'noise\nFAIL: test_price\n');
   const calls = [];
-  const github = { rest: { checks: { create: async (args) => { calls.push(args); return {}; } } } };
+  const pr = { body: '<!-- factory:proof -->\n## Proof\n<!-- /factory:proof -->' };
+  const github = { rest: {
+    checks: { create: async (args) => { calls.push(args); return {}; } },
+    pulls: { get: async () => ({ data: { body: pr.body } }), update: async (args) => { pr.body = args.body; return {}; } },
+  } };
   const outputs = {};
-  const core = { info() {}, setOutput: (k, val) => { outputs[k] = val; } };
+  const core = { info() {}, warning() {}, setOutput: (k, val) => { outputs[k] = val; } };
   const context = { serverUrl: 'https://github.com', runId: 9, repo: { owner: 'o', repo: 'f' } };
   Object.assign(process.env, {
-    TARGET_REPO: 'o/app', HEAD_SHA: 'a'.repeat(40), LOG_PATH: log, APP: 'shop', REPO_NAME: 'app',
+    TARGET_REPO: 'o/app', PR_NUMBER: '4', HEAD_SHA: 'a'.repeat(40), LOG_PATH: log, APP: 'shop', REPO_NAME: 'app',
     PLAN_STATE: 'proceed', HOLDOUT_OUTCOME: 'success', FIND_STATE: 'found', APP_OUTCOME: 'success', RUN_EXIT: '1',
   });
   await v.main({ github, core, context });
@@ -87,6 +91,9 @@ test('main creates one completed check run named factory/verify', async () => {
   assert.match(calls[0].output.summary, /test_price/);
   assert.ok(!calls[0].output.summary.includes('noise'));
   assert.strictEqual(outputs.conclusion, 'failure');
+  // The proof line has the conclusion and the title, never the failing test names.
+  assert.match(pr.body, /- <!-- proof:verify -->factory\/verify: failure, 1 hidden test failed \(\[run\]\(https:\/\/github\.com\/o\/f\/actions\/runs\/9\)\)/);
+  assert.ok(!pr.body.includes('test_price'));
   process.env.HEAD_SHA = 'x';
   await assert.rejects(() => v.main({ github, core, context }), /HEAD_SHA/);
 });

@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const proof = require('./proof');
 
 const SPEC_DIR_RE = /^specs\/[0-9]{4}-[a-z0-9-]+$/;
 const MAX_FILES = 50;
@@ -225,10 +226,12 @@ function codePrTitle(type, title, issue, ref) {
   return `${t}: ${title} (${ref || `#${issue}`})`;
 }
 
-function codePrBody({ issue, prBody, summary, ref }) {
+// proofBlock: the `## Proof` section from proof.js (CONTRACTS.md section 22); it comes before the "Part of" line.
+function codePrBody({ issue, prBody, summary, ref, proofBlock }) {
   const parts = [];
   if (typeof prBody === 'string' && prBody.trim()) parts.push(prBody.trim().slice(0, MAX_PR_BODY));
   if (summary) parts.push(summary);
+  if (proofBlock) parts.push(proofBlock);
   parts.push(`Part of ${ref || `#${issue}`}`);
   return parts.join('\n\n') + '\n';
 }
@@ -364,13 +367,22 @@ async function publishCodePr({ github, context, core, result, issue, env }) {
     throw e;
   }
 
+  // Rewritten on each publish: the checks of this run. The review and verify lines are added again for the new head.
+  const server = context.serverUrl || 'https://github.com';
+  const receipt = context.runId ? proof.receiptPath(issue, context.runId) : '';
+  const proofBlock = proof.proofBlock({
+    result,
+    runUrl: context.runId ? `${server}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}` : '',
+    receipt,
+    receiptUrl: receipt ? `${server}/${context.repo.owner}/${context.repo.repo}/blob/factory-data/${receipt}` : '',
+  });
   const pr = await openOrUpdatePr({
     github,
     repo,
     base,
     branch,
     title: prTitle,
-    body: codePrBody({ issue, prBody: outputs.pr_body, summary: result.summary, ref }),
+    body: codePrBody({ issue, prBody: outputs.pr_body, summary: result.summary, ref, proofBlock }),
     draft: env.draft,
   });
 

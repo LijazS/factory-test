@@ -1,7 +1,7 @@
 'use strict';
 // Ties together the pull requests of one work item (CONTRACTS.md section 11), after the per-repo build legs.
-// Each leg leaves pr-<index>.json: {repo, pr_number, pr_url, branch, spec_dir, summary} when it opened a pull
-// request, or {repo, blocked: true} when it stopped and already reported why. This file reads them, decides the
+// Each leg leaves pr-<index>.json: {repo, pr_number, pr_url, branch, spec_dir, summary, checks_passed, checks_total}
+// when it opened a pull request, or {repo, blocked: true} when it stopped and already reported why. This file reads them, decides the
 // final status, and rewrites the siblings block in every pull request body. No gh; REST calls only.
 
 const fs = require('fs');
@@ -112,6 +112,11 @@ function decide({ legs, buildResult, mode, app, workingStage }) {
     if (app) meta.app = app;
   } else if (first.branch) {
     meta.branch = first.branch;
+  }
+
+  // The proof chip of the board card counts the checks of the first pull request (CONTRACTS.md section 22).
+  if (Number.isInteger(first.checks_passed) && Number.isInteger(first.checks_total)) {
+    meta.proof = { pr: refOf(first), checks_passed: first.checks_passed, checks_total: first.checks_total };
   }
 
   const list = prs.map((p) => `- [${refOf(p)}](${p.pr_url})`).join('\n');

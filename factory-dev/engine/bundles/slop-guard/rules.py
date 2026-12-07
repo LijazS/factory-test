@@ -3,8 +3,8 @@
 
 Use as a library:   from rules import check;  findings = check(workspace, base=None, limits=None)
 Use as a command:   WORKSPACE=/path [BASE_SHA=<sha>] python3 rules.py
-The command prints one line per finding ("path:line: [rule] message") and exits 1
-when there is a blocking finding. Without BASE_SHA the base is HEAD, so uncommitted
+The command prints one line per finding ("path:line: [rule] message") and a last line
+"PROOF: slop-guard: N blocking, M warning(s)", and exits 1 when there is a blocking finding. Without BASE_SHA the base is HEAD, so uncommitted
 changes and untracked files are checked.
 
 Only ADDED lines are judged (deleted lines matter for test tampering). A finding is
@@ -517,7 +517,9 @@ def main():
     for finding in findings:
         print(finding)
     blocking = sum(1 for f in findings if f.blocking)
-    print(f"slop-guard: {blocking} blocking, {len(findings) - blocking} warning(s)", file=sys.stderr)
+    summary = f"slop-guard: {blocking} blocking, {len(findings) - blocking} warning(s)"
+    print(summary, file=sys.stderr)
+    print(f"PROOF: {summary}")  # the bundle runner keeps this line as the check's summary
     return 1 if blocking else 0
 
 

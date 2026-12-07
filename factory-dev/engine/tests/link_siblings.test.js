@@ -138,6 +138,17 @@ test('decide: one pull request is code-review with the summary and prs meta', ()
   assert.deepStrictEqual(out.meta, { prs: ['acme/shop-orders#12'], branch: 'factory/7-coupons', spec_dir: 'specs/0007-coupons', app: 'shop' });
 });
 
+test('decide: proof meta counts the checks of the first pull request, in build and revise', () => {
+  const counted = { ...A, checks_passed: 3, checks_total: 4, index: 0 };
+  const build = l.decide({ legs: [counted, { ...B, checks_passed: 1, checks_total: 1, index: 1 }], buildResult: 'success', mode: 'build', app: 'shop', workingStage: 'building' });
+  assert.deepStrictEqual(build.meta.proof, { pr: 'acme/shop-orders#12', checks_passed: 3, checks_total: 4 });
+  const revise = l.decide({ legs: [counted], buildResult: 'success', mode: 'revise', app: 'shop', workingStage: 'building' });
+  assert.deepStrictEqual(revise.meta, { branch: 'factory/7-coupons', proof: { pr: 'acme/shop-orders#12', checks_passed: 3, checks_total: 4 } });
+  // an older leg file without counts adds no proof meta
+  assert.strictEqual(l.decide({ legs: [{ ...A, index: 0 }], buildResult: 'success', mode: 'build', app: '', workingStage: 'building' }).meta.proof, undefined);
+  assert.strictEqual(l.decide({ legs: [{ ...A, checks_passed: 0, checks_total: 0, index: 0 }], buildResult: 'success', mode: 'build', app: '', workingStage: 'building' }).meta.proof.checks_total, 0);
+});
+
 test('decide: several pull requests are listed and all go to code-review', () => {
   const out = l.decide({ legs: [{ ...A, index: 0 }, { ...B, index: 1 }], buildResult: 'success', mode: 'build', app: 'shop', workingStage: 'building' });
   assert.strictEqual(out.stage, 'code-review');

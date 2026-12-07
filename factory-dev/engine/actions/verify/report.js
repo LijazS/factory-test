@@ -4,6 +4,7 @@
 // bodies or any other output, because the pull request author, a build agent, must not learn what the hidden tests check.
 
 const fs = require('fs');
+const proof = require('../publish/proof');
 
 const CHECK_NAME = 'factory/verify';
 const MAX_NAMES = 50;
@@ -101,6 +102,13 @@ async function main({ github, core, context }) {
     output: { title: report.title, summary: report.summary },
   });
   core.info(`${CHECK_NAME}: ${report.conclusion} (${report.title})`);
+  // The conclusion also goes into the proof block of the pull request body (CONTRACTS.md section 22). Test names stay out.
+  const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+  try {
+    await proof.appendToPr({ github, owner, repo, pull_number: Number(env.PR_NUMBER), key: 'verify', line: `${CHECK_NAME}: ${report.conclusion}, ${report.title} ([run](${runUrl}))` });
+  } catch (e) {
+    core.warning(`Could not add the hidden-test result to the proof block: ${e.message}`);
+  }
   core.setOutput('conclusion', report.conclusion);
 }
 

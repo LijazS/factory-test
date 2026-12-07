@@ -22,6 +22,7 @@ SAFE_NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 def fail(*lines):
     print("holdout_check FAILED: " + "\n".join(lines))
+    print("PROOF: FAILED, " + lines[0])
     return 1
 
 
@@ -34,6 +35,7 @@ def main():
         return fail(f"cannot read OUTPUT_DIR, RESULT_PATH or INPUT_JSON: {exc}")
     if result.get("status") != "success":
         print("holdout_check: result is not a success, skipped")
+        print("PROOF: skipped, the result is not a success")
         return 0
 
     app = str((data.get("app") or {}).get("name") or "")
@@ -65,6 +67,7 @@ def main():
     if len(files) < 2:
         return fail("run.sh is the only file; write the test files it runs")
     print(f"holdout_check: ok, {len(files)} files in holdout/{app}/{repo}/")
+    print(f"PROOF: {len(files)} hidden test files in holdout/{app}/{repo}/, run.sh uses APP_DIR and has valid syntax")
     return 0
 
 
