@@ -1,0 +1,22 @@
+name: Egress report
+description: Read the packets the egress lock dropped into egress-drops.log, then remove the lock. Run it with if always() after the pen test.
+
+inputs:
+  output-dir:
+    description: Folder that receives egress-drops.log.
+    required: true
+
+outputs:
+  drops:
+    description: Number of packets the lock dropped. Anything above 0 means out-of-scope traffic was attempted.
+    value: ${{ steps.report.outputs.drops }}
+
+runs:
+  using: composite
+  steps:
+    - name: Report and unlock
+      id: report
+      shell: bash
+      env:
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+      run: bash "$GITHUB_ACTION_PATH/egress-report.sh"
