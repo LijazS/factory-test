@@ -188,7 +188,7 @@ async function stillReady(github, repo, planned, core) {
       continue;
     }
     items.push(item);
-    issues[item.number] = { labels, body: data.body || '' };
+    issues[item.number] = { labels, body: data.body || '', authorType: data.user ? data.user.type : '' };
   }
   return { items, issues };
 }
@@ -279,7 +279,7 @@ async function finish({ github, context, core, env = process.env, now = new Date
   const repos = changedRepos(items);
   if (repos.length) await dispatch(SCAN_WORKFLOW, { repo: repos.join(',') });
   for (const item of items) {
-    const rerun = rerunInputs(issues[item.number].labels, issues[item.number].body);
+    const rerun = rerunInputs(issues[item.number].labels, issues[item.number].body, issues[item.number].authorType);
     if (rerun) await dispatch(PENTEST_WORKFLOW, rerun);
   }
   core.setOutput('released', String(items.length - failures.length));

@@ -385,7 +385,7 @@ async function run({ env, fetchImpl = fetch, now = new Date(), log = console.log
           if (a.stage === STAGE_DONE) {
             const ref = env.GITHUB_REF_NAME || 'main';
             await dispatchScan(api, factoryRepo, ref, scanRepos(prs), log);
-            const rerun = rerunInputs(labels, raw.body);
+            const rerun = rerunInputs(labels, raw.body, raw.user && raw.user.type);
             if (rerun) await dispatchRerun(api, factoryRepo, ref, rerun, log);
             else if (labels.includes('type:pentest')) log(`::warning::#${issue.number}: no fingerprint in the issue meta, so the PoC is not re-run`);
           }

@@ -161,6 +161,11 @@
           ],
           "additionalProperties": false
         },
+        "approved_by": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "description": "GitHub team (org/slug) whose approval of security/pentest-authorization.md is required. Required for a pen test to run; the authorization file may repeat it but cannot change it."
+        },
         "engine": {
           "enum": [
             "strix",

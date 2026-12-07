@@ -60,11 +60,7 @@ jobs:
       issues: write
       actions: write
     env:
-      JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
-      JIRA_USER: ${{ secrets.JIRA_USER }}
-      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
-      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
-      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     concurrency:
       group: factory-item-${{ inputs.issue_number }}
       cancel-in-progress: false
@@ -75,11 +71,11 @@ jobs:
 
       - name: Create the App token
         id: app-token
-        if: env.FACTORY_APP_ID != ''
+        if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ env.FACTORY_APP_ID }}
-          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ steps.scope.outputs.repositories }}
           permission-issues: write
@@ -160,27 +156,43 @@ jobs:
           RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
           ENGINE_REF: ${{ steps.config.outputs.engine_ref }}
           POLICY_MODE: ${{ steps.config.outputs.policy_mode }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
         with:
+          github-token: ${{ steps.token.outputs.token }}
           script: |
             const fs = require('fs');
+            const path = require('path');
+            const { filterIntake } = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/set-status/intake_filter.js'));
             const result = JSON.parse(fs.readFileSync(process.env.RESULT_PATH, 'utf8'));
             const outputs = result.outputs || {};
             const questions = result.questions || [];
             const ok = result.status === 'success';
 
+            // The bundle's type, labels and next stage are checked against an allowlist (security review finding 4).
+            const { data: issue } = await github.rest.issues.get({ ...context.repo, issue_number: Number(process.env.ISSUE_NUMBER) });
+            const apps = (JSON.parse(process.env.CONFIG_JSON).apps || []).map((a) => a.name);
+            const allowed = filterIntake({
+              result,
+              issue: { labels: issue.labels.map((l) => (typeof l === 'string' ? l : l.name)), authorType: issue.user ? issue.user.type : '' },
+              appNames: apps,
+            });
+            if (allowed.dropped.length) core.warning(`Intake result not allowed, ignored: ${allowed.dropped.join(', ')}`);
+
             let message = result.summary || '';
             if (questions.length) message += '\n\n' + questions.map((q) => `- ${q}`).join('\n');
+            if (allowed.untrusted) message += '\n\nThe intake result asked for a type or stage this issue is not allowed to have, so a person needs to look at it.';
 
-            const labels = [...(result.labels || [])];
-            if (result.status !== 'success') labels.push('stage:needs-human');
+            const labels = [...allowed.labels];
+            if (!ok || allowed.untrusted) labels.push('stage:needs-human');
 
             const tier = outputs.tier === undefined ? null : outputs.tier;
-            core.setOutput('stage', ok && result.next ? result.next : 'intake');
-            core.setOutput('type', outputs.type || 'feature');
+            core.setOutput('stage', allowed.stage);
+            core.setOutput('type', allowed.type);
             core.setOutput('message', message);
             core.setOutput('labels', labels.join(','));
             core.setOutput('meta', JSON.stringify({
-              app: outputs.app === undefined ? null : outputs.app,
+              app: apps.includes(outputs.app) ? outputs.app : null,
               tier,
               engine_ref: process.env.ENGINE_REF,
               policy_mode: process.env.POLICY_MODE,
@@ -188,11 +200,15 @@ jobs:
             // Tier 0 stops at the label for now (later phases).
             // Paused factories label and stop; nothing is dispatched.
             const paused = process.env.POLICY_MODE === 'paused';
-            core.setOutput('dispatch_spec', ok && !paused && result.next === 'spec-drafting' && tier !== 0 ? 'true' : 'false');
-            core.setOutput('dispatch_fix', ok && !paused && result.next === 'fixing' ? 'true' : 'false');
+            core.setOutput('dispatch_spec', ok && !paused && allowed.stage === 'spec-drafting' && tier !== 0 ? 'true' : 'false');
+            core.setOutput('dispatch_fix', ok && !paused && allowed.stage === 'fixing' ? 'true' : 'false');
 
       - name: Set status
         uses: ./factory-dev/engine/actions/set-status
+        env:
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_USER: ${{ secrets.JIRA_USER }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
         with:
           issue: ${{ inputs.issue_number }}
           stage: ${{ steps.decide.outputs.stage }}

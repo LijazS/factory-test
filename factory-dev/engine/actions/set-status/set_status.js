@@ -120,6 +120,12 @@ function parseMeta(body) {
   }
 }
 
+// The hidden meta of an ISSUE BODY (not the status comment). The issue author controls the body, so it is trusted only
+// when a Bot opened the issue (the sensors, scans, Jira intake and pen-test sync all do). issue: {body, user: {type}}.
+function trustedBodyMeta(issue) {
+  return issue && issue.user && issue.user.type === 'Bot' ? parseMeta(issue.body) : {};
+}
+
 function parseMetaInput(text) {
   if (!text || !text.trim()) return {};
   let value;
@@ -272,4 +278,4 @@ async function main({ github, context, core }) {
   }
 }
 
-module.exports = { JIRA_KEY_RE, parseStage, jiraConfig, postJiraComment, loadLabels, labelSpec, planLabels, parseExtraLabels, planExtraLabels, renderComment, parseMeta, isStatusComment, applyStatus, main };
+module.exports = { JIRA_KEY_RE, parseStage, jiraConfig, postJiraComment, loadLabels, labelSpec, planLabels, parseExtraLabels, planExtraLabels, renderComment, parseMeta, trustedBodyMeta, isStatusComment, applyStatus, main };

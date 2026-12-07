@@ -46,8 +46,7 @@ jobs:
       group: factory-report
       cancel-in-progress: false
     env:
-      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
-      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     steps:
       # Checkout comes first because the local actions below live in the checked-out tree.
       - uses: actions/checkout@v4
@@ -64,7 +63,6 @@ jobs:
         id: plan
         env:
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
-          HAS_APP: ${{ env.FACTORY_APP_ID != '' }}
         run: node factory-dev/engine/bundles/report/report.js plan
 
       - name: Work out the token scope
@@ -74,11 +72,11 @@ jobs:
       # ADR-031: one token that only reads the factory and app repos, one that writes the factory repo.
       - name: Create the read token
         id: read-app
-        if: env.FACTORY_APP_ID != ''
+        if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ env.FACTORY_APP_ID }}
-          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ steps.plan.outputs.repos }}
           permission-contents: read
@@ -87,11 +85,11 @@ jobs:
 
       - name: Create the write token
         id: write-app
-        if: env.FACTORY_APP_ID != ''
+        if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ env.FACTORY_APP_ID }}
-          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ steps.scope.outputs.repositories }}
           permission-contents: write
@@ -113,7 +111,6 @@ jobs:
         env:
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
           READ_TOKEN: ${{ steps.token.outputs.read }}
-          HAS_APP: ${{ env.FACTORY_APP_ID != '' }}
           SLACK_WEBHOOK: ${{ secrets.FACTORY_SLACK_WEBHOOK }}
         with:
           github-token: ${{ steps.token.outputs.write }}

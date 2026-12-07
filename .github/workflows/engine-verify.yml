@@ -3,8 +3,11 @@
 # reports the check run "factory/verify" (CONTRACTS.md section 19). The summary lists failing test names only.
 # No holdout repo, or no tests for this repo: the check run is neutral.
 # The conclusion is also added to the proof block of the pull request body (CONTRACTS.md section 22).
-# The job has no outputs, so nothing about the hidden tests reaches a build agent. The pull request code runs in a step
-# with a clean environment and without any token.
+# Three jobs (security review finding 3). `prepare` holds the App tokens and fetches the pull request head and the holdout
+# repo, but runs no pull request code. `test` runs the pull request code with permissions {}, no secrets and a clean
+# environment; it never sees a token. `report` mints a fresh token and writes the check run with engine code staged
+# outside the workspace. Job outputs carry state words only, never test names; the workflow declares no outputs, so
+# nothing about the hidden tests reaches a build agent. The inputs travel as a one-day artifact (hidden tests included).
 name: engine-verify
 
 on:
@@ -72,20 +75,33 @@ jobs:
           runner="$(echo "$CONFIG_JSON" | jq -r '.runners.verify // "ubuntu-latest"')"
           echo "runner=${runner}" >> "$GITHUB_OUTPUT"
 
-  verify:
+  # Mints the read tokens and fetches the pull request head and the holdout repo. No pull request code runs here.
+  prepare:
     needs: config
-    runs-on: ${{ needs.config.outputs.runner }}
-    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
-      pull-requests: write
-      checks: write
-    # A new push replaces the run in progress.
+      pull-requests: read
     concurrency:
-      group: factory-verify-${{ inputs.pr }}
+      group: factory-verify-prepare-${{ inputs.pr }}
       cancel-in-progress: true
     env:
       HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+    outputs:
+      state: ${{ steps.plan.outputs.state }}
+      message: ${{ steps.plan.outputs.message }}
+      target: ${{ steps.plan.outputs.target }}
+      target_owner: ${{ steps.plan.outputs.target_owner }}
+      target_name: ${{ steps.plan.outputs.target_name }}
+      app: ${{ steps.plan.outputs.app }}
+      holdout: ${{ steps.plan.outputs.holdout }}
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+      holdout_outcome: ${{ steps.holdout.outcome }}
+      find_state: ${{ steps.find.outputs.state }}
+      find_message: ${{ steps.find.outputs.message }}
+      app_outcome: ${{ steps.app.outcome }}
+      packed: ${{ steps.pack.outputs.packed }}
     steps:
       # The engine comes from the default branch, never from the pull request.
       - name: Check out the engine
@@ -136,11 +152,11 @@ jobs:
             core.setOutput('state', state);
             core.setOutput('message', message);
 
-      # ADR-031: App tokens, each with the least it needs. The target token reads the pull request and writes the check run.
-      # The holdout token can only read the holdout repo.
+      # ADR-031: App tokens, each with the least it needs. This job only reads: the target token reads the pull request and
+      # its code, the holdout token reads the holdout repo. The report job mints its own token for the check run.
       - name: Get the target token
         id: target-token
-        if: env.HAS_APP == 'true' && steps.plan.outputs.state == 'proceed'
+        if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
@@ -148,8 +164,7 @@ jobs:
           owner: ${{ steps.plan.outputs.target_owner }}
           repositories: ${{ steps.plan.outputs.target_name }}
           permission-contents: read
-          permission-pull-requests: write
-          permission-checks: write
+          permission-pull-requests: read
 
       - name: Get the holdout token
         id: holdout-token
@@ -162,19 +177,6 @@ jobs:
           repositories: ${{ steps.plan.outputs.holdout_name }}
           permission-contents: read
 
-      # With no holdout repo the check run is still written (neutral), with the target token when there is one.
-      - name: Get the check run token
-        id: report-token
-        if: env.HAS_APP == 'true' && steps.plan.outputs.state != 'proceed'
-        uses: actions/create-github-app-token@v1
-        with:
-          app-id: ${{ secrets.FACTORY_APP_ID }}
-          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
-          owner: ${{ steps.plan.outputs.target_owner }}
-          repositories: ${{ steps.plan.outputs.target_name }}
-          permission-pull-requests: write
-          permission-checks: write
-
       - name: Resolve the pull request
         id: pr
         uses: actions/github-script@v7
@@ -182,7 +184,7 @@ jobs:
           PR_NUMBER: ${{ inputs.pr }}
           TARGET_REPO: ${{ steps.plan.outputs.target }}
         with:
-          github-token: ${{ steps.target-token.outputs.token || steps.report-token.outputs.token || github.token }}
+          github-token: ${{ steps.target-token.outputs.token || github.token }}
           script: |
             const [owner, repo] = process.env.TARGET_REPO.split('/');
             if (!/^[1-9][0-9]*$/.test(process.env.PR_NUMBER)) throw new Error(`pr must be a positive integer, got "${process.env.PR_NUMBER}"`);
@@ -226,40 +228,138 @@ jobs:
           path: app-dir
           persist-credentials: false
 
-      # The pull request code runs here: clean environment, no token, a time limit.
+      # One tar keeps the file modes (an artifact zip would not). The token-free test job unpacks it.
+      - name: Pack the inputs for the test job
+        id: pack
+        if: steps.app.outcome == 'success'
+        run: |
+          tar -cf "$RUNNER_TEMP/verify-inputs.tar" -C "$GITHUB_WORKSPACE" holdout app-dir
+          echo "packed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the inputs
+        if: steps.pack.outputs.packed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-verify-inputs-${{ inputs.pr }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verify-inputs.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  # The pull request code runs here and only here: permissions {}, no secrets, no token, a clean environment, a time limit.
+  test:
+    needs: [config, prepare]
+    if: needs.prepare.outputs.packed == 'true'
+    runs-on: ${{ needs.config.outputs.runner }}
+    timeout-minutes: 30
+    permissions: {}
+    concurrency:
+      group: factory-verify-test-${{ inputs.pr }}
+      cancel-in-progress: true
+    steps:
+      - name: Download the inputs
+        uses: actions/download-artifact@v4
+        with:
+          name: factory-verify-inputs-${{ inputs.pr }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verify-in
+
       - name: Run the hidden tests
         id: run
-        if: steps.app.outcome == 'success'
         env:
-          APP: ${{ steps.plan.outputs.app }}
-          REPO_NAME: ${{ steps.plan.outputs.target_name }}
+          APP: ${{ needs.prepare.outputs.app }}
+          REPO_NAME: ${{ needs.prepare.outputs.target_name }}
         run: |
           set +e
+          tar -xf "$RUNNER_TEMP/verify-in/verify-inputs.tar" -C "$GITHUB_WORKSPACE" --no-same-owner
+          mkdir -p "$RUNNER_TEMP/verify-out"
           APP_DIR="$GITHUB_WORKSPACE/app-dir"
           env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 CI=true APP_DIR="$APP_DIR" \
-            timeout 1200 bash "holdout/${APP}/${REPO_NAME}/run.sh" > "$RUNNER_TEMP/verify.log" 2>&1
-          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+            timeout 1200 bash "holdout/${APP}/${REPO_NAME}/run.sh" > "$RUNNER_TEMP/verify-out/verify.log" 2>&1
+          echo "$?" > "$RUNNER_TEMP/verify-out/exit_code"
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-verify-result-${{ inputs.pr }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verify-out
+          retention-days: 1
+          if-no-files-found: ignore
+
+  # Writes the check run and the proof line. Fresh token, engine code from outside the workspace, no pull request code.
+  report:
+    needs: [prepare, test]
+    if: always() && needs.prepare.outputs.head_sha != '' && needs.test.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    concurrency:
+      group: factory-verify-report-${{ inputs.pr }}
+      cancel-in-progress: true
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+    steps:
+      - name: Check out the engine
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Stage the trusted engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine"
+          cp -R "$GITHUB_WORKSPACE/factory-dev/engine/." "$RUNNER_TEMP/engine/"
+
+      - name: Download the result
+        if: needs.test.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: factory-verify-result-${{ inputs.pr }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verify-out
+
+      # The exit code is plain digits or missing; anything else counts as "did not run".
+      - name: Read the exit code
+        id: result
+        run: |
+          file="$RUNNER_TEMP/verify-out/exit_code"
+          if [ -f "$file" ] && grep -Eq '^[0-9]{1,3}$' "$file"; then
+            echo "exit_code=$(cat "$file")" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Get the check run token
+        id: report-token
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ needs.prepare.outputs.target_owner }}
+          repositories: ${{ needs.prepare.outputs.target_name }}
+          permission-pull-requests: write
+          permission-checks: write
 
       - name: Report the check run
-        if: always() && steps.pr.outcome == 'success'
         uses: actions/github-script@v7
         env:
-          TARGET_REPO: ${{ steps.plan.outputs.target }}
+          TARGET_REPO: ${{ needs.prepare.outputs.target }}
           PR_NUMBER: ${{ inputs.pr }}
-          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
-          APP: ${{ steps.plan.outputs.app }}
-          REPO_NAME: ${{ steps.plan.outputs.target_name }}
-          HOLDOUT_REPO: ${{ steps.plan.outputs.holdout }}
-          PLAN_STATE: ${{ steps.plan.outputs.state }}
-          PLAN_MESSAGE: ${{ steps.plan.outputs.message }}
-          HOLDOUT_OUTCOME: ${{ steps.holdout.outcome }}
-          FIND_STATE: ${{ steps.find.outputs.state }}
-          FIND_MESSAGE: ${{ steps.find.outputs.message }}
-          APP_OUTCOME: ${{ steps.app.outcome }}
-          RUN_EXIT: ${{ steps.run.outputs.exit_code }}
-          LOG_PATH: ${{ runner.temp }}/verify.log
+          HEAD_SHA: ${{ needs.prepare.outputs.head_sha }}
+          APP: ${{ needs.prepare.outputs.app }}
+          REPO_NAME: ${{ needs.prepare.outputs.target_name }}
+          HOLDOUT_REPO: ${{ needs.prepare.outputs.holdout }}
+          PLAN_STATE: ${{ needs.prepare.outputs.state }}
+          PLAN_MESSAGE: ${{ needs.prepare.outputs.message }}
+          HOLDOUT_OUTCOME: ${{ needs.prepare.outputs.holdout_outcome }}
+          FIND_STATE: ${{ needs.prepare.outputs.find_state }}
+          FIND_MESSAGE: ${{ needs.prepare.outputs.find_message }}
+          APP_OUTCOME: ${{ needs.prepare.outputs.app_outcome }}
+          RUN_EXIT: ${{ steps.result.outputs.exit_code }}
+          LOG_PATH: ${{ runner.temp }}/verify-out/verify.log
         with:
-          github-token: ${{ steps.target-token.outputs.token || steps.report-token.outputs.token || github.token }}
+          github-token: ${{ steps.report-token.outputs.token || github.token }}
           script: |
-            const report = require(`${process.env.GITHUB_WORKSPACE}/factory-dev/engine/actions/verify/report.js`);
+            const report = require(process.env.RUNNER_TEMP + '/engine/actions/verify/report.js');
             await report.main({ github, core, context });
