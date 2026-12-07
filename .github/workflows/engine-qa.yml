@@ -1,8 +1,11 @@
 # Engine: qa (reusable). Dev copy; the release pipeline moves it to factory-engine as qa.yml.
 # Runs the qa bundle (Claude Code) on an approved spec and opens a pull request with starter hidden tests in the
 # holdout repo (verify.holdout_repo, branch qa/<issue>-<slug>). CONTRACTS.md section 19.
-# The job gets no app-repo write token: the status token can only write issues in the factory repo, the holdout token
-# only the holdout repo, and neither is in the environment of the agent step. App secrets are used only in `with:`.
+# Three jobs (security review finding N1). `plan` holds the status token but runs no agent: it checks the permission, works
+# out the repo and builds the bundle input. `agent` runs Claude Code with no write permission, no App token and no secret
+# but the model key; it uploads only result.json and the starter tests. `publish` runs on a fresh runner with the engine
+# from the default branch, re-checks the downloaded files as untrusted data (CONTRACTS.md section 7.1), and only then
+# mints the holdout write token (contents and pull requests of the holdout repo only) to open the pull request.
 name: engine-qa
 
 on:
@@ -47,13 +50,20 @@ jobs:
     steps:
       - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
 
-  qa:
+  # Trusted side, before the agent: permission check, repo choice, bundle input. No agent code runs here.
+  plan:
     runs-on: ubuntu-latest
     if: vars.FACTORY_STOP == ''
-    timeout-minutes: 45
+    timeout-minutes: 10
     permissions:
       contents: read
       issues: write
+    outputs:
+      proceed: ${{ steps.plan.outputs.proceed }}
+      title: ${{ steps.plan.outputs.title }}
+      holdout: ${{ steps.plan.outputs.holdout }}
+      holdout_owner: ${{ steps.plan.outputs.holdout_owner }}
+      holdout_name: ${{ steps.plan.outputs.holdout_name }}
     concurrency:
       group: factory-qa-${{ inputs.issue_number }}
       cancel-in-progress: false
@@ -65,19 +75,6 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-
-      # Copy the engine out of the workspace while it is still the default branch. Everything that runs after the
-      # agent (the bundle runner, its checks, publish, status, receipts) loads engine code from this copy, never from
-      # the workspace, which the agent can write.
-      - name: Stage the trusted engine
-        run: |
-          mkdir -p "$RUNNER_TEMP/engine"
-          cp -R "$GITHUB_WORKSPACE/factory-dev/engine/." "$RUNNER_TEMP/engine/"
-          # Client bundle overrides come only from this copy of the default branch, never from the workspace.
-          mkdir -p "$RUNNER_TEMP/overrides"
-          if [ -d "$GITHUB_WORKSPACE/bundles" ]; then
-            cp -R "$GITHUB_WORKSPACE/bundles/." "$RUNNER_TEMP/overrides/"
-          fi
 
       - name: Check permission
         if: inputs.requested_by != ''
@@ -173,51 +170,69 @@ jobs:
           script: |
             await github.rest.issues.createComment({ ...context.repo, issue_number: Number(process.env.ISSUE_NUMBER), body: `QA: ${process.env.MESSAGE}` });
 
-      # Holdout token: contents and pull requests of the holdout repo only.
-      - name: Get the holdout token
-        id: holdout-token
+      # The input travels as a one-day artifact. The agent job reads it; the publish job reads it again for the checks.
+      - name: Upload the bundle input
         if: steps.plan.outputs.proceed == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/upload-artifact@v4
         with:
-          app-id: ${{ secrets.FACTORY_APP_ID }}
-          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
-          owner: ${{ steps.plan.outputs.holdout_owner }}
-          repositories: ${{ steps.plan.outputs.holdout_name }}
-          permission-contents: write
-          permission-pull-requests: write
+          name: factory-qa-input-${{ inputs.issue_number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/qa-input.json
+          retention-days: 1
+          if-no-files-found: error
 
-      - name: Check out the holdout repo
-        if: steps.plan.outputs.proceed == 'true'
-        uses: actions/checkout@v4
+  # Untrusted side: Claude Code runs here, and nothing else does. No write permission, no App token, no Jira secret, and no
+  # holdout checkout. Whatever the agent leaves behind is untrusted, including every later step of this job.
+  agent:
+    needs: plan
+    if: needs.plan.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # id-token: write    # Bedrock only: re-enable it when the model comes from AWS through OIDC (aws-actions/configure-aws-credentials). The Anthropic API key needs no OIDC.
+    concurrency:
+      group: factory-qa-${{ inputs.issue_number }}-agent
+      cancel-in-progress: false
+    steps:
+      # The factory repo holds the spec the agent reads.
+      - uses: actions/checkout@v4
         with:
-          repository: ${{ steps.plan.outputs.holdout }}
-          token: ${{ steps.holdout-token.outputs.token }}
-          path: holdout-repo
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
-      - name: Record the holdout starting commit
-        id: parent
-        if: steps.plan.outputs.proceed == 'true'
-        run: echo "sha=$(git -C holdout-repo rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # Copy the engine out of the workspace while it is still the default branch. The bundle runner and its checks load
+      # engine code from this copy, not from the workspace, which the agent can write.
+      - name: Stage the trusted engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine"
+          cp -R "$GITHUB_WORKSPACE/factory-dev/engine/." "$RUNNER_TEMP/engine/"
+          # Client bundle overrides come only from this copy of the default branch, never from the workspace.
+          mkdir -p "$RUNNER_TEMP/overrides"
+          if [ -d "$GITHUB_WORKSPACE/bundles" ]; then
+            cp -R "$GITHUB_WORKSPACE/bundles/." "$RUNNER_TEMP/overrides/"
+          fi
+
+      - name: Download the bundle input
+        uses: actions/download-artifact@v4
+        with:
+          name: factory-qa-input-${{ inputs.issue_number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plan
 
       - name: Set up Node
-        if: steps.plan.outputs.proceed == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
       - name: Install Claude Code CLI
-        if: steps.plan.outputs.proceed == 'true'
         run: npm install -g @anthropic-ai/claude-code
 
       - name: Run qa bundle
         id: bundle
-        if: steps.plan.outputs.proceed == 'true'
         # Runs the staged engine copy, not the workspace copy. Only the allowlisted environment reaches the agent and the checks.
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           BUNDLE: core/qa@1
-          INPUT_PATH: ${{ runner.temp }}/qa-input.json
+          INPUT_PATH: ${{ runner.temp }}/plan/qa-input.json
           WORKSPACE: ${{ github.workspace }}
           ENGINE_PATH: ${{ runner.temp }}/engine   # the staged, trusted engine copy, never the workspace
           OVERRIDES_PATH: ${{ runner.temp }}/overrides   # staged from the default branch, never the workspace
@@ -225,50 +240,24 @@ jobs:
           pip install --quiet pyyaml jsonschema
           python3 "$RUNNER_TEMP/engine/actions/bundle-runner/runner.py"
 
-      - name: Copy the tests into the holdout checkout
-        if: steps.bundle.outputs.status == 'success'
+      # Only result.json and the starter tests (OUTPUT_DIR/holdout) go to the publish job.
+      - name: Collect what the publish job may take
+        if: always()
         env:
           RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
         run: |
-          out="$(dirname "$RESULT_PATH")"
-          cp -R "$out/holdout/." holdout-repo/
+          python3 "$RUNNER_TEMP/engine/actions/agent-artifact/agent_artifact.py" collect --kind qa \
+            --result "${RESULT_PATH:-$RUNNER_TEMP/factory-run/qa/out/result.json}" \
+            --workspace "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/agent-artifact"
 
-      - name: Open the holdout pull request
-        id: publish
-        if: steps.bundle.outputs.status == 'success'
-        uses: actions/github-script@v7
-        env:
-          RESULT: ${{ steps.bundle.outputs.result_path }}
-          KIND: code-pr
-          ISSUE: ${{ inputs.issue_number }}
-          TITLE: ${{ steps.plan.outputs.title }}
-          PARENT_SHA: ${{ steps.parent.outputs.sha }}
-          TYPE: qa
-          BRANCH_PREFIX: qa
-          REPO: ${{ steps.plan.outputs.holdout }}
-          WORKSPACE: ${{ github.workspace }}/holdout-repo
+      - name: Upload the agent result
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          github-token: ${{ steps.holdout-token.outputs.token }}
-          script: |
-            await require(process.env.RUNNER_TEMP + '/engine/actions/publish/publish.js').main({ github, context, core });
-
-      - name: Tell the issue how it went
-        if: always() && steps.plan.outputs.proceed == 'true'
-        uses: actions/github-script@v7
-        env:
-          BUNDLE_STATUS: ${{ steps.bundle.outputs.status }}
-          SUMMARY: ${{ steps.bundle.outputs.summary }}
-          PR_URL: ${{ steps.publish.outputs.pr_url }}
-          ISSUE_NUMBER: ${{ inputs.issue_number }}
-        with:
-          github-token: ${{ steps.status-token.outputs.token || github.token }}
-          script: |
-            const { BUNDLE_STATUS, SUMMARY, PR_URL } = process.env;
-            let body;
-            if (PR_URL) body = `QA: starter hidden tests are ready for review in the holdout repo: ${PR_URL}`;
-            else if (BUNDLE_STATUS === 'success') body = 'QA: the tests were written but the pull request could not be opened. See the run log.';
-            else body = `QA: the run did not finish. ${SUMMARY || 'See the run log.'}`;
-            await github.rest.issues.createComment({ ...context.repo, issue_number: Number(process.env.ISSUE_NUMBER), body });
+          name: factory-qa-agent-${{ inputs.issue_number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-artifact
+          retention-days: 1
+          if-no-files-found: ignore
 
       - name: Upload run files
         if: always()
@@ -278,3 +267,141 @@ jobs:
           path: ${{ runner.temp }}/factory-run
           retention-days: 14
           if-no-files-found: ignore
+
+  # Trusted side, after the agent: fresh runner, engine from the default branch, the agent's files treated as untrusted.
+  publish:
+    needs: [plan, agent]
+    # always(): the agent job may have crashed; this job then says so on the issue.
+    if: always() && needs.plan.outputs.proceed == 'true' && needs.agent.result != 'cancelled' && needs.agent.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: factory-qa-${{ inputs.issue_number }}-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Stage the trusted engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine"
+          cp -R "$GITHUB_WORKSPACE/factory-dev/engine/." "$RUNNER_TEMP/engine/"
+          mkdir -p "$RUNNER_TEMP/overrides"
+          if [ -d "$GITHUB_WORKSPACE/bundles" ]; then
+            cp -R "$GITHUB_WORKSPACE/bundles/." "$RUNNER_TEMP/overrides/"
+          fi
+
+      - name: Download the bundle input
+        uses: actions/download-artifact@v4
+        with:
+          name: factory-qa-input-${{ inputs.issue_number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plan
+
+      # Missing is fine: the check below turns it into a needs_human result.
+      - name: Download the agent result
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: factory-qa-agent-${{ inputs.issue_number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-in
+
+      # The downloaded folder is untrusted. This step reads it with engine code and writes a clean copy.
+      - name: Check the agent result
+        id: verify
+        env:
+          ISSUE: ${{ inputs.issue_number }}
+        run: |
+          pip install --quiet pyyaml jsonschema
+          python3 "$RUNNER_TEMP/engine/actions/agent-artifact/agent_artifact.py" verify --kind qa \
+            --artifact "$RUNNER_TEMP/agent-in" --out "$RUNNER_TEMP/trusted" \
+            --bundle core/qa@1 --overrides "$RUNNER_TEMP/overrides" \
+            --input "$RUNNER_TEMP/plan/qa-input.json" --issue "$ISSUE"
+
+      # Status token: comments on the issue in the factory repo, nothing else.
+      - name: Get the status token
+        id: status-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+
+      # Holdout token: contents and pull requests of the holdout repo only. Minted only for a result that passed the check.
+      - name: Get the holdout token
+        id: holdout-token
+        if: steps.verify.outputs.status == 'success'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ needs.plan.outputs.holdout_owner }}
+          repositories: ${{ needs.plan.outputs.holdout_name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Check out the holdout repo
+        if: steps.verify.outputs.status == 'success'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ needs.plan.outputs.holdout }}
+          token: ${{ steps.holdout-token.outputs.token }}
+          path: holdout-repo
+          persist-credentials: false
+
+      - name: Record the holdout starting commit
+        id: parent
+        if: steps.verify.outputs.status == 'success'
+        run: echo "sha=$(git -C holdout-repo rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Copy the tests into the holdout checkout
+        if: steps.verify.outputs.status == 'success'
+        env:
+          FILES_ROOT: ${{ steps.verify.outputs.files_root }}
+        run: cp -R "$FILES_ROOT/." holdout-repo/
+
+      - name: Open the holdout pull request
+        id: publish
+        if: steps.verify.outputs.status == 'success'
+        uses: actions/github-script@v7
+        env:
+          RESULT: ${{ steps.verify.outputs.result_path }}
+          KIND: code-pr
+          ISSUE: ${{ inputs.issue_number }}
+          TITLE: ${{ needs.plan.outputs.title }}
+          PARENT_SHA: ${{ steps.parent.outputs.sha }}
+          TYPE: qa
+          BRANCH_PREFIX: qa
+          REPO: ${{ needs.plan.outputs.holdout }}
+          WORKSPACE: ${{ github.workspace }}/holdout-repo
+        with:
+          github-token: ${{ steps.holdout-token.outputs.token }}
+          script: |
+            await require(process.env.RUNNER_TEMP + '/engine/actions/publish/publish.js').main({ github, context, core });
+
+      - name: Tell the issue how it went
+        if: always()
+        uses: actions/github-script@v7
+        env:
+          RESULT_PATH: ${{ steps.verify.outputs.result_path }}
+          BUNDLE_STATUS: ${{ steps.verify.outputs.status }}
+          PR_URL: ${{ steps.publish.outputs.pr_url }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+        with:
+          github-token: ${{ steps.status-token.outputs.token }}
+          script: |
+            const fs = require('fs');
+            const { BUNDLE_STATUS, RESULT_PATH, PR_URL } = process.env;
+            let summary = '';
+            try { summary = JSON.parse(fs.readFileSync(RESULT_PATH, 'utf8')).summary || ''; } catch (e) { /* no result was written */ }
+            let body;
+            if (PR_URL) body = `QA: starter hidden tests are ready for review in the holdout repo: ${PR_URL}`;
+            else if (BUNDLE_STATUS === 'success') body = 'QA: the tests were written but the pull request could not be opened. See the run log.';
+            else body = `QA: the run did not finish. ${summary || 'See the run log.'}`;
+            await github.rest.issues.createComment({ ...context.repo, issue_number: Number(process.env.ISSUE_NUMBER), body });

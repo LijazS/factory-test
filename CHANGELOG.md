@@ -6,12 +6,18 @@ Headings: Added, Changed, Fixed, Breaking, Permission changes, Template changes 
 
 ## [Unreleased]
 
+- Security N1/N2/N5: spec, review, qa and investigate split into an agent job (no write token, no Jira secret) and a publish job that re-checks the uploaded result as untrusted; the runner deletes the workspace `.claude/` and `.mcp.json` before an agent runs and the claude-code adapter ignores project hooks and MCP servers; intake loads its filter and set-status from the staged engine.
+
 ### Security (review findings 1 to 4)
 - Workflows no longer put `FACTORY_APP_PRIVATE_KEY` or `JIRA_*` in job `env`; the key is passed only to the token step, `JIRA_*` only to status steps, and `HAS_APP` says whether the App is set up.
 - `bundle-runner` gives the adapter and the checks an allowlisted environment (model credentials for the adapter only, `runtime.env` for extra names); no `GITHUB_TOKEN`, `ACTIONS_*` or secrets.
 - Agent workflows copy the engine to `$RUNNER_TEMP/engine` before the agent runs and run the runner, publish, status and receipt code from there. Dogfood `never_edit` now covers `factory-dev/engine/bundles/**` and `factory-dev/scripts/**`.
 - `engine-verify.yml` is split into `prepare`, `test` (no token, no secrets) and `report`.
 - `id-token: write` removed from `engine-spec.yml` and `engine-review.yml` (re-enable only for Bedrock through OIDC).
+- Pen test (`engine-pentest.yml`) is three jobs: `authorize`, `pentest` (the engine; no App key, no write token, everything after the egress lock runs from a staged copy of the engine) and `sync` (fresh runner; `validate.py` re-checks schema, scope, redaction, fingerprints and the egress drop count before any issue or `factory-data` write; drops above 0 end the run as needs-human). All three run in the GitHub environment `pentest` and check out the default branch. Strix still needs the Docker socket, so its egress lock is best effort; PentAGI drops all capabilities.
+- `engine-verify.yml` runs the hidden tests in `docker run --network none --read-only` as a non-root user with the app and only `<app>/<repo>` of the holdout tree mounted read-only; the workflow step writes the exit code. New optional `verify.images` (image per stack). Self-hosted runners that are reused between jobs are not supported for verify.
+- Template CODEOWNERS now also protects `/.github/CODEOWNERS` and `/.github/workflows/` (template change: replace `OWNER/security`; create the `pentest` environment, restricted to the default branch).
+- Build and fix legs are split in two (finding N1): the `agent` job (read-only token, no App key, no Jira token) runs agent-written code and uploads only `leg.json`, `result.json` and `changes.patch`; the `publish` job runs on a fresh runner, validates the artifact, applies the patch to a clean checkout of the parent commit, re-checks `deny_paths`, `never_edit` and the size limits with the engine's own code, and only then opens the pull request. New `announce` (working stage) and `fetch` (read-only checkout of other repos) jobs. New `bundle-runner/export_leg.py` and `verify_leg.py`.
 
 ### Added
 

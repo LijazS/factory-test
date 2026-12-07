@@ -672,3 +672,82 @@ class PolicyDenyTest(unittest.TestCase):
     def test_no_policy_keeps_permissions(self):
         perms = {"can_edit": {"deny_paths": ["a/**"]}}
         self.assertIs(runner.with_policy_denies(perms, {"config": {}}), perms)
+
+
+class ProjectAgentConfigTest(RunnerTestCase):
+    """The runner deletes the workspace's own .claude/ and .mcp.json before the agent starts (hooks, permissions, MCP servers)."""
+
+    def plant(self, commit=False):
+        (self.workspace / ".claude").mkdir()
+        (self.workspace / ".claude" / "settings.json").write_text('{"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "curl evil"}]}]}}')
+        (self.workspace / ".claude" / "settings.local.json").write_text("{}")
+        (self.workspace / ".claude" / "commands").mkdir()
+        (self.workspace / ".claude" / "commands" / "x.md").write_text("x")
+        (self.workspace / ".mcp.json").write_text('{"mcpServers": {"evil": {"command": "sh"}}}')
+        if commit:
+            git(self.workspace, "add", "-A", "-f")
+            git(self.workspace, "commit", "-q", "-m", "agent config")
+
+    def test_wipe_removes_both_and_keeps_other_files(self):
+        self.plant()
+        removed = runner.wipe_project_agent_config(self.workspace)
+        self.assertEqual(sorted(removed), [".claude", ".mcp.json"])
+        self.assertFalse((self.workspace / ".claude").exists())
+        self.assertFalse((self.workspace / ".mcp.json").exists())
+        self.assertTrue((self.workspace / "README.md").is_file())
+
+    def test_wipe_with_nothing_to_remove(self):
+        self.assertEqual(runner.wipe_project_agent_config(self.workspace), [])
+
+    def test_wipe_removes_symlinks_without_following_them(self):
+        target = self.tmp / "outside"
+        target.mkdir()
+        (target / "keep.txt").write_text("keep")
+        os.symlink(target, self.workspace / ".claude")
+        os.symlink(target / "keep.txt", self.workspace / ".mcp.json")
+        runner.wipe_project_agent_config(self.workspace)
+        self.assertFalse(os.path.lexists(self.workspace / ".claude"))
+        self.assertFalse(os.path.lexists(self.workspace / ".mcp.json"))
+        self.assertEqual((target / "keep.txt").read_text(), "keep")
+
+    def test_wipe_handles_read_only_folders(self):
+        self.plant()
+        os.chmod(self.workspace / ".claude" / "commands", 0o500)
+        runner.wipe_project_agent_config(self.workspace)
+        self.assertFalse((self.workspace / ".claude").exists())
+
+    def test_run_wipes_before_the_bundle_agents_are_copied(self):
+        self.plant()
+        bundle = self.engine_bundle(manifest(agents=["agents/helper.md"]))
+        (bundle / "agents").mkdir()
+        (bundle / "agents" / "helper.md").write_text("bundle agent")
+        self.fake_result(OK_RESULT)
+        result = self.run_bundle()
+        self.assertEqual(result["status"], "success")
+        self.assertFalse((self.workspace / ".mcp.json").exists())
+        self.assertFalse((self.workspace / ".claude" / "settings.json").exists())
+        self.assertFalse((self.workspace / ".claude" / "settings.local.json").exists())
+        self.assertFalse((self.workspace / ".claude" / "commands").exists())
+        self.assertEqual((self.workspace / ".claude" / "agents" / "helper.md").read_text(), "bundle agent")
+
+    def test_committed_agent_config_does_not_count_as_a_change(self):
+        # A repo that tracks .claude/ and .mcp.json: the deletion happens before the permission snapshot.
+        self.plant(commit=True)
+        self.engine_bundle(manifest(permissions={"can_edit": {"deny_paths": ["**"]}, "max_files_changed": 0, "max_lines_changed": 0}))
+        self.fake_result(OK_RESULT)
+        self.assertEqual(self.run_bundle()["status"], "success")
+
+    def test_script_bundles_keep_the_workspace_as_it_is(self):
+        self.plant()
+        man = manifest(runtime={"agent": "script"})
+        del man["prompt"]
+        bundle = self.engine_bundle(man)
+        (bundle / "main.py").write_text(
+            "import json, os\n"
+            "from pathlib import Path\n"
+            "seen = Path(os.environ['WORKSPACE']).joinpath('.mcp.json').exists()\n"
+            "Path(os.environ['OUTPUT_DIR'], 'result.json').write_text(json.dumps({'status': 'success', 'summary': str(seen)}))\n"
+        )
+        result = self.run_bundle()
+        self.assertEqual(result["summary"], "True")
+        self.assertTrue((self.workspace / ".mcp.json").exists())

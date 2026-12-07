@@ -93,6 +93,19 @@ jobs:
         with:
           persist-credentials: false
 
+      # Copy the engine out of the workspace while it is still the default branch. Everything that runs after the
+      # bundle (the bundle runner, intake_filter.js, set-status) loads engine code from this copy, never from the
+      # workspace, which the bundle can write.
+      - name: Stage the trusted engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine"
+          cp -R "$GITHUB_WORKSPACE/factory-dev/engine/." "$RUNNER_TEMP/engine/"
+          # Client bundle overrides come only from this copy of the default branch, never from the workspace.
+          mkdir -p "$RUNNER_TEMP/overrides"
+          if [ -d "$GITHUB_WORKSPACE/bundles" ]; then
+            cp -R "$GITHUB_WORKSPACE/bundles/." "$RUNNER_TEMP/overrides/"
+          fi
+
       - name: Load config
         id: config
         uses: ./factory-dev/engine/actions/load-config
@@ -144,10 +157,16 @@ jobs:
 
       - name: Run intake bundle
         id: bundle
-        uses: ./factory-dev/engine/actions/bundle-runner
-        with:
-          bundle: ${{ steps.input.outputs.bundle }}
-          input-json: ${{ runner.temp }}/intake-input.json
+        # Runs the staged engine copy, not the workspace copy. Only the allowlisted environment reaches the bundle and its checks.
+        env:
+          BUNDLE: ${{ steps.input.outputs.bundle }}
+          INPUT_PATH: ${{ runner.temp }}/intake-input.json
+          WORKSPACE: ${{ github.workspace }}
+          ENGINE_PATH: ${{ runner.temp }}/engine   # the staged, trusted engine copy, never the workspace
+          OVERRIDES_PATH: ${{ runner.temp }}/overrides   # staged from the default branch, never the workspace
+        run: |
+          pip install --quiet pyyaml jsonschema
+          python3 "$RUNNER_TEMP/engine/actions/bundle-runner/runner.py"
 
       - name: Decide status
         id: decide
@@ -163,7 +182,7 @@ jobs:
           script: |
             const fs = require('fs');
             const path = require('path');
-            const { filterIntake } = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/set-status/intake_filter.js'));
+            const { filterIntake } = require(path.join(process.env.RUNNER_TEMP, 'engine/actions/set-status/intake_filter.js'));
             const result = JSON.parse(fs.readFileSync(process.env.RESULT_PATH, 'utf8'));
             const outputs = result.outputs || {};
             const questions = result.questions || [];
@@ -204,19 +223,21 @@ jobs:
             core.setOutput('dispatch_fix', ok && !paused && allowed.stage === 'fixing' ? 'true' : 'false');
 
       - name: Set status
-        uses: ./factory-dev/engine/actions/set-status
+        uses: actions/github-script@v7
         env:
+          ISSUE: ${{ inputs.issue_number }}
+          STAGE: ${{ steps.decide.outputs.stage }}
+          TYPE: ${{ steps.decide.outputs.type }}
+          MESSAGE: ${{ steps.decide.outputs.message }}
+          LABELS: ${{ steps.decide.outputs.labels }}
+          META: ${{ steps.decide.outputs.meta }}
           JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
           JIRA_USER: ${{ secrets.JIRA_USER }}
           JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
         with:
-          issue: ${{ inputs.issue_number }}
-          stage: ${{ steps.decide.outputs.stage }}
-          type: ${{ steps.decide.outputs.type }}
-          message: ${{ steps.decide.outputs.message }}
-          labels: ${{ steps.decide.outputs.labels }}
-          meta: ${{ steps.decide.outputs.meta }}
           github-token: ${{ steps.token.outputs.token }}
+          script: |
+            await require(process.env.RUNNER_TEMP + '/engine/actions/set-status/set_status.js').main({ github, context, core });
 
       - name: Start the spec workflow
         if: steps.decide.outputs.dispatch_spec == 'true'
