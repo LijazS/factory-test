@@ -1,0 +1,9 @@
+{
+  "status": "success",
+  "summary": "Removed the hard-coded key from config.py; it is now read from the API_KEY environment variable.",
+  "next": "code-review",
+  "outputs": {
+    "slug": "remove-api-key",
+    "pr_body": "## What changed\nconfig.py reads API_KEY from the environment.\n\n## Finding\ngitleaks generic-api-key in config.py, severity high.\n\n## How it was verified\ngitleaks reports nothing; the repo test command passes.\n\n## Rotate this secret\nThe key is still in git history. Rotate it now; it was used in config.py.\n"
+  }
+}
