@@ -1,0 +1,49 @@
+name: Check pen-test authorization
+description: Pass only when security/pentest-authorization.md is valid (window, targets in pentest.scope.hosts) and its merge was approved by the named team. Fails closed. Outputs the validated authorization as JSON.
+
+inputs:
+  config-json:
+    description: The factory.yml as JSON (load-config output config_json).
+    required: true
+  token:
+    description: GitHub App token with contents read, pull requests read and organization members read. GITHUB_TOKEN cannot read team membership, so the check refuses.
+    default: ${{ github.token }}
+  path:
+    description: Authorization file in the factory repo.
+    default: security/pentest-authorization.md
+  output-file:
+    description: Where to write the validated authorization JSON.
+    default: ${{ runner.temp }}/pentest/authorization.json
+
+outputs:
+  valid:
+    description: "true or false."
+    value: ${{ steps.check.outputs.valid }}
+  reason:
+    description: Why it passed, or why it was refused.
+    value: ${{ steps.check.outputs.reason }}
+  authorization:
+    description: The validated authorization as compact JSON (empty when refused).
+    value: ${{ steps.check.outputs.authorization }}
+  authorization_path:
+    description: Path of the authorization JSON file.
+    value: ${{ steps.check.outputs.authorization_path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install PyYAML
+      shell: bash
+      run: pip install --quiet pyyaml
+
+    - name: Check
+      id: check
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        CONFIG_JSON: ${{ inputs.config-json }}
+        AUTH_PATH: ${{ inputs.path }}
+        OUTPUT_FILE: ${{ inputs.output-file }}
+      run: |
+        mkdir -p "$(dirname "$OUTPUT_FILE")"
+        python3 "$GITHUB_ACTION_PATH/check_authorization.py"
