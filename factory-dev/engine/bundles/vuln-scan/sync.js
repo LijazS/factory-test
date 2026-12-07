@@ -15,18 +15,19 @@ const META_SUFFIX = ' -->';
 
 const rank = (s) => SEVERITIES.indexOf(s);
 
-// bundles.vuln-scan.file_min_severity (default high). The underscore spelling is accepted too.
-function minSeverity(config) {
+// bundles.<name>.file_min_severity (default high for vuln-scan). The underscore spelling is accepted too.
+function minSeverity(config, name = 'vuln-scan', fallback = 'high') {
   const bundles = (config && config.bundles) || {};
-  const value = String((bundles['vuln-scan'] || bundles.vuln_scan || {}).file_min_severity || 'high').toLowerCase();
-  return rank(value) >= 0 ? value : 'high';
+  const value = String((bundles[name] || bundles[name.replace(/-/g, '_')] || {}).file_min_severity || fallback).toLowerCase();
+  return rank(value) >= 0 ? value : fallback;
 }
 
 const groupOf = (f) => f.group || (f.package ? `${f.repo}|${f.package}` : f.fingerprint);
 
 // ---------- pure planning ----------
 
-// index: {version, updated_at, findings}. scan: {repo, tools_ok, findings}.
+// index: {version, updated_at, findings}. scan: {repo, tools_ok, findings, checked?}.
+// `checked` (optional list of fingerprints): only these may be marked fixed (a pen-test rerun checks one finding).
 // Returns {index, actions, stats}. Actions: {type: 'open'|'update'|'close', group, fingerprints, issue?}.
 function planSync({ index, scan, now, minSev }) {
   const prev = (index && index.findings) || {};
@@ -51,8 +52,9 @@ function planSync({ index, scan, now, minSev }) {
 
   // Fixed: indexed for this repo, not reported now, and its tool ran fine in this scan.
   const toolsOk = new Set(scan.tools_ok || []);
+  const checked = scan.checked ? new Set(scan.checked) : null;
   for (const [fp, rec] of Object.entries(prev)) {
-    if (rec.repo === scan.repo && rec.status === 'open' && !seen.has(fp) && toolsOk.has(rec.tool)) {
+    if (rec.repo === scan.repo && rec.status === 'open' && !seen.has(fp) && toolsOk.has(rec.tool) && (!checked || checked.has(fp))) {
       next[fp] = { ...rec, status: 'fixed', fixed_at: now };
       changed.add(groupOf(rec));
       stats.fixed++;
@@ -141,9 +143,9 @@ function renderBody({ members, repo, runUrl }) {
 
 // ---------- I/O ----------
 
-async function readIndex(github, repo) {
+async function readIndex(github, repo, indexPath = INDEX_PATH) {
   try {
-    const res = await github.rest.repos.getContent({ ...repo, path: INDEX_PATH, ref: BRANCH });
+    const res = await github.rest.repos.getContent({ ...repo, path: indexPath, ref: BRANCH });
     const parsed = JSON.parse(Buffer.from(res.data.content, 'base64').toString('utf8'));
     return parsed && typeof parsed === 'object' && parsed.findings ? parsed : { version: 1, findings: {} };
   } catch (e) {
@@ -152,9 +154,9 @@ async function readIndex(github, repo) {
   }
 }
 
-// Open and closed type:vuln issues with our hidden meta: [{number, state, repo, fingerprints}].
-async function listVulnIssues(github, repo) {
-  const issues = await github.paginate(github.rest.issues.listForRepo, { ...repo, labels: 'type:vuln', state: 'all', per_page: 100 });
+// Open and closed issues with this label (type:vuln by default) and our hidden meta: [{number, state, repo, fingerprints}].
+async function listVulnIssues(github, repo, label = 'type:vuln') {
+  const issues = await github.paginate(github.rest.issues.listForRepo, { ...repo, labels: label, state: 'all', per_page: 100 });
   return issues.filter((i) => !i.pull_request).map((i) => {
     const meta = parseMeta(i.body);
     return { number: i.number, state: i.state, repo: meta.repo, fingerprints: Array.isArray(meta.fingerprints) ? meta.fingerprints : [] };
@@ -166,13 +168,27 @@ function appLabel(config, repoName) {
   return app ? [`app:${app.name}`] : [];
 }
 
+// The settings of the default kind. The pen-test sync (bundles/pentest/sync.js) passes its own `kind` to reuse the rest.
+const VULN_KIND = {
+  label: 'type:vuln',
+  indexPath: INDEX_PATH,
+  minSev: (config) => minSeverity(config),
+  title: issueTitle,
+  body: renderBody,
+  closeText: (tools) => `No longer reported by ${tools.join(', ')}.`,
+  files: () => [], // extra files written to factory-data in the same commit
+};
+
 // extraLabels: added to every issue this run opens (the sensors pass ['source:sensor']).
-async function run({ github, repo, config, scan, runUrl, now = new Date().toISOString(), core, extraLabels = [], deps = {} }) {
+// kind: overrides of VULN_KIND (label, indexPath, minSev(config), title(members, repo), body({members, repo, runUrl}),
+// closeText(tools), files()).
+async function run({ github, repo, config, scan, runUrl, now = new Date().toISOString(), core, extraLabels = [], kind = {}, deps = {} }) {
+  const k = { ...VULN_KIND, ...kind };
   const write = deps.writeData || writeData;
   const status = deps.applyStatus || applyStatus;
   const mode = (config && config.policies && config.policies.mode) || 'shadow';
-  const old = await readIndex(github, repo);
-  const plan = planSync({ index: old, scan, now, minSev: minSeverity(config) });
+  const old = await readIndex(github, repo, k.indexPath);
+  const plan = planSync({ index: old, scan, now, minSev: k.minSev(config) });
   const { stats } = plan;
   core.info(`${scan.repo}: ${stats.new} new, ${stats.known} known, ${stats.fixed} fixed finding(s); ${plan.actions.length} issue action(s).`);
 
@@ -189,15 +205,15 @@ async function run({ github, repo, config, scan, runUrl, now = new Date().toISOS
     const members = a.fingerprints.map((fp) => plan.index.findings[fp]);
     try {
       if (a.type === 'open') {
-        existing = existing || (await listVulnIssues(github, repo));
+        existing = existing || (await listVulnIssues(github, repo, k.label));
         const dup = existing.find((e) => e.state === 'open' && e.repo === scan.repo && e.fingerprints.some((fp) => a.fingerprints.includes(fp)));
         let number = dup && dup.number;
         if (!number) {
           const created = await github.rest.issues.create({
             ...repo,
-            title: issueTitle(members, scan.repo),
-            body: renderBody({ members, repo: scan.repo, runUrl }),
-            labels: ['type:vuln', ...extraLabels, ...appLabel(config, scan.repo)],
+            title: k.title(members, scan.repo),
+            body: k.body({ members, repo: scan.repo, runUrl }),
+            labels: [k.label, ...extraLabels, ...appLabel(config, scan.repo)],
           });
           number = created.data.number;
           result.opened++;
@@ -207,13 +223,13 @@ async function run({ github, repo, config, scan, runUrl, now = new Date().toISOS
       } else if (a.type === 'update') {
         const issue = (await github.rest.issues.get({ ...repo, issue_number: a.issue })).data;
         if (issue.state === 'open') {
-          await github.rest.issues.update({ ...repo, issue_number: a.issue, body: renderBody({ members, repo: scan.repo, runUrl }) });
+          await github.rest.issues.update({ ...repo, issue_number: a.issue, body: k.body({ members, repo: scan.repo, runUrl }) });
           result.updated++;
         }
       } else if (a.type === 'close') {
         const issue = (await github.rest.issues.get({ ...repo, issue_number: a.issue })).data;
         if (issue.state === 'open') {
-          const text = `No longer reported by ${a.tools.join(', ')}.`;
+          const text = k.closeText(a.tools);
           await github.rest.issues.createComment({ ...repo, issue_number: a.issue, body: text });
           await status({ github, repo, issue: a.issue, stage: 'released', message: text, meta: {}, labels: '', runUrl, core });
           await github.rest.issues.update({ ...repo, issue_number: a.issue, state: 'closed', state_reason: 'completed' });
@@ -237,9 +253,9 @@ async function run({ github, repo, config, scan, runUrl, now = new Date().toISOS
     branch: BRANCH,
     message: `findings: ${scan.repo} (${stats.new} new, ${stats.fixed} fixed)`,
     build: async (read) => {
-      const text = await read(INDEX_PATH);
+      const text = await read(k.indexPath);
       const fresh = text ? JSON.parse(text) : { version: 1, findings: {} };
-      return [{ path: INDEX_PATH, content: JSON.stringify(mergeIndex(fresh, plan.index, scan.repo, now), null, 2) + '\n' }];
+      return [{ path: k.indexPath, content: JSON.stringify(mergeIndex(fresh, plan.index, scan.repo, now), null, 2) + '\n' }, ...k.files()];
     },
   });
   core.info(`Issues: ${result.opened} opened, ${result.updated} updated, ${result.closed} closed${result.failures ? `, ${result.failures} failed` : ''}. Index written.`);
@@ -278,4 +294,4 @@ async function main({ github, context, core, deps = {} }) {
   }
 }
 
-module.exports = { minSeverity, planSync, mergeIndex, setIssue, issueTitle, renderMeta, renderBody, readIndex, dispatchIntake, run, main };
+module.exports = { VULN_KIND, minSeverity, planSync, mergeIndex, setIssue, issueTitle, renderMeta, renderBody, readIndex, dispatchIntake, run, main };
