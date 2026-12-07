@@ -102,12 +102,12 @@ flowchart LR
 
 **Goal:** the security loop works end-to-end on scanners.
 
-- [ ] Self-hosted `factory-verify` runner (CodeBuild-hosted or ARC).
-- [ ] `vuln-scan` bundle: CodeQL/Semgrep, OSV-Scanner, Gitleaks, Trivy; SARIF merge; fingerprints; Dependabot/CodeQL import.
-- [ ] `sec-fix` bundle; rescan-after-deploy closes findings automatically.
-- [ ] Findings index on `factory-data` branch.
-- [ ] Holdout repo + `verify` running hidden tests; `qa` bundle drafting starter tests.
-- [ ] Dashboard v2 (part 1): App · Security (findings, reachability, SBOM, triage) and App · QA.
+- [x] Self-hosted `factory-verify` runner (CodeBuild-hosted or ARC).
+- [x] `vuln-scan` bundle: CodeQL/Semgrep, OSV-Scanner, Gitleaks, Trivy; SARIF merge; fingerprints; Dependabot/CodeQL import.
+- [x] `sec-fix` bundle; rescan-after-deploy closes findings automatically.
+- [x] Findings index on `factory-data` branch.
+- [x] Holdout repo + `verify` running hidden tests; `qa` bundle drafting starter tests.
+- [x] Dashboard v2 (part 1): App · Security (findings, reachability, SBOM, triage) and App · QA.
 
 **Exit test:** on Juice Shop + your app: every high/critical dependency finding gets a fix PR; ≥ 60% merged without human code changes; time-to-fix recorded.
 
