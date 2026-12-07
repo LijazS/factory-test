@@ -54,47 +54,7 @@
       "type": "array",
       "minItems": 1,
       "items": {
-        "$ref": "#/$defs/app",
-        "properties": {
-          "sensors": {
-            "type": "array",
-            "items": {
-              "enum": [
-                "alerts",
-                "failed-runs"
-              ]
-            },
-            "uniqueItems": true,
-            "description": "Sensors that may open work orders for this app (CONTRACTS \u00a721)."
-          },
-          "release": {
-            "type": "object",
-            "properties": {
-              "method": {
-                "enum": [
-                  "tag",
-                  "dispatch"
-                ]
-              },
-              "repo": {
-                "type": "string"
-              },
-              "workflow": {
-                "type": "string"
-              },
-              "ref": {
-                "type": "string"
-              },
-              "environment": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "method"
-            ],
-            "additionalProperties": false
-          }
-        }
+        "$ref": "#/$defs/app"
       }
     },
     "models": {
@@ -340,6 +300,44 @@
               }
             }
           }
+        },
+        "sensors": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "alerts",
+              "failed-runs"
+            ]
+          },
+          "uniqueItems": true,
+          "description": "Sensors that may open work orders for this app (CONTRACTS \u00a721)."
+        },
+        "release": {
+          "type": "object",
+          "properties": {
+            "method": {
+              "enum": [
+                "tag",
+                "dispatch"
+              ]
+            },
+            "repo": {
+              "type": "string"
+            },
+            "workflow": {
+              "type": "string"
+            },
+            "ref": {
+              "type": "string"
+            },
+            "environment": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "method"
+          ],
+          "additionalProperties": false
         }
       }
     }
