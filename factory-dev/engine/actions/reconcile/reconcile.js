@@ -179,6 +179,11 @@ function scanRepos(prs) {
   return [...new Set(prs.map((p) => p.repo))];
 }
 
+// FACTORY_STOP (any non-empty value) stops the line: the workflow passes it in so the script reads but never writes.
+function isStopped(env) {
+  return String((env && env.FACTORY_STOP) || '').trim() !== '';
+}
+
 // Paused mode and dry runs read but never write.
 function readOnly(mode, dryRun) {
   return mode === 'paused' || dryRun;
@@ -318,7 +323,8 @@ const READY_MUTATION = 'mutation($id: ID!) { markPullRequestReadyForReview(input
 
 async function run({ env, fetchImpl = fetch, now = new Date(), log = console.log }) {
   const config = JSON.parse(env.CONFIG_JSON || '{}');
-  const mode = policyMode(config);
+  const stopped = isStopped(env);
+  const mode = stopped ? 'paused' : policyMode(config); // the stopped line reads like paused mode (CONTRACTS.md section 36)
   const dryRun = /^true$/i.test(env.DRY_RUN || '');
   const noWrites = readOnly(mode, dryRun);
   const factoryRepo = env.GITHUB_REPOSITORY;
@@ -335,7 +341,7 @@ async function run({ env, fetchImpl = fetch, now = new Date(), log = console.log
     activity.push({ ts: now.toISOString(), actor: 'reconcile', run_url: runUrl, ...entry });
   }
 
-  if (noWrites) log(mode === 'paused' ? 'Mode is paused: reading only, nothing will be changed.' : 'Dry run: nothing will be changed.');
+  if (noWrites) log(stopped ? 'FACTORY_STOP is set: reading only, nothing will be changed.' : mode === 'paused' ? 'Mode is paused: reading only, nothing will be changed.' : 'Dry run: nothing will be changed.');
 
   const stageNames = Object.keys(loadLabels().stage.values);
   const issues = (await api.getAll(`/repos/${factoryRepo}/issues?state=open`)).filter((i) => !i.pull_request);
@@ -412,4 +418,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parsePrRef, stuckHours, isDraftSet, isGreen, versionMatches, decide, scanRepos, readOnly, makeApi, run };
+module.exports = { parsePrRef, stuckHours, isDraftSet, isGreen, versionMatches, decide, scanRepos, readOnly, isStopped, makeApi, run };

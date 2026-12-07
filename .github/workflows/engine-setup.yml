@@ -1,0 +1,163 @@
+# Engine: setup (reusable). Dev copy; the release pipeline moves it to factory-engine as setup.yml.
+# Phase 7 part B: makes the factory repo ready (CONTRACTS.md section 35). Mode apply creates what is missing (labels, the
+# factory-data branch, Pages, a code-owner review rule, a draft factory.yml in a pull request); mode check only reports.
+# Never commits to the default branch. Output: the job summary table and the artifact setup-report.json.
+name: engine-setup
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: apply creates what is missing, check only reports
+        type: string
+        default: apply
+      config:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+      engine_ref:
+        description: Engine ref written into a draft factory.yml
+        type: string
+        default: v1
+    secrets:
+      FACTORY_APP_ID:
+        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the factory GitHub App
+        required: false
+      ANTHROPIC_API_KEY:
+        description: Model key. Only its presence is checked; the value is never read here
+        required: false
+      FACTORY_AWS_ROLE_ARN:
+        description: Bedrock role for OIDC. Only its presence is checked
+        required: false
+      FACTORY_APP_CLIENT_ID:
+        description: Dashboard sign-in. Only its presence is checked
+        required: false
+      FACTORY_APP_CLIENT_SECRET:
+        description: Dashboard sign-in. Only its presence is checked
+        required: false
+      JIRA_BASE_URL:
+        description: Jira comments. Only its presence is checked
+        required: false
+      JIRA_USER:
+        description: Jira comments. Only its presence is checked
+        required: false
+      JIRA_TOKEN:
+        description: Jira comments. Only its presence is checked
+        required: false
+      FACTORY_SLACK_WEBHOOK:
+        description: Weekly report in Slack. Only its presence is checked
+        required: false
+      FACTORY_SETUP_TOKEN:
+        description: Optional fine-grained token with Administration and Pages write on the factory repo. The App has neither permission, so Pages and the review rule need it
+        required: false
+
+jobs:
+  # Stop the line (CONTRACTS.md section 36): with FACTORY_STOP set the first job below is skipped, so every later job is too.
+  stopped:
+    if: vars.FACTORY_STOP != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions: {}
+    env:
+      REASON: ${{ vars.FACTORY_STOP }}
+    steps:
+      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+
+  setup:
+    runs-on: ubuntu-latest
+    if: vars.FACTORY_STOP == ''
+    timeout-minutes: 15
+    permissions:
+      contents: write          # factory-data branch and the draft factory.yml branch
+      pull-requests: write     # the draft factory.yml pull request
+      issues: write            # labels
+    concurrency:
+      group: factory-setup
+      cancel-in-progress: false
+    env:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      MODE: ${{ inputs.mode }}
+      HAS_FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY != '' }}
+      HAS_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+      HAS_FACTORY_AWS_ROLE_ARN: ${{ secrets.FACTORY_AWS_ROLE_ARN != '' }}
+      HAS_FACTORY_APP_CLIENT_ID: ${{ secrets.FACTORY_APP_CLIENT_ID != '' }}
+      HAS_FACTORY_APP_CLIENT_SECRET: ${{ secrets.FACTORY_APP_CLIENT_SECRET != '' }}
+      HAS_JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL != '' }}
+      HAS_JIRA_USER: ${{ secrets.JIRA_USER != '' }}
+      HAS_JIRA_TOKEN: ${{ secrets.JIRA_TOKEN != '' }}
+      HAS_FACTORY_SLACK_WEBHOOK: ${{ secrets.FACTORY_SLACK_WEBHOOK != '' }}
+    steps:
+      - name: Check the mode
+        run: |
+          case "$MODE" in
+            apply|check) ;;
+            *) echo "::error::mode must be apply or check, got '$MODE'"; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # ADR-031: a token that writes only the factory repo (read-only in check mode) and one that reads every installed repo.
+      - name: Create the factory token
+        id: factory-app
+        if: env.FACTORY_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.FACTORY_APP_ID }}
+          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: ${{ inputs.mode == 'apply' && 'write' || 'read' }}
+          permission-pull-requests: ${{ inputs.mode == 'apply' && 'write' || 'read' }}
+          permission-issues: ${{ inputs.mode == 'apply' && 'write' || 'read' }}
+
+      - name: Create the read token
+        id: read-app
+        if: env.FACTORY_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.FACTORY_APP_ID }}
+          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+
+      - name: Pick the tokens
+        id: token
+        env:
+          FACTORY_APP: ${{ steps.factory-app.outputs.token }}
+          READ_APP: ${{ steps.read-app.outputs.token }}
+          FALLBACK: ${{ github.token }}
+        run: |
+          echo "factory=${FACTORY_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+          echo "read=${READ_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+
+      - name: Run setup
+        uses: actions/github-script@v7
+        env:
+          CONFIG_PATH: ${{ inputs.config }}
+          ENGINE_REF: ${{ inputs.engine_ref }}
+          READ_TOKEN: ${{ steps.token.outputs.read }}
+          ADMIN_TOKEN: ${{ secrets.FACTORY_SETUP_TOKEN }}
+          REPORT_PATH: ${{ runner.temp }}/setup/setup-report.json
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          github-token: ${{ steps.token.outputs.factory }}
+          script: |
+            const path = require('path');
+            const setup = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/setup/setup.js'));
+            await setup.main({ github, context, core, getOctokit });
+
+      - name: Upload setup-report.json
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: setup-report
+          path: ${{ runner.temp }}/setup/setup-report.json
+          if-no-files-found: ignore
+          retention-days: 30

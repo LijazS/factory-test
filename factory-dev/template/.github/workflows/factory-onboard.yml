@@ -1,0 +1,25 @@
+# By hand, before the factory works on a repo: readiness report for one repo named in factory.yml (stack, test command,
+# CI history, branch protection, CODEOWNERS, secrets scan). Leaked secrets block onboarding. The report goes to the job
+# summary and to factory-data/onboarding/<app>.json.
+name: factory-onboard
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: Repo to check, owner/name (must be in factory.yml)
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  onboard:
+    permissions:
+      contents: write
+      actions: read
+    # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+    uses: acme/factory-engine/.github/workflows/onboard.yml@v1
+    with:
+      repo: ${{ inputs.repo }}
+    secrets: inherit

@@ -1,0 +1,39 @@
+# onboard: readiness report for one repo (CONTRACTS.md section 37). Deterministic script, no model.
+name: onboard
+version: 1.0.0
+stage: verify
+description: Turns the facts engine-onboard gathered about one repo (stack, test command, CI history, branch protection, CODEOWNERS) and a gitleaks scan into a readiness report. Leaked secrets block onboarding. Secret values are never stored.
+
+runtime:
+  agent: script                   # runs main.py; engine-onboard.yml runs gitleaks and onboard.js around it
+  model_role: worker              # unused by script bundles
+  max_turns: 1
+  timeout_minutes: 10
+
+agents: []
+skills: []
+
+inputs:
+  required: [repo, app, facts_path, sarif_dir]   # repo is owner/name; facts_path is the JSON onboard.js gather wrote; sarif_dir holds gitleaks.sarif or gitleaks.failed
+  optional: [root, now, run_url]                 # root is stripped from file paths; now is an ISO time (tests)
+
+outputs:
+  produces: [onboarding, summary]
+
+permissions:
+  repos: none
+  can_edit:
+    deny_paths:
+      - ".github/workflows/**"
+      - "**/.env*"
+      - "**/*.pem"
+  max_files_changed: 0
+  max_lines_changed: 0
+
+tools:
+  shell: none
+  network: none
+
+checks: []
+
+tests: []                         # factory-dev/engine/tests/test_onboard.py and onboard.test.js

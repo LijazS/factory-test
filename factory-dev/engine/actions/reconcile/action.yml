@@ -14,6 +14,9 @@ inputs:
   activity:
     description: When 'true', write the transitions to a jsonl file (output activity_file) for the record-activity action.
     default: 'false'
+  stop:
+    description: Value of the FACTORY_STOP variable. Any non-empty value makes the run read only (CONTRACTS.md section 36).
+    default: ''
 
 outputs:
   activity_file:
@@ -56,4 +59,5 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         DRY_RUN: ${{ inputs.dry_run }}
         ACTIVITY: ${{ inputs.activity }}
+        FACTORY_STOP: ${{ inputs.stop }}
       run: node "$GITHUB_ACTION_PATH/reconcile.js"

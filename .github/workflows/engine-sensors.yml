@@ -134,6 +134,7 @@ jobs:
           READ_TOKEN: ${{ steps.token.outputs.read }}
           HAS_APP: ${{ env.FACTORY_APP_ID != '' }}
           INTAKE_WORKFLOW: ${{ inputs.intake_workflow }}
+          FACTORY_STOP: ${{ vars.FACTORY_STOP }}
         with:
           github-token: ${{ steps.token.outputs.write }}
           script: |

@@ -1,0 +1,27 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-setup.yml).
+# By hand only. Check mode by default: it reports and changes nothing.
+name: factory-setup
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: apply creates what is missing, check only reports
+        type: choice
+        options: [check, apply]
+        default: check
+
+permissions: {}
+
+jobs:
+  setup:
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    uses: ./.github/workflows/engine-setup.yml
+    with:
+      mode: ${{ inputs.mode }}
+      config: factory-dev/dogfood/factory.yml
+      engine_ref: main
+    secrets: inherit
