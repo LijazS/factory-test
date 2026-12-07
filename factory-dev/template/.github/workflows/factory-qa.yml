@@ -1,0 +1,32 @@
+# Started by a "/factory qa" comment on an issue whose spec is merged, or by hand. Writes starter hidden tests to the holdout repo.
+name: factory-qa
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Issue number whose merged spec the hidden tests are written for
+        type: string
+        required: true
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  qa:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' &&
+      !github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/factory qa'))
+    permissions:
+      contents: read
+      issues: write
+    # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+    uses: acme/factory-engine/.github/workflows/qa.yml@v1
+    with:
+      issue_number: ${{ inputs.issue_number || github.event.issue.number }}
+      requested_by: ${{ github.event_name == 'issue_comment' && github.actor || '' }}
+      review_comments: ${{ github.event_name == 'issue_comment' && github.event.comment.body || '' }}
+    secrets: inherit

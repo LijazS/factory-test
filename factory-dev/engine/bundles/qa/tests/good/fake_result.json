@@ -1,0 +1,8 @@
+{
+  "status": "success",
+  "summary": "Wrote 2 starter hidden tests for the two acceptance criteria.",
+  "outputs": {
+    "slug": "coupons-acceptance",
+    "pr_body": "## What these tests cover\n- A valid coupon lowers the total.\n- An unknown coupon is rejected.\n\n## How to run\n`APP_DIR=/path/to/app bash run.sh`\n"
+  }
+}

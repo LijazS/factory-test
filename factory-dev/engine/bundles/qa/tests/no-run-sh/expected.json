@@ -1,0 +1,6 @@
+{
+  "status": "needs_human",
+  "check_detail_contains": [
+    "run.sh is missing"
+  ]
+}

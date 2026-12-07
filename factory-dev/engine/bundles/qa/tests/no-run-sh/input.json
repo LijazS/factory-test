@@ -1,0 +1,43 @@
+{
+  "run_url": "https://example.test/run/11",
+  "work_item": {
+    "number": 42,
+    "title": "Coupon codes at checkout",
+    "body": "Let customers apply a coupon code.",
+    "labels": [
+      "type:feature",
+      "app:shop"
+    ],
+    "author": "ana"
+  },
+  "config": {
+    "apps": [
+      {
+        "name": "shop",
+        "repos": [
+          {
+            "name": "acme/shop",
+            "stack": "python"
+          }
+        ]
+      }
+    ]
+  },
+  "app": {
+    "name": "shop",
+    "repos": [
+      {
+        "name": "acme/shop",
+        "stack": "python"
+      }
+    ]
+  },
+  "repo": {
+    "name": "acme/shop",
+    "stack": "python",
+    "build": "",
+    "test": "",
+    "lint": ""
+  },
+  "spec_dir": "specs/0042-coupons"
+}

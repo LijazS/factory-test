@@ -1,0 +1,34 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-qa.yml).
+# Started by a "/factory qa" comment on an issue whose spec is merged, or by hand. Writes starter hidden tests to the holdout repo.
+name: factory-qa
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Issue number whose merged spec the hidden tests are written for
+        type: string
+        required: true
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  qa:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' &&
+      !github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/factory qa'))
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/engine-qa.yml
+    with:
+      issue_number: ${{ inputs.issue_number || github.event.issue.number }}
+      # Dispatch already needs write access; a comment can come from anyone, so the engine checks the commenter.
+      requested_by: ${{ github.event_name == 'issue_comment' && github.actor || '' }}
+      config_path: factory-dev/dogfood/factory.yml
+      review_comments: ${{ github.event_name == 'issue_comment' && github.event.comment.body || '' }}
+    secrets: inherit

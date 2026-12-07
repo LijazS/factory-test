@@ -1,0 +1,6 @@
+{
+  "status": "success",
+  "checks_passed": [
+    "holdout_check"
+  ]
+}

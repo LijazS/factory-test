@@ -353,7 +353,7 @@ const CODE_RESULT = {
 async function runCode(f, { root, sha, result = CODE_RESULT, env = {} }) {
   const resultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'publish-code-result-'));
   fs.writeFileSync(path.join(resultDir, 'result.json'), JSON.stringify(result));
-  const keys = ['RESULT', 'KIND', 'ISSUE', 'TITLE', 'BASE', 'DRAFT', 'GITHUB_WORKSPACE', 'WORKSPACE', 'PARENT_SHA', 'SLUG', 'TYPE', 'REPO'];
+  const keys = ['RESULT', 'KIND', 'ISSUE', 'TITLE', 'BASE', 'DRAFT', 'GITHUB_WORKSPACE', 'WORKSPACE', 'PARENT_SHA', 'SLUG', 'TYPE', 'REPO', 'BRANCH_PREFIX'];
   const old = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   for (const k of keys) delete process.env[k];
   Object.assign(process.env, {
@@ -418,6 +418,18 @@ test('code-pr: new branch with modified, added, deleted and skipped files', asyn
   assert.match(pr.body, /Built it\./);
   assert.match(pr.body, /Part of #12/);
   assert.deepStrictEqual(f.outputs, { pr_number: '88', pr_url: 'https://github.com/o/r/pull/88', branch: 'factory/12-coupons' });
+});
+
+test('code-pr: BRANCH_PREFIX moves the branch, for example qa/<issue>-<slug> in the holdout repo', async () => {
+  const { root, sha } = tempRepo();
+  fs.writeFileSync(path.join(root, 'a.txt'), 'qa\n');
+  const f = fakeCode();
+  await runCode(f, { root, sha, env: { BRANCH_PREFIX: 'qa', TYPE: 'qa' } });
+  assert.deepStrictEqual(f.failures, []);
+  assert.strictEqual(named(f.calls, 'createRef')[0].ref, 'refs/heads/qa/12-coupons');
+  assert.strictEqual(f.outputs.branch, 'qa/12-coupons');
+  assert.strictEqual(p.codeBranch(3, 'x', 'qa'), 'qa/3-x');
+  assert.throws(() => p.codeBranch(3, 'x', 'Bad/../'), /Invalid branch prefix/);
 });
 
 test('code-pr: fast-forwards an existing branch without force and updates the open PR', async () => {

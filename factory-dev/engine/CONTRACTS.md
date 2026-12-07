@@ -78,7 +78,7 @@ Outputs: `pr_number`, `pr_url`, `branch`.
 
 ### 8.1 `code-pr` (Phase 2)
 
-Same inputs, plus env `PARENT_SHA` (the workspace HEAD the bundle started from; required) and optional `SLUG`.
+Same inputs, plus optional `branch-prefix` (default `factory`; `qa` for the holdout repo), plus env `PARENT_SHA` (the workspace HEAD the bundle started from; required) and optional `SLUG`.
 Collects every file the bundle changed in the workspace (`git status --porcelain`, including untracked and deleted files; never `.claude/`), creates blobs and a tree on top of `PARENT_SHA`, a commit, and moves branch `factory/<issue>-<slug>` to it: create when missing, fast-forward when it exists (no force; a non-fast-forward fails clearly). Slug: `SLUG`, else `outputs.slug`, else from the title.
 PR: title `<type>: <title> (#<issue>)`; body = `outputs.pr_body` (the bundle's "What changed / How it was tested / Slices covered") + summary + `Part of #<issue>`. Open PR for the branch is updated, never duplicated. Draft per `draft`.
 In another repo (`repo` differs from the current one) the title and body name the work item in full (`owner/factory#12`), because a bare `#12` would point at that repo's own issue 12.
@@ -151,6 +151,7 @@ Jobs read their runner label from `runners.<lane>` in factory.yml (`verify`, `pe
   - fingerprint in the index for this repo but not in this scan → mark `fixed_at`, comment "No longer reported by <tool>", close the issue as completed (stage `released`) if open;
   - SCA findings for the same package in one repo share one issue (group key `repo|package`).
 - Index format: `{version: 1, updated_at, findings: {<fingerprint>: {...finding, status: open|fixed, issue, fixed_at}}}`. Writes via the record-activity Git data API helper with the same retry rule.
+- Implementation (Phase 4 part A): the normalised finding also carries `group` (`repo|package` for SCA, else the fingerprint). `engine-scan` takes `repo` as a comma-separated list limited to repos named in factory.yml. A scanner that fails leaves `<tool>.failed`, and findings of a tool that did not run in a scan are never marked fixed. Imported alerts use the tool names `dependabot` and `code-scanning`; their fingerprint has an empty installed version when the API gives none. The issue meta is `{fingerprint, fingerprints, repo}` (`fingerprint` is the group's most severe finding). Reconcile dispatches `factory-scan.yml` with the item's repos when it sets `released` (not in paused mode or dry runs). Details: `bundles/vuln-scan/README.md`.
 
 ## 18. `sec-fix` bundle
 

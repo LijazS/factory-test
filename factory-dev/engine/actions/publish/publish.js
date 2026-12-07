@@ -210,8 +210,13 @@ function pickSlug(envSlug, outputSlug, title) {
   return slugify(title);
 }
 
-function codeBranch(issue, slug) {
-  return `factory/${issue}-${slug}`;
+const PREFIX_RE = /^[a-z][a-z0-9-]{0,19}$/;
+
+// factory/<issue>-<slug>; the prefix is "qa" for the starter hidden tests in the holdout repo (CONTRACTS.md section 19).
+function codeBranch(issue, slug, prefix) {
+  const p = prefix || 'factory';
+  if (!PREFIX_RE.test(p)) throw new Error(`Invalid branch prefix ${JSON.stringify(p)}: use lowercase letters, digits and dashes (max 20)`);
+  return `${p}/${issue}-${slug}`;
 }
 
 // ref is how the work item is written outside the factory repo ("owner/factory#12"); default "#12".
@@ -322,7 +327,7 @@ async function publishCodePr({ github, context, core, result, issue, env }) {
   const outputs = result.outputs && typeof result.outputs === 'object' ? result.outputs : {};
   const title = outputs.title || env.title || 'work item';
   const slug = pickSlug(env.slug, outputs.slug, title);
-  const branch = codeBranch(issue, slug);
+  const branch = codeBranch(issue, slug, env.branchPrefix);
   const prTitle = codePrTitle(env.type, title, issue, ref);
 
   // Nothing is written to GitHub until the changes are known to be valid.
@@ -379,7 +384,7 @@ const KINDS = { 'spec-pr': publishSpecPr, 'code-pr': publishCodePr, review: requ
 
 async function main({ github, context, core }) {
   try {
-    const { RESULT, KIND, ISSUE, TITLE, BASE, DRAFT, GITHUB_WORKSPACE, WORKSPACE, PARENT_SHA, SLUG, TYPE, REPO, PR } = process.env;
+    const { RESULT, KIND, ISSUE, TITLE, BASE, DRAFT, GITHUB_WORKSPACE, WORKSPACE, PARENT_SHA, SLUG, TYPE, REPO, PR, BRANCH_PREFIX } = process.env;
     const handler = KINDS[KIND || 'spec-pr'];
     if (!handler) throw new Error(`Unknown kind "${KIND}". Supported: ${Object.keys(KINDS).join(', ')}`);
     if (!/^[1-9][0-9]*$/.test(ISSUE || '')) throw new Error(`issue must be a positive integer, got "${ISSUE}"`);
@@ -407,6 +412,7 @@ async function main({ github, context, core }) {
         draft: DRAFT === 'true',
         parentSha: PARENT_SHA || '',
         slug: SLUG || '',
+        branchPrefix: BRANCH_PREFIX || '',
         type: TYPE || '',
         repo: REPO || '',
         pr: PR || '',
