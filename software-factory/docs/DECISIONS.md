@@ -43,6 +43,8 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 035 | Pen tests: merged-and-reviewed authorization file, iptables egress lock on the runner, PoC-or-drop, manual start only, both engines behind one adapter | Decided |
 | 036 | Phase 6: gate 3 is a GitHub environment; production actions only via named runbooks; metrics computed from GitHub + factory-data; ops integrations deferred | Decided |
 | 037 | Phase 7: package script + tag-driven release with attestations; FACTORY_STOP variable stops the line; setup and settings changes only via PRs | Decided |
+| 038 | App permissions added: security alerts (read), variables, pages, workflows — not administration; each tied to a lane | Decided (owner, 2026-12-08) |
+| 039 | Private engine copy read with a contents:read App token; dashboard custom domain recommended, not required; PentAGI is the default pen-test engine | Decided (owner, 2026-12-08) |
 
 ---
 
@@ -192,7 +194,7 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 
 ---
 
-## ADR-013 — Default pen-test engine (Open)
+## ADR-013 — Default pen-test engine (Decided 2026-12-08: PentAGI default, Strix optional; see ADR-039)
 
 **Options.** Strix (Apache-2.0, web/API, PoC per finding, CI/GitHub/Jira integrations); PentAGI (MIT, broader, self-hosted, heavier); own agents + Kali MCP toolset.
 
@@ -458,3 +460,15 @@ GitHub-specific code is isolated in `app-token`, `checkout-targets`, `set-status
 **Decision.** One deterministic `package.py` turns this dev repo into `factory-engine` and `factory-template` (ADR-028 rewrites); a tag-driven `release-engine` workflow publishes tarballs, checksums and build attestations; clients pull updates with `sync-engine` PRs after checksum checks. A `FACTORY_STOP` variable halts every engine workflow before tokens are minted. `factory-setup` and the dashboard change configuration only through PRs. Details: CONTRACTS.md §34–§38.
 **Why.** Upgrades stay reviewable; stopping needs no code change; nothing edits main behind people's backs.
 **Trade-offs.** Clients mirror the engine (more repos); the autonomy ladder's merge bundle and track record wait for pilot data.
+
+## ADR-038 — Extra App permissions, kept narrow
+
+**Context.** Several features fell back to optional personal tokens because the App lacked permissions (ISSUES #25, #43). The owner wants permissions as narrow as possible.
+**Decision.** Add `security_events: read` and `vulnerability_alerts: read` (alerts sensor, scan import), `variables: write` (Stop/Resume), `pages: write` (setup enables Pages) and `workflows: write` (engine update PRs). Do **not** add `administration`: setup keeps the optional `FACTORY_SETUP_TOKEN` only for the specs ruleset, or reports it as a manual step. Each permission is tied to a lane in `permissions.md`, and the permission-change SOP applies (major version, release notes).
+**Why.** Removes most personal-token fallbacks without granting repo administration.
+**Trade-offs.** Rulesets still need a person or an optional token; `workflows: write` is powerful — only the sync-engine job's token requests it.
+
+## ADR-039 — Engine copy access, dashboard domain, pen-test default
+
+**Decision.** (1) Workflows read a private engine copy with a `contents: read` App token scoped to that one repo (the App is installed on it). (2) A custom domain for the dashboard is recommended in setup and docs, not required; github.io keeps working. (3) PentAGI is the default pen-test engine (`pentest.engine` default); Strix stays available. PentAGI runs without the Docker socket, so the egress lock is a real control by default.
+**Trade-offs.** PentAGI needs a wrapper image and is heavier to set up (ISSUES #32).
