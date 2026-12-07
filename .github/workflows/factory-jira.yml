@@ -1,0 +1,23 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-jira.yml).
+# The client's Jira Automation sends repository_dispatch with event_type jira-issue and
+# client_payload {key, summary, description, type, app, url}.
+name: factory-jira
+
+on:
+  repository_dispatch:
+    types: [jira-issue]
+
+permissions: {}
+
+jobs:
+  jira:
+    permissions:
+      contents: read
+      issues: write
+      actions: write
+    uses: ./.github/workflows/engine-jira.yml
+    with:
+      payload: ${{ toJSON(github.event.client_payload) }}
+      config: factory-dev/dogfood/factory.yml
+      intake_workflow: factory-intake.yml
+    secrets: inherit

@@ -47,6 +47,15 @@ on:
       FACTORY_APP_PRIVATE_KEY:
         description: Private key of the factory GitHub App
         required: false
+      JIRA_BASE_URL:
+        description: Jira base URL, https only (optional; set-status comments stage changes on the Jira issue)
+        required: false
+      JIRA_USER:
+        description: Jira user for the comments (optional)
+        required: false
+      JIRA_TOKEN:
+        description: Jira API token for the comments (optional)
+        required: false
 
 jobs:
   # Works out the issue, the pull request branch, the app and its repos before anything is built, so each
@@ -224,6 +233,9 @@ jobs:
       matrix:
         target: ${{ fromJSON(needs.resolve.outputs.targets) }}
     env:
+      JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+      JIRA_USER: ${{ secrets.JIRA_USER }}
+      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
       FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
       FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
     # Leg 0 keeps the shared group (intake and spec use it too); the other legs need their own so they do not queue behind it.
@@ -694,6 +706,9 @@ jobs:
       pull-requests: write
       issues: write
     env:
+      JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+      JIRA_USER: ${{ secrets.JIRA_USER }}
+      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
       FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
       FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
     steps:

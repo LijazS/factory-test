@@ -134,6 +134,55 @@ function parseMetaInput(text) {
   return value;
 }
 
+// Stage in a status comment body, or ''.
+function parseStage(body) {
+  const hit = /\| Stage \| `([^`]+)` \|/.exec(typeof body === 'string' ? body : '');
+  return hit ? hit[1] : '';
+}
+
+// ---- Jira (CONTRACTS.md section 32) ----
+
+const JIRA_KEY_RE = /^[A-Z][A-Z0-9_]{1,19}-[0-9]{1,9}$/;
+
+// {base, auth} from JIRA_BASE_URL, JIRA_USER and JIRA_TOKEN, or null when one is missing or the URL is not https.
+function jiraConfig(env) {
+  const { JIRA_BASE_URL: base, JIRA_USER: user, JIRA_TOKEN: token } = env;
+  if (!base || !user || !token) return null;
+  let url;
+  try {
+    url = new URL(base);
+  } catch (e) {
+    return null;
+  }
+  if (url.protocol !== 'https:') return null;
+  return { base: url.origin + url.pathname.replace(/\/+$/, ''), auth: Buffer.from(`${user}:${token}`).toString('base64') };
+}
+
+// One comment on the Jira issue. Never throws and never logs the credentials: a failure only warns, with the HTTP status.
+async function postJiraComment({ env, key, text, fetchFn = fetch, core }) {
+  const cfg = jiraConfig(env);
+  if (!cfg) return false;
+  if (!JIRA_KEY_RE.test(String(key))) {
+    core.warning('Jira comment skipped: the stored Jira key is not valid.');
+    return false;
+  }
+  try {
+    const res = await fetchFn(`${cfg.base}/rest/api/2/issue/${key}/comment`, {
+      method: 'POST',
+      headers: { Authorization: `Basic ${cfg.auth}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ body: text }),
+    });
+    if (!res.ok) {
+      core.warning(`Jira comment on ${key} failed (HTTP ${res.status}).`);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    core.warning(`Jira comment on ${key} failed (network error).`);
+    return false;
+  }
+}
+
 async function ensureLabel(github, repo, name, neutral) {
   try {
     await github.rest.issues.getLabel({ ...repo, name });
@@ -148,7 +197,9 @@ async function ensureLabel(github, repo, name, neutral) {
 
 // Applies one status update: labels, then the single status comment. Used by main (the action) and by reconcile.
 // args: {github, repo, issue, stage, type, message, meta (object), labels (string), runUrl, core}
-async function applyStatus({ github, repo, issue, stage, type, message, meta: newMeta, labels, runUrl, core }) {
+// When JIRA_* is in the environment and the item's meta has jira_key, one Jira comment per stage change.
+// deps: {env, fetch} for tests.
+async function applyStatus({ github, repo, issue, stage, type, message, meta: newMeta, labels, runUrl, core, deps = {} }) {
   const issueData = await github.rest.issues.get({ ...repo, issue_number: issue });
   const current = issueData.data.labels.map((l) => (typeof l === 'string' ? l : l.name));
   const base = planLabels(current, stage, type);
@@ -181,6 +232,7 @@ async function applyStatus({ github, repo, issue, stage, type, message, meta: ne
   // Only trust status comments written by a bot (the factory App or github-actions); a person could paste the marker.
   const existing = comments.find((c) => c.user && c.user.type === 'Bot' && isStatusComment(c.body));
   const merged = { ...(existing ? parseMeta(existing.body) : {}), ...(newMeta || {}) };
+  const previous = existing ? parseStage(existing.body) : '';
   const body = renderComment({ stage, message, meta: merged, runUrl });
 
   if (existing) {
@@ -189,6 +241,13 @@ async function applyStatus({ github, repo, issue, stage, type, message, meta: ne
     await github.rest.issues.createComment({ ...repo, issue_number: issue, body });
   }
   core.info(`Issue #${issue}: stage ${stage}${type ? `, type ${type}` : ''}`);
+
+  if (merged.jira_key && previous !== stage) {
+    const env = deps.env || process.env;
+    const server = env.GITHUB_SERVER_URL || 'https://github.com';
+    const text = `Lumen Factory: this item is now in stage "${stage}". ${server}/${repo.owner}/${repo.repo}/issues/${issue}`;
+    await postJiraComment({ env, key: merged.jira_key, text, fetchFn: deps.fetch, core });
+  }
 }
 
 async function main({ github, context, core }) {
@@ -213,4 +272,4 @@ async function main({ github, context, core }) {
   }
 }
 
-module.exports = { loadLabels, labelSpec, planLabels, parseExtraLabels, planExtraLabels, renderComment, parseMeta, isStatusComment, applyStatus, main };
+module.exports = { JIRA_KEY_RE, parseStage, jiraConfig, postJiraComment, loadLabels, labelSpec, planLabels, parseExtraLabels, planExtraLabels, renderComment, parseMeta, isStatusComment, applyStatus, main };

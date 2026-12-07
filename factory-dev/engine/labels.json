@@ -29,7 +29,8 @@
   "source": {
     "color": "fbca04",
     "values": {
-      "sensor": "Opened by a sensor (alerts, failed runs), not a person"
+      "sensor": "Opened by a sensor (alerts, failed runs), not a person",
+      "jira": "Created from a Jira issue sent by the client's Jira Automation"
     }
   },
   "overlay": {
