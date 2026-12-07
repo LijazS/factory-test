@@ -26,7 +26,12 @@ A pen test runs only when `security/pentest-authorization.md` was merged by a pu
 
 Without step 2 an author could change the team or the hosts in the same pull request they want approved. Without step 3 a pen test can be started from a branch, and the pen-test secrets are readable by any workflow of the repository. The workflow also checks out the default branch explicitly, so even a run started from another ref uses the default branch's engine code, `factory.yml` and authorization file.
 
-How the pen test limits what a taken-over engine can do (`engine-pentest.yml`, CONTRACTS.md section 25): the job that runs the engine holds no App key and no write token; a separate job on a fresh runner re-validates the findings (scope, redaction, fingerprints, drop count) and is the only one that writes issues and `factory-data`. Strix needs the Docker socket, which is root on its runner, so the egress lock is best effort for Strix: use an ephemeral runner (`runners/README.md`).
+How the pen test limits what a taken-over engine can do (`engine-pentest.yml`, CONTRACTS.md section 25): the job that runs the engine holds no App key and no write token; a separate job on a fresh runner re-validates the findings (scope, redaction, fingerprints, drop count) and is the only one that writes issues and `factory-data`. The default engine is PentAGI (`pentest.engine: pentagi`; ADR-039): it runs without the Docker socket and with all capabilities dropped, so the egress lock is a real control. Strix stays selectable (`pentest.engine: strix` or the `engine` input of `factory-pentest`); it needs the Docker socket, which is root on its runner, so for Strix the lock is best effort: use an ephemeral runner (`runners/README.md`).
+
+## Engine access and the dashboard address (ADR-039)
+
+- **Private engine copy.** Packaged workflows fetch your engine repo (`<org>/factory-engine`) at run time. If the repo is private, install the factory GitHub App on it too: each job (or, for jobs that run agents or untrusted code, a separate `engine-fetch` job that passes the engine on as an artifact) mints a short-lived token with `contents: read` on that one repo (only when `FACTORY_APP_ID` is set) and checks the engine out with it. Without the App, or with a public engine, the default `github.token` is used. The App key is passed only to the token step, never in env.
+- **Dashboard domain (recommended, not required).** On `<org>.github.io` the dashboard shares an origin with every other Pages site of the org. Give it a custom domain (Settings, Pages, Custom domain; add the DNS record; enforce HTTPS) and set the sign-in helper's `DASHBOARD_ORIGIN` to it. `factory-setup` shows a `warn` item until you do; the dashboard keeps working on github.io.
 
 ## Rules
 

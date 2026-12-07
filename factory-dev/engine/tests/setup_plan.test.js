@@ -141,3 +141,15 @@ test('buildReport and renderSummary: counts, done flag, table with escaped cells
   assert.match(md, /nothing was changed/);
   assert.strictEqual(p.buildReport({ mode: 'apply', repo: 'a/b', items: [items[0]], now: 'n' }).done, true);
 });
+
+test('planDashboardDomain: warns on a github.io address, ok on a custom domain, nothing when unknown', () => {
+  const warn = p.planDashboardDomain('https://Acme.github.io/factory/');
+  assert.strictEqual(warn.id, 'dashboard-domain');
+  assert.strictEqual(warn.status, 'warn');
+  assert.match(warn.detail, /acme\.github\.io/);
+  assert.match(warn.fix, /Recommended, not required/);
+  assert.strictEqual(p.planDashboardDomain('https://evilgithub.io/x').status, 'ok');
+  assert.strictEqual(p.planDashboardDomain('https://factory.acme.com/').status, 'ok');
+  assert.strictEqual(p.planDashboardDomain(''), null);
+  assert.strictEqual(p.planDashboardDomain('not a url'), null);
+});

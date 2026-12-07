@@ -80,57 +80,164 @@ def rewrite(text, org, major, in_workflow):
     return re.sub(r"(?<![\w.-])acme/", f"{org}/", text)
 
 
-def add_engine_fetch(text, org, major):
-    """Insert, in every job whose steps read engine files, a step that checks the engine out into ENGINE_DIR."""
-    lines = text.split("\n")
-    inserts = []                                    # (line index, job's first step needing the engine)
-    steps_start = None
-    blocks = []
+UNTRUSTED_JOBS = {"agent", "pentest", "test"}   # jobs that run an agent or other untrusted code (security review N1)
+FETCH_JOB = "engine-fetch"
 
-    def close_job(end):
-        for a, b in blocks:
-            if NEEDS_ENGINE.search("\n".join(lines[a:b])):
-                inserts.append(a)
-                break
-        blocks.clear()
 
-    for i, line in enumerate(lines):
-        if re.match(r"^    steps:\s*$", line):
-            steps_start = i
-            continue
-        if steps_start is None:
-            continue
-        if re.match(r" {0,4}[^\s#]", line):         # a key at job level or shallower ends the steps list
-            if blocks:
-                blocks[-1] = (blocks[-1][0], i)
-            close_job(i)
-            steps_start = None
-            continue
-        if line.startswith("      - "):
-            if blocks:
-                blocks[-1] = (blocks[-1][0], i)
-            blocks.append((i, len(lines)))
-    if steps_start is not None:
-        close_job(len(lines))
-
-    step = [
-        "      # Added by package.py: this job runs scripts and reads files that live in the engine repo.",
+def _token_and_fetch_steps(org, major, path):
+    """Steps (6-space indent) that mint a contents: read App token for the engine repo (only when the App exists) and
+    check the engine out with it, falling back to the default token (enough for a public engine). ADR-039. The key is
+    only ever in `with:` of the token step, never in env."""
+    return [
+        "      - name: Check for the App",
+        "        id: engine-app",
+        "        env:",
+        "          HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}",
+        '        run: echo "has_app=$HAS_APP" >> "$GITHUB_OUTPUT"',
+        "",
+        "      - name: Create the engine read token",
+        "        id: engine-token",
+        "        if: steps.engine-app.outputs.has_app == 'true'",
+        "        uses: actions/create-github-app-token@v1",
+        "        with:",
+        "          app-id: ${{ secrets.FACTORY_APP_ID }}",
+        "          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}",
+        f"          owner: {org}",
+        "          repositories: factory-engine",
+        "          permission-contents: read",
+        "",
         "      - name: Fetch the engine files",
         "        uses: actions/checkout@v4",
         "        with:",
         f"          repository: {org}/factory-engine",
         f"          ref: v{major}",
-        f"          path: {ENGINE_DIR}",
+        f"          path: {path}",
+        "          token: ${{ steps.engine-token.outputs.token || github.token }}",
         "          persist-credentials: false",
         "",
+    ]
+
+
+def _exclude_step():
+    return [
         "      - name: Keep the engine files out of git",
         f"        run: if [ -d .git ]; then echo '/{ENGINE_DIR}/' >> .git/info/exclude; fi",
         "",
     ]
-    for at in sorted(inserts, reverse=True):
+
+
+def _artifact_steps():
+    """Steps for an untrusted job: take the engine from the engine-fetch job's artifact. No App key in this job."""
+    return [
+        "      - name: Download the engine files",
+        "        uses: actions/download-artifact@v4",
+        "        with:",
+        "          name: factory-engine-${{ github.run_attempt }}",
+        "          path: ${{ runner.temp }}/engine-artifact",
+        "",
+        "      - name: Unpack the engine files",
+        "        env:",
+        f"          ENGINE_DIR: {ENGINE_DIR}",
+        '        run: mkdir -p "$ENGINE_DIR" && tar -xzf "$RUNNER_TEMP/engine-artifact/engine.tgz" -C "$ENGINE_DIR"',
+        "",
+    ]
+
+
+def _fetch_job(org, major, environment=""):
+    """The job that mints the engine read token for the untrusted jobs of a workflow (ADR-039). No permissions of its
+    own, skipped when the line is stopped, uploads the engine as one tarball (keeps file modes, leaves out .git).
+    `environment` is the one GitHub environment the untrusted jobs use (if exactly one), so secrets kept in it (pen test) reach this job too."""
+    return [
+        "  # Added by package.py (ADR-039): jobs that run an agent or other untrusted code never see the App key. This job",
+        "  # mints the read-only engine token, checks the engine out and hands it over as an artifact.",
+        f"  {FETCH_JOB}:",
+        "    if: vars.FACTORY_STOP == ''",
+        "    runs-on: ubuntu-latest",
+        "    timeout-minutes: 5",
+        "    permissions: {}",
+    ] + ([f"    environment: {environment}"] if environment else []) + [
+        "    steps:",
+    ] + _token_and_fetch_steps(org, major, "engine-src") + [
+        "      - name: Pack the engine files",
+        '        run: tar --exclude=.git -czf "$RUNNER_TEMP/engine.tgz" -C engine-src .',
+        "",
+        "      - name: Upload the engine files",
+        "        uses: actions/upload-artifact@v4",
+        "        with:",
+        "          name: factory-engine-${{ github.run_attempt }}",
+        "          path: ${{ runner.temp }}/engine.tgz",
+        "          retention-days: 1",
+        "          if-no-files-found: error",
+        "",
+    ]
+
+
+def _add_need(lines, job_start, steps_start):
+    """Add FETCH_JOB to the job's `needs:` (between the job header and its steps). Returns lines inserted."""
+    for i in range(job_start + 1, steps_start):
+        m = re.match(r"^(    needs:)\s*(.*?)(\s+#.*)?$", lines[i])
+        if not m:
+            continue
+        value, comment = m[2], m[3] or ""
+        if value.startswith("["):
+            lines[i] = f"{m[1]} [{value[1:-1].strip()}, {FETCH_JOB}]{comment}"
+        elif value:
+            lines[i] = f"{m[1]} [{value}, {FETCH_JOB}]{comment}"
+        else:                                           # a block list: add one more item after the last
+            last = i
+            while last + 1 < steps_start and re.match(r"^      - ", lines[last + 1]):
+                last += 1
+            lines.insert(last + 1, f"      - {FETCH_JOB}")
+            return 1
+        return 0
+    lines.insert(job_start + 1, f"    needs: [{FETCH_JOB}]")
+    return 1
+
+
+def add_engine_fetch(text, org, major):
+    """Give every job whose steps read engine files the engine in ENGINE_DIR (ADR-039).
+
+    Trusted jobs get the token and checkout steps directly. Jobs that run agents or untrusted code (UNTRUSTED_JOBS)
+    never reference the App key: the workflow gets one `engine-fetch` job that mints the read token and uploads the
+    engine, and those jobs `needs:` it and unpack the artifact."""
+    lines = text.split("\n")
+    jobs_at = next((i for i, ln in enumerate(lines) if re.match(r"^jobs:\s*$", ln)), None)
+    if jobs_at is None:
+        return text
+    starts = [i for i in range(jobs_at + 1, len(lines)) if re.match(r"^  [\w-]+:\s*$", lines[i])]
+    end_of_jobs = next((i for i in range(jobs_at + 1, len(lines)) if re.match(r"^\S", lines[i])), len(lines))
+    jobs = []                                           # (name, start, end, steps line, first step needing the engine)
+    for n, start in enumerate(starts):
+        end = starts[n + 1] if n + 1 < len(starts) else end_of_jobs
+        steps_at = next((i for i in range(start, end) if re.match(r"^    steps:\s*$", lines[i])), None)
+        if steps_at is None:
+            continue
+        blocks = [i for i in range(steps_at + 1, end) if lines[i].startswith("      - ")]
+        first = None
+        for k, a in enumerate(blocks):
+            z = blocks[k + 1] if k + 1 < len(blocks) else end
+            if NEEDS_ENGINE.search("\n".join(lines[a:z])):
+                first = a
+                break
+        if first is not None:
+            jobs.append((re.match(r"^  ([\w-]+):", lines[start])[1], start, end, steps_at, first))
+
+    need_fetch_job = False
+    environments = set()
+    for name, start, end, steps_at, at in sorted(jobs, key=lambda j: j[1], reverse=True):
         while at > 0 and re.match(r"^      #", lines[at - 1]):    # keep a step's own comment lines with it
             at -= 1
-        lines[at:at] = step
+        if name in UNTRUSTED_JOBS:
+            need_fetch_job = True
+            environments.update(m[1] for m in (re.match(r"^    environment:\s*([\w-]+)\s*(?:#.*)?$", ln) for ln in lines[start:steps_at]) if m)
+            lines[at:at] = (["      # Added by package.py: the engine comes from the engine-fetch job; this job never holds the App key (ADR-039)."]
+                            + _artifact_steps() + _exclude_step())
+            _add_need(lines, start, steps_at)
+        else:
+            lines[at:at] = (["      # Added by package.py: this job runs scripts and reads files that live in the engine repo (ADR-039)."]
+                            + _token_and_fetch_steps(org, major, ENGINE_DIR) + _exclude_step())
+    if need_fetch_job:
+        lines[jobs_at + 1:jobs_at + 1] = _fetch_job(org, major, sorted(environments)[0] if len(environments) == 1 else "")
     return "\n".join(lines)
 
 

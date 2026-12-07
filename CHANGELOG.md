@@ -39,7 +39,9 @@ Headings: Added, Changed, Fixed, Breaking, Permission changes, Template changes 
 
 ### Changed
 
-None.
+- Private engine copies work (ADR-039, closes ISSUES #44): packaged workflows mint a read-only (`contents: read`) App token scoped to the engine repo before fetching it, only when the App is set up, and fall back to the default token for a public engine. Install the App on the engine repo. The key is only ever passed in a `with:` input. Jobs that run agents or untrusted code (`agent`, `pentest`, `test`) never see the key: each workflow with such jobs gets an `engine-fetch` job (`permissions: {}`, skipped when the line is stopped) that fetches the engine and hands it over as the artifact `factory-engine-<run_attempt>`.
+- `factory-setup` warns when the dashboard is served from a `*.github.io` address and recommends a custom domain (recommended, not required; ISSUES #45).
+- PentAGI is now the default pen-test engine (ADR-039, closes ADR-013): `pentest.engine` defaults to `pentagi` in `engine-pentest.yml`, the bundle and the schema. Strix stays selectable (`pentest.engine: strix` or the `engine` input). PentAGI needs a wrapper image (ISSUES #32).
 
 ### Fixed
 
@@ -55,8 +57,15 @@ None.
 
 ### Permission changes
 
-None. The first release asks for the GitHub App permissions in `github-app/permissions.md`: metadata read; contents, pull requests, issues, checks and actions write.
+The release asks for the GitHub App permissions in `github-app/permissions.md`: metadata read; contents, pull requests, issues, checks and actions write. ADR-038 adds five, so this is a permission change: an org owner approves them in the App settings before merging the upgrade, and until then the lane that needs each one stays off (nothing else breaks). No `administration`.
+
+- `security_events: read` and `vulnerability_alerts: read` (lane: sensors, scan): requested only by the alerts token step in `engine-sensors.yml` and `engine-scan.yml` (the alert-import step). Without them alerts are skipped as before.
+- `variables: write` (lane: dashboard): the Stop and Resume button now works for admins signed in with the factory App. No engine job requests it.
+- `pages: write` (lane: setup): `engine-setup.yml` enables GitHub Pages with the App; `FACTORY_SETUP_TOKEN` is now only for the specs review rule (Administration write), which is otherwise reported as a manual step.
+- `workflows: write` (lane: upgrade): the template `sync-engine.yml` mints an App token for the engine mirror with `contents`, `pull_requests` and `workflows` write. `ENGINE_SYNC_TOKEN` stays as the fallback.
 
 ### Template changes
 
+- `factory.yml` comment and the `factory-pentest` caller name `pentagi` as the default engine; the README explains the private engine copy (install the App on the engine repo) and the dashboard custom domain.
+- `sync-engine.yml` creates its mirror token from the App secrets `FACTORY_APP_ID` and `FACTORY_APP_PRIVATE_KEY` when they exist (ADR-038); `ENGINE_SYNC_TOKEN` is the fallback.
 - First template: `factory.yml`, thin caller workflows, issue templates, CODEOWNERS (specs, plus `/security/` and `/factory.yml` for the security team), runners guide, pentest authorization file, and the `sync-engine` workflow (input `allow_unattested`).

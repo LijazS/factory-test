@@ -55,7 +55,7 @@ runners:
 #   scope:
 #     hosts: [staging.example.com, api.staging.example.com]   # host names the authorization may list; anything else is refused
 #     allow_extra: [api.anthropic.com]                        # also reachable while egress is locked (the model endpoint)
-#   engine: strix                    # strix | pentagi
+#   engine: pentagi                  # pentagi (default) | strix; PentAGI needs no Docker socket, so the egress lock holds (ADR-039)
 # runners:
 #   pentest: factory-pentest         # an ephemeral runner for pen tests (runners/README.md)
 
