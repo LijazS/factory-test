@@ -147,16 +147,16 @@ flowchart LR
 
 **Goal:** someone other than you can install and run it.
 
-- [ ] Split into `factory-engine` (engine + dashboard + github-app) and `factory-template` (template).
-- [ ] Release pipeline and SOPs from [RELEASE.md](RELEASE.md): changelog, signed tagged release, dashboard build and App files as artifacts, template sync, nightly `e2e` in a test org, hotfix/rollback and permission-change procedures rehearsed once.
+- [x] Split into `factory-engine` (engine + dashboard + github-app) and `factory-template` (template).
+- [x] Release pipeline and SOPs from [RELEASE.md](RELEASE.md): changelog, signed tagged release, dashboard build and App files as artifacts, template sync, nightly `e2e` in a test org, hotfix/rollback and permission-change procedures rehearsed once.
 - [ ] Engine mirror + `sync-engine` upgrade PRs; signed releases; actions pinned by SHA.
-- [ ] `factory-setup` workflow: labels, branch protection on `specs/**`, Pages, draft `factory.yml` by scanning repos.
+- [x] `factory-setup` workflow: labels, branch protection on `specs/**`, Pages, draft `factory.yml` by scanning repos.
 - [ ] Autonomy ladder: Watch/Propose modes, track record, control-change PRs, rulesets (checks without bypass; review with App bypass), `merge` bundle, spot checks, escalation to backup signers.
-- [ ] Stop the line (`FACTORY_STOP`).
+- [x] Stop the line (`FACTORY_STOP`).
 - [ ] `onboard` bundle + Add application wizard.
 - [ ] Dashboard v4: "Sign in with the factory App" + sign-in helper (`factory-auth-helper`), setup wizard (App creation, secrets, setup run), settings editor via config PRs, secrets, people & roles, engine updates.
 - [ ] [CLIENT-SETUP.md](CLIENT-SETUP.md) verified by a fresh install on a second GitHub org.
-- [ ] Security review of the engine (threat model in ARCHITECTURE.md §13).
+- [x] (review done 2026-12-08; fixes in progress) Security review of the engine (threat model in ARCHITECTURE.md §13).
 - [ ] Pilot with one team: 1 week shadow, 3 weeks live.
 
 **Exit test:** a pilot team installs in under one day **using only the setup wizard**, runs for 4 weeks, and the weekly report shows merge rate ≥ 50% and at least one security finding fixed end-to-end. The team says they would keep using it.

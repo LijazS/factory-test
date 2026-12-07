@@ -4,6 +4,11 @@ Problems, workarounds and doubts found while building. Newest first. Close an it
 
 | # | Date | Phase | Issue | Impact | Status | Resolution / link |
 |---|---|---|---|---|---|---|
+| 45 | 2026-12-08 | 7 | Dashboard shares the `<org>.github.io` origin with every Pages site in the org (CSP 'self', helper origin check, sessionStorage) | Another Pages site in the org could script against the dashboard origin | Open | Give the dashboard a custom domain |
+| 44 | 2026-12-08 | 7 | Private engine mirrors: client workflows fetch the engine at run time; default token can't read another private repo | Engine fetch fails for private mirrors | Open | Owner decides: App token with contents:read on the mirror, or public engine |
+| 43 | 2026-12-08 | 7 | Setup needs `administration`/`pages`, stop/resume needs `variables`, sync-engine needs `workflows` — none in the App manifest; setup and sync use optional PAT secrets instead | Breaking permission changes if added | Open | Owner decides per the permission-change SOP |
+| 42 | 2026-12-08 | 7 | Autonomy ladder (merge bundle, track record, spot checks) not built | Nothing merges without a person (by design for v1) | Open | Build with pilot data |
+| 41 | 2026-12-08 | 7 | Phase 7 exit test is the pilot: fresh install on a second org with the setup wizard, 4 weeks live | Owner-only | Open | Owner runs the pilot |
 | 40 | 2026-12-07 | 6 | Release: tag is created before the release record; for `dispatch`, `notes_url` may not exist yet when the deploy starts; a failed stage move can't undo the tag | Rare race / manual cleanup | Open | Write the record first, then tag/dispatch |
 | 39 | 2026-12-07 | 6 | `engine-reconcile` isn't wired with `JIRA_*` secrets; Jira issues hit intake's missing-field questions | Deploying/released don't reach Jira; extra questions on Jira items | Open | Add secrets/env to reconcile; let `source:jira` skip fields Jira can't supply |
 | 38 | 2026-12-07 | 6 | Runbooks run without an `issue` leave no factory activity record (record-activity needs an issue) | Audit relies on GitHub environment history | Open | Allow issue 0 for org-level activity |

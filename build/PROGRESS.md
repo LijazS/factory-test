@@ -16,7 +16,7 @@ The single place to see where the build is. Updated at the end of every phase an
 | 4b | Sensors: the factory starts its own work | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #28) |
 | 5 | Pen-test sandbox | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #31) |
 | 6 | Release, UI actions, reporting | Done offline (ops-sync deferred); exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #36) |
-| 7 | Package and first pilot | In progress | 2026-12-07 | | |
+| 7 | Package and first pilot | Offline parts done; security fixes in progress; pilot is the owner's | 2026-12-07 | | Pending (ISSUES #41) |
 
 Status values: Not started · In progress · Blocked · Done.
 
@@ -26,11 +26,18 @@ The owner asked for an unattended overnight build, phase by phase: Opus plans, o
 
 ## Where the last session stopped
 
-Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phases 1–4 built and checked locally. Usage limit hit ~06:15 IST 07-Dec (two Phase 4 builders cut off); computer offline at the 09:15 checkpoint; resumed 18:41 IST at the owner's request. Check-ins scheduled 21:15, 23:45, 02:15, 04:45, 07:15 and 09:00 (summary). Phases 4b–6 done; starting Phase 7.
+Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phases 1–4 built and checked locally. Usage limit hit ~06:15 IST 07-Dec (two Phase 4 builders cut off); computer offline at the 09:15 checkpoint; resumed 18:41 IST at the owner's request. Check-ins scheduled 21:15, 23:45, 02:15, 04:45, 07:15 and 09:00 (summary). Phases 4b–6 done. Phase 7 offline parts committed 08-Dec 01:20 IST (computer was offline at the 21:15 and 23:45 check-ins; owner restarted at 01:04). Independent security review found 1 critical, 2 high, 3 medium issues; fixes in progress.
 
 ## Phase log
 
 Newest first. One entry per finished phase: what was built, exit-test evidence, decisions made (ADR numbers), issues opened.
+
+### Phase 7 — 2026-12-08 (offline parts)
+
+- **Built:** `package.py` (engine + template trees, ADR-028 rewrites, engine fetched into `.factory-engine` at run time, deterministic, self-check); `release-engine` (tag-driven, check.sh, tarballs, SHA256SUMS, build attestations, optional deploy-key pushes); `sync-engine` upgrade PRs (checksum, safe extract, breaking/permission flags); `e2e` skeleton; `CHANGELOG.md`; `FACTORY_STOP` guard on every engine workflow with a test that enforces it; `factory-setup` (labels, factory-data, Pages, specs ruleset, secret names, draft factory.yml PR — never writes main); `onboard` readiness bundle (gitleaks blocks); sign-in helper (Worker + Lambda); dashboard v4 (GitHub sign-in, setup, settings via PR, engine version, stop/resume).
+- **Checks:** Python suite per file all OK; 348 engine Node, 12 helper, 133 dashboard tests; configs and workflows valid.
+- **Security review (independent, read-only):** critical — App private key and Jira token in job env reachable by agent-run code; high — engine actions loaded from the agent-writable workspace; high — verify runs PR code in the job with tokens; medium — intake labels/types unfiltered and body meta trusted; medium — pentest approver team taken from the file being approved; medium — DNS and GitHub hosts open through the egress lock; low — id-token on agent jobs, unsigned upgrade trust, shared github.io origin. Fixes in progress.
+- **Not done (owner/pilot):** autonomy ladder (merge bundle, track record), fresh install on a second org, pilot.
 
 ### Phase 6 — 2026-12-07
 
