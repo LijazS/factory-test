@@ -258,12 +258,14 @@ function parsePorcelain(output) {
   return [...byPath.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
-// False for .claude/ (agent scratch files), .git, absolute paths and anything that leaves the workspace.
+// False for .claude/ and the root .mcp.json (the runner deletes both before an agent runs, so a tracked copy would show as deleted), .git, absolute paths and anything that leaves the workspace.
 function isPublishablePath(p) {
   if (!p || p.startsWith('/') || p.includes('\\') || p.includes('\0')) return false;
   const segments = p.split('/');
   if (segments.some((s) => s === '' || s === '.' || s === '..' || s === '.git')) return false;
   if (segments[0] === '.claude') return false;
+  if (p === '.mcp.json') return false;
+  if (segments[0] === '.factory-spec') return false; // read-only copy of the spec for a build in another repo (CONTRACTS.md section 11)
   return true;
 }
 

@@ -257,10 +257,10 @@ test('parsePorcelain keeps the original of a copy and skips ignored entries', ()
 });
 
 test('isPublishablePath skips .claude, .git and anything outside the workspace', () => {
-  for (const ok of ['a.txt', 'src/a.js', '.github/workflows/x.yml', '.claudefile', 'x/.claude/y']) {
+  for (const ok of ['a.txt', 'src/a.js', '.github/workflows/x.yml', '.claudefile', 'x/.claude/y', 'sub/.mcp.json', 'sub/.factory-spec/a.md', '.factory-spec.txt']) {
     assert.ok(p.isPublishablePath(ok), ok);
   }
-  for (const bad of ['.claude/agents/a.md', '.claude', '.git/config', '../x', 'a/../../x', '/etc/passwd', '', 'a//b', 'a\\b']) {
+  for (const bad of ['.claude/agents/a.md', '.claude', '.mcp.json', '.factory-spec', '.factory-spec/spec.md', '.git/config', '../x', 'a/../../x', '/etc/passwd', '', 'a//b', 'a\\b']) {
     assert.ok(!p.isPublishablePath(bad), bad);
   }
 });

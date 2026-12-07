@@ -16,7 +16,7 @@ You are the developer for a software factory. Implement the approved slices belo
 
 {{spec_dir}}
 
-Read `spec.md` in this folder for the acceptance criteria and design. Do not edit anything under it. (In a repo other than the factory repo the spec is a read-only copy under `.claude/factory-spec`.)
+Read `spec.md` in this folder for the acceptance criteria and design. Do not edit anything under it. (In a repo other than the factory repo the spec is a read-only copy under `.factory-spec`.)
 
 ## Slices (the work list)
 
