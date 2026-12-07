@@ -6,3 +6,9 @@
 # pick its own approvers. Replace OWNER/security with your team (the same one as pentest.approved_by in factory.yml).
 /security/ @OWNER/security
 /factory.yml @OWNER/security
+
+# The files that decide who may approve, and what runs with the factory's keys: CODEOWNERS itself and the caller workflows.
+# Without these lines a pull request could drop the rules above, or edit a workflow, and merge on one ordinary review.
+# Replace OWNER/security as above.
+/.github/CODEOWNERS @OWNER/security
+/.github/workflows/ @OWNER/security
