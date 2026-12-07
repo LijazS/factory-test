@@ -26,7 +26,7 @@ The owner asked for an unattended overnight build, phase by phase: Opus plans, o
 
 ## Where the last session stopped
 
-Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phases 1–4 built and checked locally. Usage limit hit ~06:15 IST 07-Dec (two Phase 4 builders cut off); computer offline at the 09:15 checkpoint; resumed 18:41 IST at the owner's request. Check-ins scheduled 21:15, 23:45, 02:15, 04:45, 07:15 and 09:00 (summary). Phases 4b–6 done. Phase 7 offline parts committed 08-Dec 01:20 IST (computer was offline at the 21:15 and 23:45 check-ins; owner restarted at 01:04). Independent security review found 1 critical, 2 high, 3 medium issues; all fixed and committed 08-Dec (ISSUES #46-47 left open).
+Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phases 1–4 built and checked locally. Usage limit hit ~06:15 IST 07-Dec (two Phase 4 builders cut off); computer offline at the 09:15 checkpoint; resumed 18:41 IST at the owner's request. Check-ins scheduled 21:15, 23:45, 02:15, 04:45, 07:15 and 09:00 (summary). Phases 4b–6 done. Phase 7 offline parts committed 08-Dec 01:20 IST (computer was offline at the 21:15 and 23:45 check-ins; owner restarted at 01:04). Independent security review found 1 critical, 2 high, 3 medium issues; all fixed and committed 08-Dec. A second independent review found the agent still shared a VM with write tokens; every agent job (build, fix, spec, review, qa, investigate) is now split from a fresh publish job that re-checks its output, pentest writes moved to a separate sync job, verify runs in a no-network container, CODEOWNERS self-protected. Remaining risks: ISSUES #46, #48-50.
 
 ## Phase log
 

@@ -215,6 +215,36 @@ def prepare_run(manifest, input_obj, bundle_dir, run_dir, model=""):
     return {"run_dir": run_dir, "out_dir": out_dir, "input_file": input_file, "prompt_file": prompt_file}
 
 
+# Files in the workspace that tell Claude Code what to run: hooks, permissions and MCP servers. A pull request or a target
+# repo can carry them, and `claude -p` would honour them, so the runner deletes them before the agent starts.
+PROJECT_AGENT_CONFIG = (".claude", ".mcp.json")
+
+
+def wipe_project_agent_config(workspace):
+    """Delete <workspace>/.claude and <workspace>/.mcp.json (a symlink is removed, never followed). Return what was removed."""
+    removed = []
+    for name in PROJECT_AGENT_CONFIG:
+        target = Path(workspace) / name
+        try:
+            if target.is_symlink() or target.is_file():
+                target.unlink()
+            elif target.is_dir():
+                def make_writable(func, path, _exc):  # a read-only folder blocks deleting what is inside it
+                    for fix in (os.path.dirname(path), path):
+                        try:
+                            os.chmod(fix, 0o700)
+                        except OSError:
+                            pass
+                    func(path)
+                shutil.rmtree(target, onerror=make_writable)
+            else:
+                continue
+        except OSError as exc:
+            raise FactoryError(f"Cannot remove {name} from the workspace before the agent runs: {exc}")
+        removed.append(name)
+    return removed
+
+
 def copy_agents_and_skills(manifest, bundle_dir, workspace):
     """Copy listed agents and skills into <workspace>/.claude/. Return the copied relative paths."""
     claude = Path(workspace) / ".claude"
@@ -472,6 +502,11 @@ def _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir, ove
     manifest, model = apply_overrides(manifest, input_obj, model)
 
     paths = prepare_run(manifest, input_obj, bundle_dir, run_dir, model)
+    # Script bundles run no agent. For the others, drop the repo's own agent config first, then copy in the bundle's.
+    if manifest["runtime"]["agent"] != "script":
+        removed = wipe_project_agent_config(workspace)
+        if removed:
+            print("removed from the workspace before the agent ran: " + ", ".join(removed))
     copy_agents_and_skills(manifest, bundle_dir, workspace)
     permissions = with_policy_denies(manifest.get("permissions") or {}, input_obj)
     before = workspace_changes(workspace) if _has_limits(permissions) else {}

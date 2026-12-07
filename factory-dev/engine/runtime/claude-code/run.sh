@@ -19,12 +19,31 @@ if ! command -v claude >/dev/null 2>&1; then
   exit 1
 fi
 
-args=(--max-turns "$MAX_TURNS" --output-format json --permission-mode acceptEdits)
+# The workspace can be a pull request or a target repo, so its own Claude Code configuration is not trusted: hooks,
+# permission rules and MCP servers in it would run with the agent's rights. The runner already deletes .claude/ and
+# .mcp.json before it copies the bundle's agents and skills in; this repeats the delete for the settings files right
+# before the CLI starts, so the adapter is safe on its own. Then the CLI is told to
+#   - take its settings from the engine file next to this script (--settings; it outranks project and local settings,
+#     and turns all hooks off),
+#   - load no MCP server except those named with --mcp-config (none are) (--strict-mcp-config).
+# The "project" setting source stays because the bundle's agents and skills are copied into <workspace>/.claude/ and
+# are only found through it. That is safe because no settings file is left in that folder at this point.
+cd "$WORKSPACE" || exit 1
+[ -L ".claude" ] && rm -f -- ".claude"      # a link would send the deletes below somewhere else
+rm -rf -- ".mcp.json" ".claude/settings.json" ".claude/settings.local.json"
+
+settings_file="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/settings.json"
+if [ ! -f "$settings_file" ]; then
+  fallback_result "The engine settings file $settings_file is missing, so the agent was not started."
+  exit 1
+fi
+
+args=(--max-turns "$MAX_TURNS" --output-format json --permission-mode acceptEdits
+      --setting-sources user,project --settings "$settings_file" --strict-mcp-config)
 if [ -n "${MODEL:-}" ]; then
   args+=(--model "$MODEL")
 fi
 
-cd "$WORKSPACE" || exit 1
 timeout "${TIMEOUT_MINUTES}m" claude -p "$(cat "$PROMPT_FILE")" "${args[@]}" > "$OUTPUT_DIR/claude.json"
 code=$?
 

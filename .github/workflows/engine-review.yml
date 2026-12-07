@@ -1,6 +1,13 @@
 # Engine: review (reusable). Dev copy; the release pipeline moves it to factory-engine as review.yml.
 # Reviews a factory pull request against its spec with the review bundle (runtime and model from models.review in
 # factory.yml) and posts ONE review as COMMENT. It never approves; people approve (CONTRACTS.md section 13, ADR-032).
+# Two jobs (security review findings N1 and N2). `agent` checks out the pull request head and runs Claude Code with no write
+# permission, no write App token and no Jira secret; it uploads only result.json. The pull request is untrusted, so the runner
+# deletes its .claude/ and .mcp.json before the agent starts (hooks, permissions and MCP servers there would run with the
+# agent's rights). `publish` runs on a fresh runner with the engine from the default branch, re-checks the downloaded result as
+# untrusted data (CONTRACTS.md section 7.1), and only then mints the write token to post the review and set the status.
+# Residual: a contents-and-pull-requests READ token for the target repo is minted before the agent step (the pull request may
+# be in another repo) and stays in that job.
 name: engine-review
 
 on:
@@ -50,14 +57,16 @@ jobs:
     steps:
       - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
 
-  review:
+  # Untrusted side: the pull request code is on disk and Claude Code runs here. No write permission, no write token, no Jira secret.
+  # Whatever the agent leaves behind is untrusted, including every later step of this job; only the artifact leaves.
+  agent:
     runs-on: ubuntu-latest
     if: vars.FACTORY_STOP == ''
     timeout-minutes: 30
     permissions:
-      contents: write        # the activity log branch (factory-data)
-      pull-requests: write
-      issues: write
+      contents: read
+      issues: read
+      pull-requests: read
       # id-token: write    # Bedrock only: re-enable it when the model comes from AWS through OIDC (aws-actions/configure-aws-credentials). The Anthropic API key needs no OIDC.
     # A new push replaces the review in progress.
     concurrency:
@@ -73,9 +82,8 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
-      # Copy the engine out of the workspace while it is still the default branch. Everything that runs after the
-      # agent (the bundle runner, its checks, publish, status, receipts) loads engine code from this copy, never from
-      # the workspace, which the agent can write.
+      # Copy the engine out of the workspace while it is still the default branch. The bundle runner and its checks load
+      # engine code from this copy, not from the workspace, which the agent can write.
       - name: Stage the trusted engine
         run: |
           mkdir -p "$RUNNER_TEMP/engine"
@@ -104,7 +112,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       # ADR-031: a token from the client's own App reaches the target repo; without the App, GITHUB_TOKEN reaches this repo only.
-      - name: Get App token
+      # Read only: this job never writes. The write token is minted in the publish job.
+      - name: Get the read token
         id: app
         if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
@@ -113,9 +122,9 @@ jobs:
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           owner: ${{ steps.target.outputs.owner }}
           repositories: ${{ steps.target.outputs.repositories }}
-          permission-contents: write
-          permission-pull-requests: write
-          permission-issues: write
+          permission-contents: read
+          permission-pull-requests: read
+          permission-issues: read
 
       - name: Load config
         id: config
@@ -132,9 +141,12 @@ jobs:
           token: ${{ steps.app.outputs.token || github.token }}
           persist-credentials: false
 
-      # The pull request must not bring its own review bundle.
-      - name: Drop any review bundle override from the pull request
-        run: rm -rf pr-head/bundles/review
+      # The pull request must not bring its own review bundle, nor its own Claude Code configuration (the runner and the
+      # adapter delete it again right before the agent starts; this keeps it out of every later step too).
+      - name: Drop what the pull request must not bring
+        run: |
+          rm -rf pr-head/bundles/review
+          rm -rf pr-head/.claude pr-head/.mcp.json "$GITHUB_WORKSPACE/.claude" "$GITHUB_WORKSPACE/.mcp.json"
 
       - name: Build bundle input
         id: input
@@ -202,8 +214,6 @@ jobs:
             core.setOutput('bundle', (config.bundles && config.bundles.review && config.bundles.review.use) || 'core/review@1');
             core.setOutput('runtime', runtime);
             core.setOutput('model', model);
-            core.setOutput('issue', String(issueNumber || number));
-            core.setOutput('has_issue', issueNumber ? 'true' : 'false');
 
       - uses: actions/setup-node@v4
         if: steps.input.outputs.runtime == 'claude-code'
@@ -230,54 +240,24 @@ jobs:
           pip install --quiet pyyaml jsonschema
           python3 "$RUNNER_TEMP/engine/actions/bundle-runner/runner.py"
 
-      - name: Post the review
-        id: publish
-        if: steps.bundle.outputs.status == 'success'
-        uses: actions/github-script@v7
+      # Only result.json goes to the publish job.
+      - name: Collect what the publish job may take
+        if: always()
         env:
-          RESULT: ${{ steps.bundle.outputs.result_path }}
-          KIND: review
-          ISSUE: ${{ steps.input.outputs.issue }}
-          REPO: ${{ steps.target.outputs.repo }}
-          PR: ${{ inputs.pr }}
-        with:
-          github-token: ${{ steps.app.outputs.token || github.token }}
-          script: |
-            await require(process.env.RUNNER_TEMP + '/engine/actions/publish/publish.js').main({ github, context, core });
+          RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
+        run: |
+          python3 "$RUNNER_TEMP/engine/actions/agent-artifact/agent_artifact.py" collect --kind review \
+            --result "${RESULT_PATH:-$RUNNER_TEMP/factory-run/review/out/result.json}" \
+            --workspace "$GITHUB_WORKSPACE/pr-head" --out "$RUNNER_TEMP/agent-artifact"
 
-      # Labels show status; only a request for changes with a high severity finding needs a person.
-      - name: Flag the work item for a person
-        if: steps.input.outputs.has_issue == 'true' && (steps.publish.outputs.needs_human == 'true' || (steps.bundle.outcome == 'success' && steps.bundle.outputs.status != 'success'))
-        uses: actions/github-script@v7
-        env:
-          ISSUE: ${{ steps.input.outputs.issue }}
-          STAGE: code-review
-          MESSAGE: ${{ steps.bundle.outputs.status == 'success' && format('The factory review asks for changes, see {0}', steps.publish.outputs.pr_url) || format('The factory review could not finish. {0}', steps.bundle.outputs.summary) }}
-          LABELS: stage:needs-human
-          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
-          JIRA_USER: ${{ secrets.JIRA_USER }}
-          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+      - name: Upload the agent result
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          github-token: ${{ steps.app.outputs.token || github.token }}
-          script: |
-            await require(process.env.RUNNER_TEMP + '/engine/actions/set-status/set_status.js').main({ github, context, core });
-
-      - name: Record activity
-        if: always() && steps.bundle.outcome == 'success' && steps.input.outputs.has_issue == 'true'
-        continue-on-error: true
-        uses: actions/github-script@v7
-        env:
-          EVENT: review
-          ISSUE: ${{ steps.input.outputs.issue }}
-          ACTOR: ${{ github.actor }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          DETAIL: ${{ format('{0} {1}#{2}', steps.publish.outputs.verdict || steps.bundle.outputs.status, steps.target.outputs.repo, inputs.pr) }}
-          RUN_ID: ${{ github.run_id }}
-          REPO: ${{ github.repository }}
-        with:
-          github-token: ${{ steps.app.outputs.token || github.token }}
-          script: |
-            await require(process.env.RUNNER_TEMP + '/engine/actions/record-activity/record_activity.js').main({ github, context, core });
+          name: factory-review-agent-${{ inputs.pr }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-artifact
+          retention-days: 1
+          if-no-files-found: ignore
 
       - name: Upload run files
         if: always()
@@ -289,3 +269,160 @@ jobs:
             ${{ runner.temp }}/review-input.json
           retention-days: 14
           if-no-files-found: ignore
+
+  # Trusted side, after the agent: fresh runner, engine from the default branch, the agent's result treated as untrusted.
+  # Nothing from the agent job is used here, not even its outputs.
+  publish:
+    needs: agent
+    # always(): the agent job may have crashed; this job then says the review could not finish.
+    if: always() && needs.agent.result != 'cancelled' && needs.agent.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write        # the activity log branch (factory-data)
+      pull-requests: write
+      issues: write
+    concurrency:
+      group: factory-review-${{ inputs.pr }}-publish
+      cancel-in-progress: true
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+    steps:
+      - name: Check out the engine
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Stage the trusted engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine"
+          cp -R "$GITHUB_WORKSPACE/factory-dev/engine/." "$RUNNER_TEMP/engine/"
+          mkdir -p "$RUNNER_TEMP/overrides"
+          if [ -d "$GITHUB_WORKSPACE/bundles" ]; then
+            cp -R "$GITHUB_WORKSPACE/bundles/." "$RUNNER_TEMP/overrides/"
+          fi
+
+      - name: Resolve the target repository
+        id: target
+        env:
+          INPUT_REPO: ${{ inputs.repo }}
+          THIS_REPO: ${{ github.repository }}
+        run: |
+          repo="${INPUT_REPO:-$THIS_REPO}"
+          case "$repo" in
+            */*) ;;
+            *) echo "repo must look like owner/name, got '$repo'" >&2; exit 1 ;;
+          esac
+          {
+            echo "repo=$repo"
+            echo "owner=${repo%%/*}"
+            printf 'repositories<<EOF_REPOS\n%s\n%s\nEOF_REPOS\n' "${repo#*/}" "${THIS_REPO#*/}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config_path }}
+
+      # Missing is fine: the check below turns it into a needs_human result.
+      - name: Download the agent result
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: factory-review-agent-${{ inputs.pr }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-in
+
+      # The downloaded folder is untrusted. This step reads it with engine code and writes a clean copy.
+      - name: Check the agent result
+        id: verify
+        env:
+          BUNDLE: ${{ fromJSON(steps.config.outputs.config_json).bundles.review.use || 'core/review@1' }}
+        run: |
+          pip install --quiet pyyaml jsonschema
+          python3 "$RUNNER_TEMP/engine/actions/agent-artifact/agent_artifact.py" verify --kind review \
+            --artifact "$RUNNER_TEMP/agent-in" --out "$RUNNER_TEMP/trusted" \
+            --bundle "$BUNDLE" --overrides "$RUNNER_TEMP/overrides"
+
+      # The write token is minted only now, after the check.
+      # ADR-031: a token from the client's own App reaches the target repo; without the App, GITHUB_TOKEN reaches this repo only.
+      - name: Get App token
+        id: app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ steps.target.outputs.repositories }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      # The work item comes from the pull request's branch name (factory/<issue>-<slug>), read here with the trusted token.
+      - name: Find the work item
+        id: item
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ inputs.pr }}
+          TARGET_REPO: ${{ steps.target.outputs.repo }}
+        with:
+          github-token: ${{ steps.app.outputs.token || github.token }}
+          script: |
+            const [owner, repo] = process.env.TARGET_REPO.split('/');
+            const number = Number(process.env.PR_NUMBER);
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+            const match = /^factory\/([0-9]+)-/.exec(pr.head.ref);
+            const issueNumber = match ? Number(match[1]) : 0;
+            core.setOutput('issue', String(issueNumber || number));
+            core.setOutput('has_issue', issueNumber ? 'true' : 'false');
+
+      - name: Post the review
+        id: publish
+        if: steps.verify.outputs.status == 'success'
+        uses: actions/github-script@v7
+        env:
+          RESULT: ${{ steps.verify.outputs.result_path }}
+          KIND: review
+          ISSUE: ${{ steps.item.outputs.issue }}
+          REPO: ${{ steps.target.outputs.repo }}
+          PR: ${{ inputs.pr }}
+        with:
+          github-token: ${{ steps.app.outputs.token || github.token }}
+          script: |
+            await require(process.env.RUNNER_TEMP + '/engine/actions/publish/publish.js').main({ github, context, core });
+
+      # Labels show status; only a request for changes with a high severity finding needs a person.
+      - name: Flag the work item for a person
+        if: steps.item.outputs.has_issue == 'true' && (steps.publish.outputs.needs_human == 'true' || steps.verify.outputs.status != 'success')
+        uses: actions/github-script@v7
+        env:
+          ISSUE: ${{ steps.item.outputs.issue }}
+          STAGE: code-review
+          MESSAGE: ${{ steps.verify.outputs.status == 'success' && format('The factory review asks for changes, see {0}', steps.publish.outputs.pr_url) || format('The factory review could not finish. {0}', steps.verify.outputs.summary) }}
+          LABELS: stage:needs-human
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_USER: ${{ secrets.JIRA_USER }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+        with:
+          github-token: ${{ steps.app.outputs.token || github.token }}
+          script: |
+            await require(process.env.RUNNER_TEMP + '/engine/actions/set-status/set_status.js').main({ github, context, core });
+
+      - name: Record activity
+        if: always() && steps.verify.outcome == 'success' && steps.item.outputs.has_issue == 'true'
+        continue-on-error: true
+        uses: actions/github-script@v7
+        env:
+          EVENT: review
+          ISSUE: ${{ steps.item.outputs.issue }}
+          ACTOR: ${{ github.actor }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DETAIL: ${{ format('{0} {1}#{2}', steps.publish.outputs.verdict || steps.verify.outputs.status, steps.target.outputs.repo, inputs.pr) }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        with:
+          github-token: ${{ steps.app.outputs.token || github.token }}
+          script: |
+            await require(process.env.RUNNER_TEMP + '/engine/actions/record-activity/record_activity.js').main({ github, context, core });
