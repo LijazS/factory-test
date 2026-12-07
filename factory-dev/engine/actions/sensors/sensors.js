@@ -333,12 +333,14 @@ async function main({ github, context, core, deps = {} }) {
     const plan = planTargets(config, { factory, hasApp: env.HAS_APP === 'true' });
     for (const s of plan.skipped) core.info(`Sensors skip ${s.repo}: ${s.why}.`);
     const readToken = env.READ_TOKEN || env.GITHUB_TOKEN || '';
+    // ADR-038: alerts are read with their own token (security_events and vulnerability_alerts read); the read token otherwise.
+    const alertsToken = env.ALERTS_TOKEN || readToken;
     const runUrl = `${context.serverUrl}/${factory}/actions/runs/${context.runId}`;
     if (stopped) core.info('FACTORY_STOP is set: sensors read and log only.');
     else if (paused) core.info('Mode is paused: sensors read and log only.');
     else if (plan.alerts.length || plan.failedRuns.length) await ensureLabel(github, repo, SENSOR_LABEL);
 
-    const alerts = await runAlerts({ github, repo, config, targets: plan.alerts, readToken, runUrl, tmp: path.join(env.RUNNER_TEMP || '/tmp', 'sensors'), core, deps });
+    const alerts = await runAlerts({ github, repo, config, targets: plan.alerts, readToken: alertsToken, runUrl, tmp: path.join(env.RUNNER_TEMP || '/tmp', 'sensors'), core, deps });
     const failed = await runFailedRuns({ github, repo, config, targets: plan.failedRuns, readToken, core, paused, deps });
     const created = [...alerts.created, ...failed.created];
     const missed = paused ? 0 : await dispatchIntake({ github, repo, workflow: env.INTAKE_WORKFLOW || 'factory-intake.yml', numbers: created, core });

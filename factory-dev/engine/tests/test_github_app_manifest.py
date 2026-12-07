@@ -37,8 +37,14 @@ class GitHubAppManifestTest(unittest.TestCase):
     def test_minimum_permissions(self):
         self.assertEqual(
             self.manifest["default_permissions"],
-            {"metadata": "read", "contents": "write", "pull_requests": "write", "issues": "write", "checks": "write", "actions": "write"},
+            {
+                "metadata": "read", "contents": "write", "pull_requests": "write", "issues": "write", "checks": "write", "actions": "write",
+                "security_events": "read", "vulnerability_alerts": "read", "variables": "write", "pages": "write", "workflows": "write",
+            },
         )
+        # ADR-038: never repository administration, secrets or members.
+        for forbidden in ("administration", "secrets", "members"):
+            self.assertNotIn(forbidden, self.manifest["default_permissions"])
         self.assertEqual(
             self.manifest["default_events"],
             ["issues", "issue_comment", "pull_request", "pull_request_review", "check_suite"],
@@ -61,6 +67,23 @@ class GitHubAppManifestTest(unittest.TestCase):
     def test_documented_names_are_in_the_manifest(self):
         self.assertEqual(set(self.rows("Repository permissions")), set(self.manifest["default_permissions"]))
         self.assertEqual(set(self.rows("Events")), set(self.manifest["default_events"]))
+
+    def test_each_adr_038_permission_is_requested_only_by_its_job(self):
+        """permission-<name> on create-github-app-token appears only in the workflow that needs it (ADR-038)."""
+        root = APP.parent.parent
+        files = sorted((root / ".github" / "workflows").glob("*.yml")) + sorted((APP.parent / "template" / ".github" / "workflows").glob("*.yml"))
+        expected = {
+            "security-events": {"engine-sensors.yml", "engine-scan.yml"},
+            "vulnerability-alerts": {"engine-sensors.yml", "engine-scan.yml"},
+            "pages": {"engine-setup.yml"},
+            "workflows": {"sync-engine.yml"},
+            "variables": set(),  # the dashboard sets FACTORY_STOP with the signed-in user's token; no engine job asks
+            "administration": set(),
+        }
+        for name, allowed in expected.items():
+            asked = {f.name for f in files if re.search(rf"^\s*permission-{name}:", f.read_text(encoding="utf-8"), re.M)}
+            with self.subTest(permission=name):
+                self.assertEqual(asked, allowed)
 
 
 if __name__ == "__main__":

@@ -14,8 +14,15 @@ The factory App is private and created by the client from `manifest.json` (ADR-0
 | `issues` | write | intake, spec, build, fix, reconcile, dashboard | Creates labels, writes the one status comment per work item, closes done items. The dashboard's "new request" creates an issue. Pull request comments use the same permission. |
 | `checks` | write | reconcile, review, verify | Reads check runs on every sibling pull request to decide "all green". Verify writes the check run `factory/verify` with the hidden-test result; write access is needed by the verify lane only. |
 | `actions` | write | intake, dashboard | Intake starts the spec or fix workflow (`workflow_dispatch`). The dashboard Refresh button starts the reconcile workflow. |
+| `security_events` | read | sensors, scan | Reads code-scanning alerts. Requested only by the alerts token step of `engine-sensors.yml` (polled repos) and of `engine-scan.yml` (the scanned repo, used by the alert-import step alone). |
+| `vulnerability_alerts` | read | sensors, scan | Reads Dependabot alerts. Requested together with `security_events`, in the same two token steps and nowhere else. |
+| `variables` | write | dashboard | The dashboard Stop and Resume button sets and clears the repository variable `FACTORY_STOP` with the signed-in user's token, so the App's user-to-server token needs it. No engine job requests it. |
+| `pages` | write | setup | `engine-setup.yml` enables GitHub Pages (build type GitHub Actions) with a token minted for that one job step, scoped to the factory repo (`read` in check mode). |
+| `workflows` | write | upgrade (sync-engine) | Lets the update pull request change files under `.github/workflows/` in the engine mirror. Requested only by the mirror token step of the template `sync-engine.yml`, scoped to the mirror repo with `contents` and `pull_requests` write. |
 
-Not requested: `administration`, `secrets`, `workflows`, `members`, `pages`, `deployments`, `statuses`. Agents cannot change workflow files, repo settings or secrets. Pages and model keys are set up by people (CLIENT-SETUP.md).
+Added by ADR-038 (a permission change, see below): `security_events`, `vulnerability_alerts`, `variables`, `pages`, `workflows`. Each is requested only by the job named in its row; no other job asks for it. Until an org owner approves them in the App settings, the lane that needs them stays off (the token step fails softly and the report or notice says what to do) and nothing else breaks.
+
+Not requested: `administration`, `secrets`, `members`, `deployments`, `statuses`. Agents cannot change repo settings or secrets. The review rule on `specs/` needs `administration`, so setup creates it only with the optional `FACTORY_SETUP_TOKEN` and otherwise reports it as a manual step. Model keys are set up by people (CLIENT-SETUP.md). `workflows: write` is the most powerful addition: it is requested only for the engine mirror, in the sync-engine job, and no agent run sees that token.
 
 ## Events
 

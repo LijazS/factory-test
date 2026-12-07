@@ -181,14 +181,31 @@ jobs:
           permission-issues: write
           permission-actions: write
 
+      # ADR-038: the alert import is the only step that needs the alert read permissions. The scanners and the target checkout
+      # never see this token. If the org owner has not approved the new permissions yet the step fails softly and alerts are skipped.
+      - name: Create the alerts token
+        id: alerts-app
+        if: env.HAS_APP == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ matrix.target.owner }}
+          repositories: ${{ matrix.target.short }}
+          permission-security-events: read
+          permission-vulnerability-alerts: read
+
       - name: Pick the tokens
         id: token
         env:
           READ_APP: ${{ steps.read-app.outputs.token }}
           WRITE_APP: ${{ steps.write-app.outputs.token }}
+          ALERTS_APP: ${{ steps.alerts-app.outputs.token }}
           FALLBACK: ${{ github.token }}
         run: |
           echo "read=${READ_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+          echo "alerts=${ALERTS_APP:-${READ_APP:-$FALLBACK}}" >> "$GITHUB_OUTPUT"
           echo "write=${WRITE_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
 
       # The factory repo: engine code, factory.yml and the bundle runner workspace.
@@ -228,7 +245,7 @@ jobs:
       # Open Dependabot and code-scanning alerts; a token without access skips that source.
       - name: Import alerts
         env:
-          GH_TOKEN: ${{ steps.token.outputs.read }}
+          GH_TOKEN: ${{ steps.token.outputs.alerts }}
         run: python3 factory-dev/engine/bundles/vuln-scan/import_alerts.py "$TARGET" "$RUNNER_TEMP/scan/sarif/alerts.json"
 
       - name: Build bundle input

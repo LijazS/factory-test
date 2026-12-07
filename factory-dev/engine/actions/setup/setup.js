@@ -16,7 +16,10 @@ const MODES = ['apply', 'check'];
 
 const status = (e) => (e && e.status) || 0;
 const item = (id, title, st, detail = '', fix = '', url = '') => ({ id, title, status: st, detail, fix, ...(url ? { url } : {}) });
-const NEEDS_ADMIN = 'Needs a token with repository administration. Add the secret FACTORY_SETUP_TOKEN (a fine-grained token with Administration and Pages write on this repo) and run setup again, or do it by hand';
+// ADR-038: the App has `pages: write` but never `administration`. Pages uses a short-lived App token (PAGES_TOKEN, minted in its own
+// workflow step); only the ruleset needs the optional admin token.
+const NEEDS_PAGES = 'Needs the Pages permission on the factory App: an org owner approves the new permissions in the App settings (see the release notes), then run setup again, or do it by hand';
+const NEEDS_ADMIN = 'Needs a token with repository administration, which the App never has. Add the optional secret FACTORY_SETUP_TOKEN (a fine-grained token with Administration write on this repo) and run setup again, or do it by hand';
 
 // ---------- steps ----------
 
@@ -44,22 +47,32 @@ async function stepDataBranch({ github, repo, mode }) {
   return item('data-branch', 'Branch factory-data', 'changed', 'created');
 }
 
-async function stepPages({ admin, repo, mode }) {
+// Pages item, plus (ADR-039) a dashboard-domain item once the address is known.
+async function stepPages(ctx) {
+  const { item: pagesItem, url } = await enablePages(ctx);
+  const domain = plan.planDashboardDomain(url);
+  return domain ? [pagesItem, domain] : [pagesItem];
+}
+
+// Returns {item, url}: the Pages report item and the dashboard address when it is known.
+async function enablePages({ pages, repo, mode }) {
   const fix = 'Settings, Pages, Source: GitHub Actions.';
   let site = null;
   try {
-    site = (await admin.request('GET /repos/{owner}/{repo}/pages', repo)).data;
+    site = (await pages.request('GET /repos/{owner}/{repo}/pages', repo)).data;
   } catch (e) {
-    if (![404].includes(status(e))) return item('pages', 'GitHub Pages', 'warn', `could not read the Pages settings (HTTP ${status(e) || 'error'})`, `${NEEDS_ADMIN}: ${fix}`);
+    if (![404].includes(status(e))) return { item: item('pages', 'GitHub Pages', 'warn', `could not read the Pages settings (HTTP ${status(e) || 'error'})`, `${NEEDS_PAGES}: ${fix}`), url: '' };
   }
-  if (site && site.build_type === 'workflow') return item('pages', 'GitHub Pages', 'ok', site.html_url || 'enabled with GitHub Actions', '', site.html_url || '');
-  if (mode === 'check') return item('pages', 'GitHub Pages', 'missing', site ? 'enabled, but not built from GitHub Actions' : 'not enabled', 'Run factory-setup in apply mode, or ' + fix);
+  const known = site && site.html_url ? site.html_url : '';
+  if (site && site.build_type === 'workflow') return { item: item('pages', 'GitHub Pages', 'ok', site.html_url || 'enabled with GitHub Actions', '', site.html_url || ''), url: known };
+  if (mode === 'check') return { item: item('pages', 'GitHub Pages', 'missing', site ? 'enabled, but not built from GitHub Actions' : 'not enabled', 'Run factory-setup in apply mode, or ' + fix), url: known };
   try {
-    if (site) await admin.request('PUT /repos/{owner}/{repo}/pages', { ...repo, build_type: 'workflow' });
-    else await admin.request('POST /repos/{owner}/{repo}/pages', { ...repo, build_type: 'workflow' });
-    return item('pages', 'GitHub Pages', 'changed', 'enabled with GitHub Actions');
+    if (site) await pages.request('PUT /repos/{owner}/{repo}/pages', { ...repo, build_type: 'workflow' });
+    else await pages.request('POST /repos/{owner}/{repo}/pages', { ...repo, build_type: 'workflow' });
+    // A new Pages site starts on the shared address; a custom domain is set later by a person.
+    return { item: item('pages', 'GitHub Pages', 'changed', 'enabled with GitHub Actions'), url: known || `https://${repo.owner.toLowerCase()}.github.io/${repo.repo}/` };
   } catch (e) {
-    return item('pages', 'GitHub Pages', 'warn', `could not enable Pages (HTTP ${status(e) || 'error'}: ${e.message})`, `${NEEDS_ADMIN}: ${fix} Private-repo Pages needs GitHub Team or Enterprise.`);
+    return { item: item('pages', 'GitHub Pages', 'warn', `could not enable Pages (HTTP ${status(e) || 'error'}: ${e.message})`, `${NEEDS_PAGES}: ${fix} Private-repo Pages needs GitHub Team or Enterprise.`), url: known };
   }
 }
 
@@ -188,13 +201,13 @@ async function stepFactoryYml({ github, read, repo, mode, configPath, engineRef,
 
 // ---------- main ----------
 
-async function run({ github, read, admin, repo, env, now = new Date().toISOString() }) {
+async function run({ github, read, admin, pages, repo, env, now = new Date().toISOString() }) {
   const mode = String(env.MODE || 'apply').trim();
   if (!MODES.includes(mode)) throw new Error(`mode must be one of ${MODES.join(', ')}, got "${mode}"`);
   const configPath = env.CONFIG_PATH || 'factory.yml';
   const engineRef = env.ENGINE_REF || 'v1';
   const defaultBranch = (await github.rest.repos.get(repo)).data.default_branch;
-  const ctx = { github, read: read || github, admin: admin || github, repo, mode, env, configPath, engineRef, defaultBranch };
+  const ctx = { github, read: read || github, admin: admin || github, pages: pages || github, repo, mode, env, configPath, engineRef, defaultBranch };
 
   const items = [];
   async function step(id, title, fn) {
@@ -222,7 +235,8 @@ async function main({ github, context, core, getOctokit }) {
     const env = process.env;
     const read = env.READ_TOKEN && getOctokit ? getOctokit(env.READ_TOKEN) : github;
     const admin = env.ADMIN_TOKEN && getOctokit ? getOctokit(env.ADMIN_TOKEN) : github;
-    const report = await run({ github, read, admin, repo: context.repo, env });
+    const pages = env.PAGES_TOKEN && getOctokit ? getOctokit(env.PAGES_TOKEN) : github;
+    const report = await run({ github, read, admin, pages, repo: context.repo, env });
     const summary = plan.renderSummary(report);
     if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, summary + '\n');
     const out = env.REPORT_PATH || path.join(env.RUNNER_TEMP || '.', 'setup-report.json');

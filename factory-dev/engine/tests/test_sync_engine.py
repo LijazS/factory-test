@@ -347,3 +347,33 @@ class SyncFlowTest(unittest.TestCase):
         message, calls = self.run_sync(lambda *a: [attestation()])
         self.assertTrue(message.startswith("later") or message == "", message)
         self.assertIn("extract", calls)
+
+
+class TemplateWorkflowTokenTests(unittest.TestCase):
+    """ADR-038: the template workflow mints an App token for the mirror (the only place that asks for workflows: write)
+    and keeps ENGINE_SYNC_TOKEN as the fallback."""
+
+    @classmethod
+    def setUpClass(cls):
+        import yaml
+        path = ENGINE.parent / "template" / ".github" / "workflows" / "sync-engine.yml"
+        cls.text = path.read_text(encoding="utf-8")
+        cls.job = yaml.safe_load(cls.text)["jobs"]["sync"]
+        cls.steps = {s.get("id"): s for s in cls.job["steps"] if s.get("id")}
+
+    def test_the_app_token_is_scoped_to_the_mirror_with_three_permissions(self):
+        with_ = self.steps["app"]["with"]
+        self.assertTrue(self.steps["app"]["uses"].startswith("actions/create-github-app-token@"))
+        self.assertEqual(with_["repositories"], "factory-engine")
+        asked = {k: v for k, v in with_.items() if k.startswith("permission-")}
+        self.assertEqual(asked, {"permission-contents": "write", "permission-pull-requests": "write", "permission-workflows": "write"})
+
+    def test_the_job_itself_has_no_token_permissions(self):
+        self.assertEqual(self.job["permissions"], {})
+
+    def test_the_fallback_secret_is_kept_and_the_app_token_wins(self):
+        self.assertIn("secrets.ENGINE_SYNC_TOKEN", self.text)
+        self.assertIn('token=${APP_TOKEN:-$PAT_TOKEN}', self.text)
+        self.assertEqual(self.steps["setup"]["env"]["APP_TOKEN"], "${{ steps.app.outputs.token }}")
+        sync_step = [s for s in self.job["steps"] if str(s.get("uses", "")).endswith("/sync-engine@v1")][0]
+        self.assertEqual(sync_step["with"]["token"], "${{ steps.setup.outputs.token }}")

@@ -100,15 +100,32 @@ jobs:
           permission-issues: write
           permission-actions: write
 
+      # ADR-038: Dependabot and code-scanning alerts need their own read permissions. This token only reads alerts of the polled
+      # repos. If the org owner has not approved the new permissions yet the step fails softly and the sensor skips alerts.
+      - name: Create the alerts token
+        id: alerts-app
+        if: env.HAS_APP == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ needs.resolve.outputs.repos }}
+          permission-security-events: read
+          permission-vulnerability-alerts: read
+
       # The App tokens when there are any, else GITHUB_TOKEN.
       - name: Pick the tokens
         id: token
         env:
           READ_APP: ${{ steps.read-app.outputs.token }}
           WRITE_APP: ${{ steps.write-app.outputs.token }}
+          ALERTS_APP: ${{ steps.alerts-app.outputs.token }}
           FALLBACK: ${{ github.token }}
         run: |
           echo "read=${READ_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+          echo "alerts=${ALERTS_APP:-${READ_APP:-$FALLBACK}}" >> "$GITHUB_OUTPUT"
           echo "write=${WRITE_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
@@ -131,6 +148,7 @@ jobs:
         env:
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
           READ_TOKEN: ${{ steps.token.outputs.read }}
+          ALERTS_TOKEN: ${{ steps.token.outputs.alerts }}
           INTAKE_WORKFLOW: ${{ inputs.intake_workflow }}
           FACTORY_STOP: ${{ vars.FACTORY_STOP }}
         with:
