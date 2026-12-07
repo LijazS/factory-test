@@ -1,3 +1,8 @@
 # Gate 1: only spec approvers can approve a spec pull request.
 # Replace OWNER/spec-approvers with your team, then turn on "Require review from Code Owners" in branch protection.
 /specs/ @OWNER/spec-approvers
+
+# Pen-test authorization and scope: the security team must review changes to these, so a pen test cannot widen its own scope or
+# pick its own approvers. Replace OWNER/security with your team (the same one as pentest.approved_by in factory.yml).
+/security/ @OWNER/security
+/factory.yml @OWNER/security

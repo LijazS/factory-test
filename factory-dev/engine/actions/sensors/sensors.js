@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { applyStatus, parseMeta, isStatusComment, labelSpec } = require('../set-status/set_status.js');
+const { applyStatus, parseMeta, trustedBodyMeta, isStatusComment, labelSpec } = require('../set-status/set_status.js');
 const sync = require('../../bundles/vuln-scan/sync.js');
 
 const SENSOR_LABEL = 'source:sensor';
@@ -172,7 +172,7 @@ async function listSensorIssues(github, repo) {
   const issues = await github.paginate(github.rest.issues.listForRepo, { ...repo, labels: `${SENSOR_LABEL},type:bug`, state: 'open', per_page: 100 });
   return issues
     .filter((i) => !i.pull_request)
-    .map((i) => ({ number: i.number, body: i.body || '', labels: (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name)), meta: parseMeta(i.body) }))
+    .map((i) => ({ number: i.number, body: i.body || '', labels: (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name)), meta: trustedBodyMeta(i) }))
     .filter((i) => i.meta.sensor === 'failed-runs');
 }
 

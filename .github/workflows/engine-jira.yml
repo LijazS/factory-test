@@ -61,11 +61,7 @@ jobs:
       group: factory-jira       # one at a time, so a repeated dispatch for the same key finds the first issue
       cancel-in-progress: false
     env:
-      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
-      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
-      JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
-      JIRA_USER: ${{ secrets.JIRA_USER }}
-      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     steps:
       - name: Work out the token scope
         id: scope
@@ -73,11 +69,11 @@ jobs:
 
       - name: Create the App token
         id: app-token
-        if: env.FACTORY_APP_ID != ''
+        if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ env.FACTORY_APP_ID }}
-          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ steps.scope.outputs.repositories }}
           permission-issues: write
@@ -106,6 +102,9 @@ jobs:
           JIRA_PAYLOAD: ${{ inputs.payload }}
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
           INTAKE_WORKFLOW: ${{ inputs.intake_workflow }}
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_USER: ${{ secrets.JIRA_USER }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
         with:
           github-token: ${{ steps.token.outputs.value }}
           script: |

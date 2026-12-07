@@ -27,6 +27,8 @@ policies:
     - ".github/**"
     - "factory-dev/engine/actions/**"
     - "factory-dev/engine/runtime/**"
+    - "factory-dev/engine/bundles/**"     # bundle checks run as engine code after the agent
+    - "factory-dev/scripts/**"
     - "**/.env*"
     - "**/*.pem"
   limits:

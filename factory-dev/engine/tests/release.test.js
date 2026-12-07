@@ -164,7 +164,7 @@ function fakeGitHub({ issues, comments = {}, approvals = [], tagExists = false, 
   return { github, calls, fileAt, data };
 }
 
-const raw = (number, labels, body = '') => ({ number, title: `Item ${number}`, html_url: `https://github.com/${FACTORY}/issues/${number}`, state: 'open', body,
+const raw = (number, labels, body = '') => ({ number, title: `Item ${number}`, html_url: `https://github.com/${FACTORY}/issues/${number}`, state: 'open', body, user: { type: 'Bot' },
   labels: labels.map((name) => ({ name })) });
 const statusComment = (meta) => ({ id: 9, user: { type: 'Bot' }, body: `<!-- factory:status -->\n| | |\n\n<!-- factory:meta ${JSON.stringify(meta)} -->` });
 const core = () => {

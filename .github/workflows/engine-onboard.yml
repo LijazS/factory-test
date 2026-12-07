@@ -124,8 +124,7 @@ jobs:
       group: factory-onboard-${{ inputs.repo }}
       cancel-in-progress: false
     env:
-      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
-      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
       TARGET: ${{ inputs.repo }}
       APP: ${{ needs.resolve.outputs.app }}
     steps:
@@ -136,11 +135,11 @@ jobs:
       # ADR-031: one token that only reads the repo, one that writes the factory repo (factory-data).
       - name: Create the read token
         id: read-app
-        if: env.FACTORY_APP_ID != ''
+        if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ env.FACTORY_APP_ID }}
-          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           owner: ${{ needs.resolve.outputs.owner }}
           repositories: ${{ needs.resolve.outputs.short }}
           permission-contents: read
@@ -148,11 +147,11 @@ jobs:
 
       - name: Create the write token
         id: write-app
-        if: env.FACTORY_APP_ID != ''
+        if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ env.FACTORY_APP_ID }}
-          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ steps.scope.outputs.repositories }}
           permission-contents: write

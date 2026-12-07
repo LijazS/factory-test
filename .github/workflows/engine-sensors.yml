@@ -69,8 +69,7 @@ jobs:
       group: factory-sensors
       cancel-in-progress: false
     env:
-      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
-      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     steps:
       - name: Work out the token scope
         id: scope
@@ -79,22 +78,22 @@ jobs:
       # ADR-031: one token that only reads the polled repos, one that writes the factory repo.
       - name: Create the read token
         id: read-app
-        if: env.FACTORY_APP_ID != ''
+        if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ env.FACTORY_APP_ID }}
-          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ needs.resolve.outputs.repos }}
           permission-actions: read
 
       - name: Create the write token
         id: write-app
-        if: env.FACTORY_APP_ID != ''
+        if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ env.FACTORY_APP_ID }}
-          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ steps.scope.outputs.repositories }}
           permission-contents: write
@@ -132,7 +131,6 @@ jobs:
         env:
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
           READ_TOKEN: ${{ steps.token.outputs.read }}
-          HAS_APP: ${{ env.FACTORY_APP_ID != '' }}
           INTAKE_WORKFLOW: ${{ inputs.intake_workflow }}
           FACTORY_STOP: ${{ vars.FACTORY_STOP }}
         with:

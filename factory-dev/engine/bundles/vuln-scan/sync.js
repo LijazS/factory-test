@@ -5,7 +5,7 @@
 
 const fs = require('fs');
 const { writeData } = require('../../actions/record-activity/record_activity.js');
-const { applyStatus, parseMeta } = require('../../actions/set-status/set_status.js');
+const { applyStatus, trustedBodyMeta } = require('../../actions/set-status/set_status.js');
 
 const BRANCH = 'factory-data';
 const INDEX_PATH = 'findings/index.json';
@@ -158,7 +158,7 @@ async function readIndex(github, repo, indexPath = INDEX_PATH) {
 async function listVulnIssues(github, repo, label = 'type:vuln') {
   const issues = await github.paginate(github.rest.issues.listForRepo, { ...repo, labels: label, state: 'all', per_page: 100 });
   return issues.filter((i) => !i.pull_request).map((i) => {
-    const meta = parseMeta(i.body);
+    const meta = trustedBodyMeta(i); // an issue not opened by a Bot has no trusted meta, so it never matches a finding
     return { number: i.number, state: i.state, repo: meta.repo, fingerprints: Array.isArray(meta.fingerprints) ? meta.fingerprints : [] };
   });
 }

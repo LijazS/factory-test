@@ -245,11 +245,7 @@ jobs:
       matrix:
         target: ${{ fromJSON(needs.resolve.outputs.targets) }}
     env:
-      JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
-      JIRA_USER: ${{ secrets.JIRA_USER }}
-      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
-      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
-      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     # Leg 0 keeps the shared group (intake and spec use it too); the other legs need their own so they do not queue behind it.
     concurrency:
       group: factory-item-${{ needs.resolve.outputs.issue }}${{ matrix.target.index != 0 && format('-{0}', matrix.target.index) || '' }}
@@ -275,11 +271,11 @@ jobs:
 
       - name: Create the App token
         id: app-token
-        if: env.FACTORY_APP_ID != ''
+        if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ env.FACTORY_APP_ID }}
-          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ steps.scope.outputs.repositories }}
           permission-contents: write
@@ -301,6 +297,14 @@ jobs:
           ref: ${{ needs.resolve.outputs.base }}
           fetch-depth: 0
           persist-credentials: false
+
+      # Copy the engine out of the workspace while it is still the default branch. Everything that runs after the
+      # agent (the bundle runner, its checks, publish, status, receipts) loads engine code from this copy, never from
+      # the workspace, which the agent can write.
+      - name: Stage the trusted engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine"
+          cp -R "$GITHUB_WORKSPACE/factory-dev/engine/." "$RUNNER_TEMP/engine/"
 
       - name: Check permission
         if: inputs.requested_by != ''
@@ -337,7 +341,6 @@ jobs:
           MULTI: ${{ needs.resolve.outputs.multi }}
           TARGET_JSON: ${{ toJSON(matrix.target) }}
           IS_CURRENT: ${{ steps.scope.outputs.current }}
-          HAS_APP: ${{ env.FACTORY_APP_ID != '' }}
         with:
           github-token: ${{ steps.token.outputs.token }}
           script: |
@@ -485,13 +488,19 @@ jobs:
 
       - name: Report a clean stop
         if: steps.prepare.outcome == 'success' && steps.prepare.outputs.proceed != 'true' && steps.prepare.outputs.stop_message != ''
-        uses: ./factory-dev/engine/actions/set-status
+        uses: actions/github-script@v7
+        env:
+          ISSUE: ${{ needs.resolve.outputs.issue }}
+          STAGE: ${{ steps.prepare.outputs.stop_stage }}
+          MESSAGE: ${{ steps.prepare.outputs.stop_message }}
+          LABELS: ${{ steps.prepare.outputs.stop_labels }}
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_USER: ${{ secrets.JIRA_USER }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
         with:
-          issue: ${{ needs.resolve.outputs.issue }}
-          stage: ${{ steps.prepare.outputs.stop_stage }}
-          message: ${{ steps.prepare.outputs.stop_message }}
-          labels: ${{ steps.prepare.outputs.stop_labels }}
           github-token: ${{ steps.token.outputs.token }}
+          script: |
+            await require(process.env.RUNNER_TEMP + '/engine/actions/set-status/set_status.js').main({ github, context, core });
 
       # A repo other than this one: its checkout is the workspace of the bundle, and the spec is copied in (never published).
       - name: Check out the target repo
@@ -522,12 +531,18 @@ jobs:
 
       - name: Set status
         if: steps.prepare.outputs.proceed == 'true'
-        uses: ./factory-dev/engine/actions/set-status
+        uses: actions/github-script@v7
+        env:
+          ISSUE: ${{ needs.resolve.outputs.issue }}
+          STAGE: building
+          MESSAGE: ${{ inputs.mode == 'revise' && 'The agent is revising the pull request.' || 'The agent is building the change.' }}
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_USER: ${{ secrets.JIRA_USER }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
         with:
-          issue: ${{ needs.resolve.outputs.issue }}
-          stage: building
-          message: ${{ inputs.mode == 'revise' && 'The agent is revising the pull request.' || 'The agent is building the change.' }}
           github-token: ${{ steps.token.outputs.token }}
+          script: |
+            await require(process.env.RUNNER_TEMP + '/engine/actions/set-status/set_status.js').main({ github, context, core });
 
       - name: Set up Node
         if: steps.prepare.outputs.proceed == 'true'
@@ -542,32 +557,38 @@ jobs:
       - name: Run build bundle
         id: bundle
         if: steps.prepare.outputs.proceed == 'true'
-        uses: ./factory-dev/engine/actions/bundle-runner
+        # Runs the staged engine copy, not the workspace copy. Only the allowlisted environment reaches the agent and the checks.
         env:
           # The claude-code adapter reads the key from the environment.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        with:
-          bundle: ${{ steps.prepare.outputs.bundle }}
-          input-json: ${{ runner.temp }}/build-input.json
-          workspace: ${{ steps.scope.outputs.workspace }}
+          BUNDLE: ${{ steps.prepare.outputs.bundle }}
+          INPUT_PATH: ${{ runner.temp }}/build-input.json
+          WORKSPACE: ${{ steps.scope.outputs.workspace }}
+          ENGINE_PATH: ${{ runner.temp }}/engine   # the staged, trusted engine copy, never the workspace
+        run: |
+          pip install --quiet pyyaml jsonschema
+          python3 "$RUNNER_TEMP/engine/actions/bundle-runner/runner.py"
 
       # More than one target, or shadow mode: the pull request is a draft (the reconciler marks a set ready when all is green).
       - name: Open or update the pull request
         id: publish
         if: steps.prepare.outputs.proceed == 'true' && steps.bundle.outputs.status == 'success'
-        uses: ./factory-dev/engine/actions/publish
+        uses: actions/github-script@v7
+        env:
+          RESULT: ${{ steps.bundle.outputs.result_path }}
+          KIND: code-pr
+          ISSUE: ${{ needs.resolve.outputs.issue }}
+          TITLE: ${{ steps.prepare.outputs.title }}
+          DRAFT: ${{ steps.config.outputs.policy_mode == 'shadow' || needs.resolve.outputs.multi == 'true' }}
+          PARENT_SHA: ${{ steps.parent.outputs.sha }}
+          SLUG: ${{ steps.prepare.outputs.slug }}
+          TYPE: ${{ steps.prepare.outputs.type }}
+          REPO: ${{ matrix.target.name }}
+          WORKSPACE: ${{ steps.scope.outputs.workspace }}
         with:
-          result: ${{ steps.bundle.outputs.result_path }}
-          kind: code-pr
-          issue: ${{ needs.resolve.outputs.issue }}
-          title: ${{ steps.prepare.outputs.title }}
-          type: ${{ steps.prepare.outputs.type }}
-          slug: ${{ steps.prepare.outputs.slug }}
-          parent-sha: ${{ steps.parent.outputs.sha }}
-          draft: ${{ steps.config.outputs.policy_mode == 'shadow' || needs.resolve.outputs.multi == 'true' }}
-          repo: ${{ matrix.target.name }}
-          workspace: ${{ steps.scope.outputs.workspace }}
-          token: ${{ steps.token.outputs.token }}
+          github-token: ${{ steps.token.outputs.token }}
+          script: |
+            await require(process.env.RUNNER_TEMP + '/engine/actions/publish/publish.js').main({ github, context, core });
 
       # A finished leg leaves pr-<index>.json for the link job, which sets the final status.
       # A leg whose bundle did not finish says why in the status comment now.
@@ -647,47 +668,71 @@ jobs:
       - name: Record the receipt
         if: steps.leg.outputs.receipt != ''
         continue-on-error: true
-        uses: ./factory-dev/engine/actions/record-activity
+        uses: actions/github-script@v7
+        env:
+          EVENT: pr-opened
+          ISSUE: ${{ needs.resolve.outputs.issue }}
+          ACTOR: ${{ github.actor }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DETAIL: ${{ format('{0}#{1}', matrix.target.name, steps.publish.outputs.pr_number) }}
+          RECEIPT: ${{ steps.leg.outputs.receipt }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
         with:
-          event: pr-opened
-          issue: ${{ needs.resolve.outputs.issue }}
-          detail: ${{ format('{0}#{1}', matrix.target.name, steps.publish.outputs.pr_number) }}
-          receipt: ${{ steps.leg.outputs.receipt }}
-          repo: ${{ github.repository }}
-          token: ${{ steps.token.outputs.token }}
+          github-token: ${{ steps.token.outputs.token }}
+          script: |
+            await require(process.env.RUNNER_TEMP + '/engine/actions/record-activity/record_activity.js').main({ github, context, core });
 
       - name: Report a bundle that did not finish
         if: steps.leg.outputs.blocked == 'true'
-        uses: ./factory-dev/engine/actions/set-status
+        uses: actions/github-script@v7
+        env:
+          ISSUE: ${{ needs.resolve.outputs.issue }}
+          STAGE: building
+          MESSAGE: ${{ steps.leg.outputs.message }}
+          LABELS: stage:needs-human
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_USER: ${{ secrets.JIRA_USER }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
         with:
-          issue: ${{ needs.resolve.outputs.issue }}
-          stage: building
-          message: ${{ steps.leg.outputs.message }}
-          labels: stage:needs-human
           github-token: ${{ steps.token.outputs.token }}
+          script: |
+            await require(process.env.RUNNER_TEMP + '/engine/actions/set-status/set_status.js').main({ github, context, core });
 
       # The publish step fails with a plain reason in the run log (no changes, branch moved ...).
       - name: Report a publish failure
         if: failure() && steps.publish.outcome == 'failure'
-        uses: ./factory-dev/engine/actions/set-status
+        uses: actions/github-script@v7
+        env:
+          ISSUE: ${{ needs.resolve.outputs.issue }}
+          STAGE: building
+          MESSAGE: "${{ needs.resolve.outputs.multi == 'true' && format('{0}: ', matrix.target.name) || '' }}The build finished but the pull request could not be published (for example no changes, or the branch moved). See the run link for the reason."
+          LABELS: stage:needs-human
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_USER: ${{ secrets.JIRA_USER }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
         with:
-          issue: ${{ needs.resolve.outputs.issue }}
-          stage: building
-          message: "${{ needs.resolve.outputs.multi == 'true' && format('{0}: ', matrix.target.name) || '' }}The build finished but the pull request could not be published (for example no changes, or the branch moved). See the run link for the reason."
-          labels: stage:needs-human
           github-token: ${{ steps.token.outputs.token }}
+          script: |
+            await require(process.env.RUNNER_TEMP + '/engine/actions/set-status/set_status.js').main({ github, context, core });
 
       # The runner normally reports problems through the result. This covers a crash.
       # steps.config succeeds only after the permission check passed, so strangers cannot trigger it.
       - name: Report a crashed run
         if: failure() && steps.config.outcome == 'success' && steps.publish.outcome != 'failure'
-        uses: ./factory-dev/engine/actions/set-status
+        uses: actions/github-script@v7
+        env:
+          ISSUE: ${{ needs.resolve.outputs.issue }}
+          STAGE: building
+          MESSAGE: "${{ needs.resolve.outputs.multi == 'true' && format('{0}: ', matrix.target.name) || '' }}The build run crashed before it finished. See the run link for details."
+          LABELS: stage:needs-human
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_USER: ${{ secrets.JIRA_USER }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
         with:
-          issue: ${{ needs.resolve.outputs.issue }}
-          stage: building
-          message: "${{ needs.resolve.outputs.multi == 'true' && format('{0}: ', matrix.target.name) || '' }}The build run crashed before it finished. See the run link for details."
-          labels: stage:needs-human
           github-token: ${{ steps.token.outputs.token }}
+          script: |
+            await require(process.env.RUNNER_TEMP + '/engine/actions/set-status/set_status.js').main({ github, context, core });
 
       - name: Upload the leg result
         if: always()
@@ -718,11 +763,7 @@ jobs:
       pull-requests: write
       issues: write
     env:
-      JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
-      JIRA_USER: ${{ secrets.JIRA_USER }}
-      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
-      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
-      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     steps:
       - name: Work out the token scope
         id: scope
@@ -734,11 +775,11 @@ jobs:
 
       - name: Create the App token
         id: app-token
-        if: env.FACTORY_APP_ID != ''
+        if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ env.FACTORY_APP_ID }}
-          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ steps.scope.outputs.repositories }}
           permission-pull-requests: write
@@ -783,6 +824,10 @@ jobs:
       - name: Set final status
         if: steps.link.outputs.stage != ''
         uses: ./factory-dev/engine/actions/set-status
+        env:
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_USER: ${{ secrets.JIRA_USER }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
         with:
           issue: ${{ needs.resolve.outputs.issue }}
           stage: ${{ steps.link.outputs.stage }}

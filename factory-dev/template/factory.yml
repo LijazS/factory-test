@@ -49,6 +49,7 @@ runners:
 #     summarise: false             # true asks for a model summary in the release notes (not built yet: the notes only say so)
 
 # pentest:                         # pen tests (CONTRACTS.md sections 23 to 25): run only with a merged security/pentest-authorization.md
+#   approved_by: OWNER/security      # required: the GitHub team (org/slug) that must approve the authorization file; only this file names it
 #   scope:
 #     hosts: [staging.example.com, api.staging.example.com]   # host names the authorization may list; anything else is refused
 #     allow_extra: [api.anthropic.com]                        # also reachable while egress is locked (the model endpoint)

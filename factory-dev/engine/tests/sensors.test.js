@@ -18,7 +18,7 @@ const run = (file, conclusion, o = {}) => {
     head_commit: { message: 'Fix the thing\n\nlong text' }, html_url: `https://example.test/runs/${id}`, created_at: mins(30), updated_at: mins(o.ago || 20), ...o,
   };
 };
-const issue = (number, meta, o = {}) => ({ number, body: `body\n<!-- factory:meta ${JSON.stringify({ sensor: 'failed-runs', repo: REPO, workflow: 'ci.yml', run_id: 1, head_sha: 'old', ...meta })} -->`, labels: ['type:bug', 'source:sensor', 'stage:intake'], ...o });
+const issue = (number, meta, o = {}) => ({ number, user: { type: 'Bot' }, body: `body\n<!-- factory:meta ${JSON.stringify({ sensor: 'failed-runs', repo: REPO, workflow: 'ci.yml', run_id: 1, head_sha: 'old', ...meta })} -->`, labels: ['type:bug', 'source:sensor', 'stage:intake'], ...o });
 const withMeta = (i) => ({ ...i, meta: parseMeta(i.body) });
 const plan = (runs, issues = []) => s.planFailedRuns({ runs, issues: issues.map(withMeta), now: NOW });
 const kinds = (actions) => actions.map((a) => `${a.type}:${a.workflow}`);

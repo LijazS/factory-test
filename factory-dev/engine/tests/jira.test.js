@@ -136,13 +136,21 @@ test('run creates the issue with labels, status meta and starts intake; the Jira
 
 test('run finds an existing issue by jira_key (also a closed one) and does nothing', async () => {
   const body = j.renderIssue(j.validatePayload(payload())).body;
-  const { st, github } = fakeGithub([{ number: 9, state: 'closed', body, labels: [] }]);
+  const { st, github } = fakeGithub([{ number: 9, state: 'closed', body, labels: [], user: { type: 'Bot' } }]);
   const res = await j.run({ github, repo: REPO, payload: payload(), config: {}, intakeWorkflow: 'factory-intake.yml', core: core() });
   assert.deepStrictEqual(res, { created: false, number: 9 });
   assert.strictEqual(st.issues.length, 1);
   assert.strictEqual(st.dispatched.length, 0);
   const other = await j.run({ github, repo: REPO, payload: payload({ key: 'ABC-13' }), config: {}, intakeWorkflow: 'factory-intake.yml', core: core(), deps: { env: {} } });
   assert.strictEqual(other.created, true);
+});
+
+test('run ignores an issue whose jira_key meta was written by a person, not a Bot', async () => {
+  const body = j.renderIssue(j.validatePayload(payload())).body;
+  const { st, github } = fakeGithub([{ number: 9, state: 'open', body, labels: [], user: { type: 'User' } }]);
+  const res = await j.run({ github, repo: REPO, payload: payload(), config: {}, intakeWorkflow: 'factory-intake.yml', core: core(), deps: { env: {} } });
+  assert.strictEqual(res.created, true);
+  assert.strictEqual(st.issues.length, 2);
 });
 
 test('run in paused mode takes nothing in; a bad payload fails through main', async () => {

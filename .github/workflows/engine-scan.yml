@@ -148,8 +148,7 @@ jobs:
       group: factory-scan-${{ matrix.target.name }}
       cancel-in-progress: false
     env:
-      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
-      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
       SCANNERS: ${{ needs.resolve.outputs.scanners }}
       TARGET: ${{ matrix.target.name }}
     steps:
@@ -160,22 +159,22 @@ jobs:
       # ADR-031: one token that only reads the scanned repo, one that writes the factory repo (issues, factory-data).
       - name: Create the read token
         id: read-app
-        if: env.FACTORY_APP_ID != ''
+        if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ env.FACTORY_APP_ID }}
-          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           owner: ${{ matrix.target.owner }}
           repositories: ${{ matrix.target.short }}
           permission-contents: read
 
       - name: Create the write token
         id: write-app
-        if: env.FACTORY_APP_ID != ''
+        if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v1
         with:
-          app-id: ${{ env.FACTORY_APP_ID }}
-          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ steps.scope.outputs.repositories }}
           permission-contents: write

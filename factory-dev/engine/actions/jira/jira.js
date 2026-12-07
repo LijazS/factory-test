@@ -4,7 +4,7 @@
 // Everything in the payload is untrusted text: it is validated, length-limited and neutralised before it goes into an issue.
 // validatePayload and renderIssue are pure (unit-tested); run() is the I/O shell.
 
-const { applyStatus, parseMeta, JIRA_KEY_RE } = require('../set-status/set_status.js');
+const { applyStatus, trustedBodyMeta, JIRA_KEY_RE } = require('../set-status/set_status.js');
 const { dispatchIntake, renderMeta } = require('../../bundles/vuln-scan/sync.js');
 
 const JIRA_LABEL = 'source:jira';
@@ -92,7 +92,7 @@ function renderIssue(v) {
 // The GitHub issue made from this Jira key (any state), or null.
 async function findIssue(github, repo, key) {
   const issues = await github.paginate(github.rest.issues.listForRepo, { ...repo, labels: JIRA_LABEL, state: 'all', per_page: 100 });
-  const hit = issues.find((i) => !i.pull_request && parseMeta(i.body).jira_key === key);
+  const hit = issues.find((i) => !i.pull_request && trustedBodyMeta(i).jira_key === key);
   return hit ? hit.number : null;
 }
 

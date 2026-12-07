@@ -6,6 +6,13 @@ Headings: Added, Changed, Fixed, Breaking, Permission changes, Template changes 
 
 ## [Unreleased]
 
+### Security (review findings 1 to 4)
+- Workflows no longer put `FACTORY_APP_PRIVATE_KEY` or `JIRA_*` in job `env`; the key is passed only to the token step, `JIRA_*` only to status steps, and `HAS_APP` says whether the App is set up.
+- `bundle-runner` gives the adapter and the checks an allowlisted environment (model credentials for the adapter only, `runtime.env` for extra names); no `GITHUB_TOKEN`, `ACTIONS_*` or secrets.
+- Agent workflows copy the engine to `$RUNNER_TEMP/engine` before the agent runs and run the runner, publish, status and receipt code from there. Dogfood `never_edit` now covers `factory-dev/engine/bundles/**` and `factory-dev/scripts/**`.
+- `engine-verify.yml` is split into `prepare`, `test` (no token, no secrets) and `report`.
+- `id-token: write` removed from `engine-spec.yml` and `engine-review.yml` (re-enable only for Bedrock through OIDC).
+
 ### Added
 
 - Config and base: `factory.yml` schema with validation, `labels.json`, `load-config` and `set-status` actions (Phase 0).
@@ -32,10 +39,13 @@ None.
 
 - Status comments are only trusted when a bot wrote them, so a pasted marker cannot change stored state (Phase 0).
 - App fields in `factory.yml` are now validated; they had been ignored by the schema (Phase 6).
+- Security review: intake output is filtered by an allowlist (no `type:vuln`, `type:pentest`, `source:*` or stage overlays from a person's issue); issue-body meta (fingerprint, `jira_key`, sensor data) is trusted only for Bot-opened issues.
+- Security review: the pen-test approving team comes from `pentest.approved_by` in `factory.yml`, not from the file being approved; the egress lock allows no DNS (hosts are pinned in `/etc/hosts`), no longer allows `github.com` or `api.github.com`, and the App private key is out of the pen-test job env; `sync-engine` verifies the release's build attestation and refuses an unattested release unless `allow_unattested` is set.
 
 ### Breaking
 
-None.
+- A pen test now needs `pentest.approved_by` (an `org/slug`) in `factory.yml`. The `approved_by` line in `security/pentest-authorization.md` is optional and must match it.
+- `sync-engine` refuses a release without a readable build attestation unless it is run with `allow_unattested: true`.
 
 ### Permission changes
 
@@ -43,4 +53,4 @@ None. The first release asks for the GitHub App permissions in `github-app/permi
 
 ### Template changes
 
-- First template: `factory.yml`, thin caller workflows, issue templates, CODEOWNERS, runners guide, pentest authorization file, and the `sync-engine` workflow.
+- First template: `factory.yml`, thin caller workflows, issue templates, CODEOWNERS (specs, plus `/security/` and `/factory.yml` for the security team), runners guide, pentest authorization file, and the `sync-engine` workflow (input `allow_unattested`).

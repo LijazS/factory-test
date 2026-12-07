@@ -4,6 +4,8 @@ Problems, workarounds and doubts found while building. Newest first. Close an it
 
 | # | Date | Phase | Issue | Impact | Status | Resolution / link |
 |---|---|---|---|---|---|---|
+| 47 | 2026-12-08 | 7 | Bundle resolution still prefers a `bundles/<name>` override in the workspace; in revise mode that's the PR branch. Dogfood denies `factory-dev/engine/bundles/**`, client factories don't by default | An agent could plant a bundle override that runs on the next revise | Open | Resolve overrides only from the default-branch checkout; add `bundles/**` to template never_edit |
+| 46 | 2026-12-08 | 7 | Hidden tests travel as a one-day run artifact in verify | Anyone with read access to the factory repo can download them that day | Open | Encrypt the artifact or run prepare+test in one job without tokens via a read-only deploy key |
 | 45 | 2026-12-08 | 7 | Dashboard shares the `<org>.github.io` origin with every Pages site in the org (CSP 'self', helper origin check, sessionStorage) | Another Pages site in the org could script against the dashboard origin | Open | Give the dashboard a custom domain |
 | 44 | 2026-12-08 | 7 | Private engine mirrors: client workflows fetch the engine at run time; default token can't read another private repo | Engine fetch fails for private mirrors | Open | Owner decides: App token with contents:read on the mirror, or public engine |
 | 43 | 2026-12-08 | 7 | Setup needs `administration`/`pages`, stop/resume needs `variables`, sync-engine needs `workflows` — none in the App manifest; setup and sync use optional PAT secrets instead | Breaking permission changes if added | Open | Owner decides per the permission-change SOP |

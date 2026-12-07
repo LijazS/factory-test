@@ -413,7 +413,7 @@ test('run: a failed scan dispatch is logged and the item still finishes', async 
 const FINGERPRINT = '4be1c07a9d3f5826';
 const rerunDispatches = (gh) => gh.writes().filter((w) => w.method === 'POST' && w.path.endsWith('/actions/workflows/factory-pentest.yml/dispatches'));
 const pentestFixture = (labels = ['type:pentest', 'stage:code-review', 'app:shop'], body = `PoC\n\n<!-- factory:meta {"fingerprint":"${FINGERPRINT}"} -->`) => fakeGitHub({
-  issues: [{ ...rawIssue(3, labels), body }],
+  issues: [{ ...rawIssue(3, labels), body, user: { type: 'Bot' } }],
   comments: { 3: [statusComment({ prs: ['acme/web#1'] })] },
   pulls: { 'acme/web#1': rawPr({ state: 'closed', merged: true, draft: false, merge_commit_sha: 'a1' }) },
 });
@@ -440,6 +440,18 @@ test('run: no rerun for paused mode, dry runs, other types or items that are not
   const deploying = pentestFixture();
   await r.run({ env: env({ CONFIG_JSON: JSON.stringify(withVersionUrl(cfg())) }), fetchImpl: deploying.fetchImpl, now: NOW, log: () => {} });
   assert.strictEqual(rerunDispatches(deploying).length, 0);
+});
+
+test('run: a pen-test issue opened by a person does not trigger a rerun from its body meta', async () => {
+  const gh = fakeGitHub({
+    issues: [{ ...rawIssue(3, ['type:pentest', 'stage:code-review', 'app:shop']), body: `x\n<!-- factory:meta {"fingerprint":"${FINGERPRINT}"} -->`, user: { type: 'User' } }],
+    comments: { 3: [statusComment({ prs: ['acme/web#1'] })] },
+    pulls: { 'acme/web#1': rawPr({ state: 'closed', merged: true, draft: false, merge_commit_sha: 'a1' }) },
+  });
+  const lines = [];
+  const res = await r.run({ env: env(), fetchImpl: gh.fetchImpl, now: NOW, log: (l) => lines.push(l) });
+  assert.strictEqual(res.failures, 0);
+  assert.strictEqual(rerunDispatches(gh).length, 0);
 });
 
 test('run: a pen-test item without a fingerprint is released with a warning and no rerun', async () => {

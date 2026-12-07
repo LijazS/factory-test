@@ -203,11 +203,19 @@ test('run: opens one issue with labels, stores its number in the written index',
 
 test('run: an open issue that already carries the meta is reused, not duplicated', async () => {
   const body = s.renderBody({ members: [finding('aa')], repo: REPO });
-  const gh = fakeGitHub({ issues: [{ number: 7, state: 'open', body, labels: ['type:vuln'] }] });
+  const gh = fakeGitHub({ issues: [{ number: 7, state: 'open', body, labels: ['type:vuln'], user: { type: 'Bot' } }] });
   const result = await s.run({ github: gh.github, repo: { owner: 'acme', repo: 'factory' }, config: config(), scan: scan([finding('aa')]),
     now: T2, core: logger(), deps: { writeData: async (a) => { await a.build(async () => null); } } });
   assert.strictEqual(result.opened, 0);
   assert.ok(!gh.calls.some((c) => c[0] === 'create'));
+});
+
+test('run: an issue with the meta that a person wrote is not reused', async () => {
+  const body = s.renderBody({ members: [finding('aa')], repo: REPO });
+  const gh = fakeGitHub({ issues: [{ number: 7, state: 'open', body, labels: ['type:vuln'], user: { type: 'User' } }] });
+  const result = await s.run({ github: gh.github, repo: { owner: 'acme', repo: 'factory' }, config: config(), scan: scan([finding('aa')]),
+    now: T2, core: logger(), deps: { writeData: async (a) => { await a.build(async () => null); } } });
+  assert.strictEqual(result.opened, 1);
 });
 
 test('run: a fixed group gets a comment, stage released through set-status, and is closed', async () => {

@@ -281,3 +281,11 @@ test('main fails on an unknown stage label in labels input', async () => {
   assert.strictEqual(f.failures.length, 1);
   assert.strictEqual(named(f.calls, 'createComment').length, 0);
 });
+
+test('trustedBodyMeta reads the issue body meta only for a Bot author', () => {
+  const body = 'text\n<!-- factory:meta {"fingerprint":"abc"} -->';
+  assert.deepStrictEqual(s.trustedBodyMeta({ body, user: { type: 'Bot' } }), { fingerprint: 'abc' });
+  assert.deepStrictEqual(s.trustedBodyMeta({ body, user: { type: 'User' } }), {});
+  assert.deepStrictEqual(s.trustedBodyMeta({ body }), {});
+  assert.deepStrictEqual(s.trustedBodyMeta(null), {});
+});
