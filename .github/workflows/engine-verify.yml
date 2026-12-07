@@ -311,6 +311,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/engine"
           cp -R "$GITHUB_WORKSPACE/factory-dev/engine/." "$RUNNER_TEMP/engine/"
+          # Client bundle overrides come only from this copy of the default branch, never from the workspace.
+          mkdir -p "$RUNNER_TEMP/overrides"
+          if [ -d "$GITHUB_WORKSPACE/bundles" ]; then
+            cp -R "$GITHUB_WORKSPACE/bundles/." "$RUNNER_TEMP/overrides/"
+          fi
 
       - name: Download the result
         if: needs.test.result != 'skipped'

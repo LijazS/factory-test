@@ -11,6 +11,9 @@ inputs:
   engine-path:
     description: Engine folder. Empty means the engine this action belongs to.
     default: ""
+  overrides-path:
+    description: Trusted folder of bundle overrides (a staged copy of the factory repo bundles/ from the default branch). Empty means no overrides. Never the workspace.
+    default: ""
   workspace:
     description: Folder the bundle works in.
     default: ${{ github.workspace }}
@@ -46,6 +49,7 @@ runs:
         BUNDLE: ${{ inputs.bundle }}
         INPUT_PATH: ${{ inputs.input-json }}
         ENGINE_PATH: ${{ inputs.engine-path }}
+        OVERRIDES_PATH: ${{ inputs.overrides-path }}
         WORKSPACE: ${{ inputs.workspace }}
         MODEL: ${{ inputs.model }}
       run: python3 "$GITHUB_ACTION_PATH/runner.py"

@@ -122,27 +122,39 @@ class SchemaTest(unittest.TestCase):
 
 
 class ResolveTest(RunnerTestCase):
+    def setUp(self):
+        super().setUp()
+        self.overrides = self.workspace.parent / "overrides"
+        self.overrides.mkdir(exist_ok=True)
+
     def test_engine_copy_used_without_override(self):
         self.engine_bundle(manifest())
-        found = runner.resolve_bundle("core/demo@1", self.workspace, self.engine)
+        found = runner.resolve_bundle("core/demo@1", self.overrides, self.engine)
         self.assertEqual(found, self.engine / "bundles" / "demo")
 
-    def test_override_wins_when_major_matches(self):
+    def test_overrides_path_override_is_used(self):
         self.engine_bundle(manifest())
-        override = write_bundle(self.workspace / "bundles" / "demo", manifest(version="1.4.2"))
-        self.assertEqual(runner.resolve_bundle("core/demo@1", self.workspace, self.engine), override)
+        override = write_bundle(self.overrides / "demo", manifest(version="1.4.2"))
+        self.assertEqual(runner.resolve_bundle("core/demo@1", self.overrides, self.engine), override)
+
+    def test_workspace_override_is_ignored(self):
+        self.engine_bundle(manifest())
+        write_bundle(self.workspace / "bundles" / "demo", manifest(version="1.4.2"))
+        for overrides in (self.overrides, ""):
+            found = runner.resolve_bundle("core/demo@1", overrides, self.engine)
+            self.assertEqual(found, self.engine / "bundles" / "demo")
 
     def test_override_with_other_major_is_ignored(self):
         self.engine_bundle(manifest())
-        write_bundle(self.workspace / "bundles" / "demo", manifest(version="2.0.0"))
-        found = runner.resolve_bundle("core/demo@1", self.workspace, self.engine)
+        write_bundle(self.overrides / "demo", manifest(version="2.0.0"))
+        found = runner.resolve_bundle("core/demo@1", self.overrides, self.engine)
         self.assertEqual(found, self.engine / "bundles" / "demo")
 
     def test_missing_bundle_and_bad_reference(self):
         with self.assertRaises(runner.FactoryError):
-            runner.resolve_bundle("core/nothing@1", self.workspace, self.engine)
+            runner.resolve_bundle("core/nothing@1", self.overrides, self.engine)
         with self.assertRaises(runner.FactoryError):
-            runner.resolve_bundle("spec", self.workspace, self.engine)
+            runner.resolve_bundle("spec", self.overrides, self.engine)
 
     def test_missing_bundle_gives_needs_human(self):
         result = self.run_bundle("core/nothing@1")

@@ -35,6 +35,8 @@ apps:
 
 policies:
   mode: shadow                     # draft PRs only until the factory has a track record
+  never_edit:                      # paths agents may not change (more can be added)
+    - "bundles/**"                 # bundle overrides run as trusted code on later runs
 
 runners:
   verify: ubuntu-latest            # label for scans and verify jobs; use factory-verify for your own runners (runners/README.md)

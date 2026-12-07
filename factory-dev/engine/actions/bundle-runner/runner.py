@@ -103,20 +103,25 @@ def _major(manifest_path):
     return int(str(data["version"]).split(".")[0])
 
 
-def resolve_bundle(use, workspace, engine_path):
-    """Return the bundle folder: client override if its major matches, else the engine copy."""
+def resolve_bundle(use, overrides_path, engine_path):
+    """Return the bundle folder: a trusted override if its major matches, else the engine copy.
+
+    overrides_path is the staged copy of the factory repo's bundles/ folder (empty means no overrides).
+    It is never the workspace, which the agent can write (issue #47).
+    """
     name, major = parse_ref(use)
-    override = Path(workspace) / "bundles" / name
-    if (override / "bundle.yml").is_file():
-        try:
-            if _major(override / "bundle.yml") == major:
-                return override
-        except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError) as exc:
-            raise FactoryError(f"Override bundles/{name}/bundle.yml cannot be read: {exc}")
+    if overrides_path:
+        override = Path(overrides_path) / name
+        if (override / "bundle.yml").is_file():
+            try:
+                if _major(override / "bundle.yml") == major:
+                    return override
+            except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError) as exc:
+                raise FactoryError(f"Override bundles/{name}/bundle.yml cannot be read: {exc}")
     engine_copy = Path(engine_path) / "bundles" / name
     if (engine_copy / "bundle.yml").is_file():
         return engine_copy
-    raise FactoryError(f"Bundle '{use}' not found: no bundles/{name} in the workspace (major {major}) or in the engine")
+    raise FactoryError(f"Bundle '{use}' not found: no override in OVERRIDES_PATH (major {major}) and none in the engine")
 
 
 def load_manifest(bundle_dir):
@@ -454,8 +459,8 @@ def finalize(result, problems, out_dir):
     return result
 
 
-def _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir):
-    bundle_dir = resolve_bundle(bundle_ref, workspace, engine_path)
+def _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir, overrides_path=""):
+    bundle_dir = resolve_bundle(bundle_ref, overrides_path, engine_path)
     manifest = load_manifest(bundle_dir)
     try:
         input_obj = json.loads(Path(input_path).read_text(encoding="utf-8"))
@@ -495,7 +500,7 @@ def _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir):
     return finalize(result, problems, paths["out_dir"])
 
 
-def run_bundle(bundle_ref, input_path, engine_path, workspace, model="", runner_temp=None):
+def run_bundle(bundle_ref, input_path, engine_path, workspace, model="", runner_temp=None, overrides_path=""):
     """Run a bundle and always leave a result. Return (result_path, result)."""
     try:
         name = parse_ref(bundle_ref)[0]
@@ -503,7 +508,7 @@ def run_bundle(bundle_ref, input_path, engine_path, workspace, model="", runner_
         name = "unknown"
     run_dir = Path(runner_temp or tempfile.gettempdir()) / "factory-run" / name
     try:
-        result = _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir)
+        result = _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir, overrides_path)
     except FactoryError as exc:
         result = needs_human(None, str(exc))
     except Exception as exc:  # last resort: never crash the workflow
@@ -529,6 +534,7 @@ def main():
         os.environ.get("WORKSPACE") or os.environ.get("GITHUB_WORKSPACE") or os.getcwd(),
         os.environ.get("MODEL", ""),
         os.environ.get("RUNNER_TEMP"),
+        os.environ.get("OVERRIDES_PATH", ""),
     )
     outputs = {
         "result_path": str(result_path),
