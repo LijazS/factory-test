@@ -4,6 +4,11 @@ Problems, workarounds and doubts found while building. Newest first. Close an it
 
 | # | Date | Phase | Issue | Impact | Status | Resolution / link |
 |---|---|---|---|---|---|---|
+| 35 | 2026-12-07 | 5 | Targeted pen-test mode doesn't yet derive changed endpoints from the spec; `techniques` are instructions to the engine, not enforced in code | Targeted runs behave like full runs; technique limits rely on the engine | Open | Pass spec endpoints as `focus`; enforce what's enforceable (egress, scope) |
+| 34 | 2026-12-07 | 5 | Engines are installed before the egress lock (registries unreachable after it), unlike §25's order | Engine install happens with open egress | Open | Accept (no target traffic yet), or pre-bake images on self-hosted runners |
+| 33 | 2026-12-07 | 5 | On hosted runners the egress lock may drop the runner's own GitHub traffic (best-effort allow list) → false "out-of-scope" alarms; re-running the lock on a reused runner may leave a stale DOCKER-USER jump | Noisy first runs; non-ephemeral runners need cleanup | Open | Verify on the first run; use ephemeral self-hosted runners with network-layer egress |
+| 32 | 2026-12-07 | 5 | Strix/PentAGI image pins are `VERIFY-BEFORE-FIRST-RUN` placeholders and their report formats are assumed (PentAGI needs a wrapper image) | Pen tests can't run until pins and adapters are checked | Open | Owner/pilot verifies pins and formats; only `run.sh` + `normalise_<engine>` change |
+| 31 | 2026-12-07 | 5 | Phase 5 exit test needs Juice Shop staging, a merged authorization, engine pins, and runners | Can't be marked Done offline | Open | Owner runs both engines against Juice Shop and picks the default (ADR-013) |
 | 30 | 2026-12-07 | 4b | Verify lane now needs `pull-requests: write` (to add its line to the PR proof block) | Wider token on verify; PR code still runs with no token | Open | Accept, or move proof edits to a separate small job |
 | 29 | 2026-12-07 | 4b | Multi-repo legs share `receipts/<issue>/<run_id>.json` (last leg wins) | Proof links of sibling PRs show one repo's receipt | Open | Add the leg index to the receipt path and proof link |
 | 28 | 2026-12-07 | 4b | Phase 4b exit test needs the App with alert permissions (ISSUES #25) and a real critical alert | Can't be marked Done offline | Open | Owner runs it after pushing and granting permissions |

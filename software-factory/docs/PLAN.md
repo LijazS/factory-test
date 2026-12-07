@@ -117,12 +117,12 @@ flowchart LR
 
 **Goal:** safe, authorised, proof-only pen testing of staging.
 
-- [ ] Ephemeral `factory-pentest` runner with egress allowlist (scope + model endpoint).
-- [ ] `security/pentest-authorization.md` format + validation.
-- [ ] `pentest` bundle with pluggable engine; run Strix and PentAGI side by side (ADR-013).
-- [ ] PoC → regression test path in `sec-fix`; re-run PoC after deploy.
-- [ ] Full command/traffic logs as artifacts.
-- [ ] Dashboard v2 (part 2): pen-test start/stop, authorization form and status.
+- [x] Ephemeral `factory-pentest` runner with egress allowlist (scope + model endpoint).
+- [x] `security/pentest-authorization.md` format + validation.
+- [x] `pentest` bundle with pluggable engine; run Strix and PentAGI side by side (ADR-013).
+- [x] PoC → regression test path in `sec-fix`; re-run PoC after deploy.
+- [x] Full command/traffic logs as artifacts.
+- [x] Dashboard v2 (part 2): pen-test start/stop, authorization form and status.
 
 **Exit test:** against Juice Shop: confirmed findings with working PoC, false-positive rate < 10%, zero out-of-scope requests (verified from egress logs). Pick the default engine.
 
