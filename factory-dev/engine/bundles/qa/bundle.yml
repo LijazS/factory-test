@@ -1,0 +1,42 @@
+# qa: writes starter hidden tests for an approved spec. The tests go to the holdout repo, never to the app repo.
+name: qa
+version: 1.0.0
+stage: verify
+description: Reads an approved spec and writes starter hidden acceptance tests plus a run.sh into OUTPUT_DIR/holdout/<app>/<repo>/. The workflow publishes them as a pull request in the holdout repo. Never edits the workspace.
+
+runtime:
+  agent: claude-code
+  model_role: worker
+  max_turns: 40
+  timeout_minutes: 30
+
+prompt: prompt.md                 # {{work_item}}, {{app}}, {{repo}}, {{spec_dir}}, {{review_comments}}
+
+agents: []
+skills: []
+
+inputs:
+  required: [work_item, config, app, repo, spec_dir]
+  optional: [review_comments]
+
+outputs:
+  produces: [outputs]             # outputs.slug, outputs.pr_body
+
+permissions:
+  repos: factory
+  can_edit:
+    deny_paths:
+      - "**"                      # read-only workspace: the tests are written to OUTPUT_DIR
+  max_files_changed: 0
+  max_lines_changed: 0
+
+tools:
+  shell: allowlist                # read-only commands in the workspace; writes only under OUTPUT_DIR/holdout
+  network: model-only
+
+checks:
+  - holdout_check
+
+tests:
+  - tests/good
+  - tests/no-run-sh

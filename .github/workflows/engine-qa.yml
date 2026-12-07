@@ -1,0 +1,248 @@
+# Engine: qa (reusable). Dev copy; the release pipeline moves it to factory-engine as qa.yml.
+# Runs the qa bundle (Claude Code) on an approved spec and opens a pull request with starter hidden tests in the
+# holdout repo (verify.holdout_repo, branch qa/<issue>-<slug>). CONTRACTS.md section 19.
+# The job gets no app-repo write token: the status token can only write issues in the factory repo, the holdout token
+# only the holdout repo, and neither is in the environment of the agent step. App secrets are used only in `with:`.
+name: engine-qa
+
+on:
+  workflow_call:
+    inputs:
+      issue_number:
+        description: Issue whose merged spec the tests are written for
+        type: string
+        required: true
+      requested_by:
+        description: Login of the person who asked (comment trigger). Checked for write access. Empty skips the check.
+        type: string
+        default: ''
+      config_path:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+      review_comments:
+        description: The asking comment. A leading "/factory qa" is removed; an owner/name in it picks the repo (default the first repo of the app).
+        type: string
+        default: ''
+    secrets:
+      ANTHROPIC_API_KEY:
+        description: Model key for the qa bundle
+        required: false
+      FACTORY_APP_ID:
+        description: Id of the client's factory GitHub App. Required to write the holdout repo.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the factory GitHub App
+        required: false
+
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: factory-qa-${{ inputs.issue_number }}
+      cancel-in-progress: false
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+    steps:
+      # The factory repo holds the spec the agent reads.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Check permission
+        if: inputs.requested_by != ''
+        uses: ./factory-dev/engine/actions/check-permission
+        with:
+          actor: ${{ inputs.requested_by }}
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config_path }}
+
+      # Status token: comments on the issue in the factory repo, nothing else.
+      - name: Get the status token
+        id: status-token
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+
+      - name: Plan
+        id: plan
+        uses: actions/github-script@v7
+        env:
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          ASKED: ${{ inputs.review_comments }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+        with:
+          github-token: ${{ steps.status-token.outputs.token || github.token }}
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const { ISSUE_NUMBER, ASKED, CONFIG_JSON } = process.env;
+            const config = JSON.parse(CONFIG_JSON);
+            const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+            if (!/^[1-9][0-9]*$/.test(ISSUE_NUMBER)) throw new Error(`issue_number must be a positive integer, got "${ISSUE_NUMBER}"`);
+            const { data: issue } = await github.rest.issues.get({ ...context.repo, issue_number: Number(ISSUE_NUMBER) });
+            if (issue.pull_request) throw new Error(`#${ISSUE_NUMBER} is a pull request, not an issue`);
+            const labels = issue.labels.map((l) => (typeof l === 'string' ? l : l.name));
+
+            const stop = (why) => {
+              core.setOutput('proceed', 'false');
+              core.setOutput('message', why);
+            };
+            const holdout = (config.verify && config.verify.holdout_repo) || '';
+            if (!holdout) return stop('verify.holdout_repo is not set in factory.yml, so there is nowhere to put hidden tests.');
+            if (process.env.HAS_APP !== 'true') return stop(`GitHub App not installed. Writing the holdout repo ${holdout} needs the factory GitHub App (secrets FACTORY_APP_ID and FACTORY_APP_PRIVATE_KEY).`);
+
+            const apps = config.apps || [];
+            const labelApp = labels.find((n) => n.startsWith('app:'));
+            const app = labelApp ? apps.find((a) => a.name === labelApp.slice(4)) : (apps.length === 1 ? apps[0] : null);
+            if (!app) return stop('Cannot tell which app this is for. Add an app:<name> label and run again.');
+
+            const feedback = (ASKED || '').replace(/^\s*\/factory qa\b/, '').trim();
+            const wanted = (feedback.match(/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/) || [])[0];
+            const repo = (app.repos || []).find((r) => wanted && same(r.name, wanted)) || (app.repos || [])[0];
+            if (!repo) return stop(`App "${app.name}" has no repos in factory.yml.`);
+
+            // The merged spec: specs/<0000-issue>-<slug> on the default branch.
+            const prefix = String(issue.number).padStart(4, '0') + '-';
+            const found = fs.existsSync('specs') ? fs.readdirSync('specs').filter((d) => d.startsWith(prefix)).sort() : [];
+            if (!found.length) return stop(`No merged spec found for #${issue.number} (specs/${prefix}*). Merge the spec pull request first.`);
+
+            const input = {
+              work_item: { number: issue.number, title: issue.title, body: issue.body || '', labels, author: issue.user ? issue.user.login : '' },
+              config,
+              run_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              app,
+              repo,
+              spec_dir: `specs/${found[0]}`,
+              review_comments: feedback,
+            };
+            fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'qa-input.json'), JSON.stringify(input));
+            core.setOutput('proceed', 'true');
+            core.setOutput('title', issue.title);
+            core.setOutput('holdout', holdout);
+            core.setOutput('holdout_owner', holdout.split('/')[0]);
+            core.setOutput('holdout_name', holdout.split('/')[1]);
+
+      - name: Say why nothing was done
+        if: steps.plan.outputs.proceed == 'false'
+        uses: actions/github-script@v7
+        env:
+          MESSAGE: ${{ steps.plan.outputs.message }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+        with:
+          github-token: ${{ steps.status-token.outputs.token || github.token }}
+          script: |
+            await github.rest.issues.createComment({ ...context.repo, issue_number: Number(process.env.ISSUE_NUMBER), body: `QA: ${process.env.MESSAGE}` });
+
+      # Holdout token: contents and pull requests of the holdout repo only.
+      - name: Get the holdout token
+        id: holdout-token
+        if: steps.plan.outputs.proceed == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ steps.plan.outputs.holdout_owner }}
+          repositories: ${{ steps.plan.outputs.holdout_name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Check out the holdout repo
+        if: steps.plan.outputs.proceed == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.plan.outputs.holdout }}
+          token: ${{ steps.holdout-token.outputs.token }}
+          path: holdout-repo
+          persist-credentials: false
+
+      - name: Record the holdout starting commit
+        id: parent
+        if: steps.plan.outputs.proceed == 'true'
+        run: echo "sha=$(git -C holdout-repo rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node
+        if: steps.plan.outputs.proceed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Claude Code CLI
+        if: steps.plan.outputs.proceed == 'true'
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Run qa bundle
+        id: bundle
+        if: steps.plan.outputs.proceed == 'true'
+        uses: ./factory-dev/engine/actions/bundle-runner
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        with:
+          bundle: core/qa@1
+          input-json: ${{ runner.temp }}/qa-input.json
+          workspace: ${{ github.workspace }}
+
+      - name: Copy the tests into the holdout checkout
+        if: steps.bundle.outputs.status == 'success'
+        env:
+          RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
+        run: |
+          out="$(dirname "$RESULT_PATH")"
+          cp -R "$out/holdout/." holdout-repo/
+
+      - name: Open the holdout pull request
+        id: publish
+        if: steps.bundle.outputs.status == 'success'
+        uses: ./factory-dev/engine/actions/publish
+        with:
+          result: ${{ steps.bundle.outputs.result_path }}
+          kind: code-pr
+          issue: ${{ inputs.issue_number }}
+          title: ${{ steps.plan.outputs.title }}
+          type: qa
+          branch-prefix: qa
+          parent-sha: ${{ steps.parent.outputs.sha }}
+          repo: ${{ steps.plan.outputs.holdout }}
+          workspace: ${{ github.workspace }}/holdout-repo
+          token: ${{ steps.holdout-token.outputs.token }}
+
+      - name: Tell the issue how it went
+        if: always() && steps.plan.outputs.proceed == 'true'
+        uses: actions/github-script@v7
+        env:
+          BUNDLE_STATUS: ${{ steps.bundle.outputs.status }}
+          SUMMARY: ${{ steps.bundle.outputs.summary }}
+          PR_URL: ${{ steps.publish.outputs.pr_url }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+        with:
+          github-token: ${{ steps.status-token.outputs.token || github.token }}
+          script: |
+            const { BUNDLE_STATUS, SUMMARY, PR_URL } = process.env;
+            let body;
+            if (PR_URL) body = `QA: starter hidden tests are ready for review in the holdout repo: ${PR_URL}`;
+            else if (BUNDLE_STATUS === 'success') body = 'QA: the tests were written but the pull request could not be opened. See the run log.';
+            else body = `QA: the run did not finish. ${SUMMARY || 'See the run log.'}`;
+            await github.rest.issues.createComment({ ...context.repo, issue_number: Number(process.env.ISSUE_NUMBER), body });
+
+      - name: Upload run files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-qa-${{ inputs.issue_number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/factory-run
+          retention-days: 14
+          if-no-files-found: ignore

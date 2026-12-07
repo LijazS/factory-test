@@ -26,6 +26,9 @@ inputs:
   slug:
     description: code-pr only. Branch slug for factory/<issue>-<slug>. Empty means outputs.slug, then the title.
     default: ""
+  branch-prefix:
+    description: code-pr only. Branch prefix, factory (default) or for example qa for hidden tests in the holdout repo.
+    default: ""
   type:
     description: code-pr only. Work item type (feature, bug, chore ...) used at the start of the pull request title.
     default: ""
@@ -80,6 +83,7 @@ runs:
         PARENT_SHA: ${{ inputs.parent-sha }}
         SLUG: ${{ inputs.slug }}
         TYPE: ${{ inputs.type }}
+        BRANCH_PREFIX: ${{ inputs.branch-prefix }}
         REPO: ${{ inputs.repo }}
         PR: ${{ inputs.pr }}
         WORKSPACE: ${{ inputs.workspace }}

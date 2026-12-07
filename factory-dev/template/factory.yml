@@ -29,6 +29,18 @@ apps:
 policies:
   mode: shadow                     # draft PRs only until the factory has a track record
 
+runners:
+  verify: ubuntu-latest            # label for scans and verify jobs; use factory-verify for your own runners (runners/README.md)
+
+# bundles:                         # optional; a bundles entry always needs `use` (the schema requires it)
+#   vuln-scan:
+#     use: core/vuln-scan@1
+#     scanners: [semgrep, osv-scanner, gitleaks, trivy-config]   # the default set
+#     file_min_severity: high      # open type:vuln issues from this severity up (critical | high | medium | low)
+
+# verify:                          # hidden tests (CONTRACTS.md section 19): a separate repo the builder agents never see
+#   holdout_repo: OWNER/OWNER-holdout   # folders <app>/<repo-name>/ with a run.sh; /factory qa writes starter tests there
+
 models:
   # Who reviews the builder's pull requests (engine-review). Use a different vendor than the builder, so one
   # model's blind spots are not shared. Runtimes available today: claude-code (needs ANTHROPIC_API_KEY).
