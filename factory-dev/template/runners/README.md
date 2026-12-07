@@ -36,6 +36,22 @@ runners:
 
 Runners are ephemeral in both options: each job gets a clean machine, so no scan output or token stays behind.
 
+## Pen-test runners
+
+Pen tests should run on an **ephemeral** runner of their own, in their own lane:
+
+```yaml
+runners:
+  pentest: factory-pentest      # see "The key" above; CodeBuild: codebuild-factory-pentest
+```
+
+- **Ephemeral:** one job per machine, destroyed afterwards, so the engine, its sandbox containers, test-account secrets and logs never outlive the run. Use a runner group limited to the factory repo.
+- **Docker:** Strix starts its own sandbox container, so the runner needs Docker and its socket. Another reason not to share the machine with other jobs.
+- **Two layers of egress control.** The `egress-lock` step (iptables, Linux only) allows only the authorized targets, `pentest.scope.allow_extra` (the model endpoint) and DNS; everything else is logged and dropped, IPv6 is dropped except loopback, and any drop ends the run as needs-human. It resolves host names to IPs once, at the start, so a target behind a changing CDN address can fail. It is a second line of defence. The first line, on a self-hosted runner, is the **network layer**: put the pen-test runners in a subnet (or ARC namespace) whose security group or network policy allows outbound traffic only to the staging targets, the model endpoint, GitHub and your registry. Then a bug in a script cannot open a path the network does not have.
+- **Runner control traffic.** The lock keeps connections that were open before it starts and also allows a short list of GitHub hosts (`RUNNER_CONTROL_HOSTS` in `actions/egress-lock/hosts.py`) so the runner keeps streaming logs. That list is best effort. On GitHub-hosted runners a new connection to another GitHub endpoint can be dropped, which is reported as out-of-scope traffic. Check the first run's `egress-drops.log`. On a runner whose network layer already allows GitHub, set `allow-runner-control: false` on the lock step and let the network layer do the work.
+- **Install before the lock.** The engine image and Python packages are installed before the lock; nothing can be installed after it.
+- Keep no standing credentials on the runner: the model key and test accounts arrive as job secrets.
+
 ## Security notes
 
 - Give runners no more network and cloud access than the scans need. Holdout tests and scan output stay inside your account.

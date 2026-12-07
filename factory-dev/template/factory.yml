@@ -39,6 +39,14 @@ runners:
 #     scanners: [semgrep, osv-scanner, gitleaks, trivy-config]   # the default set
 #     file_min_severity: high      # open type:vuln issues from this severity up (critical | high | medium | low)
 
+# pentest:                         # pen tests (CONTRACTS.md sections 23 to 25): run only with a merged security/pentest-authorization.md
+#   scope:
+#     hosts: [staging.example.com, api.staging.example.com]   # host names the authorization may list; anything else is refused
+#     allow_extra: [api.anthropic.com]                        # also reachable while egress is locked (the model endpoint)
+#   engine: strix                    # strix | pentagi
+# runners:
+#   pentest: factory-pentest         # an ephemeral runner for pen tests (runners/README.md)
+
 # verify:                          # hidden tests (CONTRACTS.md section 19): a separate repo the builder agents never see
 #   holdout_repo: OWNER/OWNER-holdout   # folders <app>/<repo-name>/ with a run.sh; /factory qa writes starter tests there
 
