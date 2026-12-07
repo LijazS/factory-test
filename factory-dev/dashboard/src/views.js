@@ -52,10 +52,29 @@ async function addProofChips(ctx, board) {
   }));
 }
 
+// Latest weekly report (factory-data/reports/<YYYY>-W<ww>.json) as metric tiles. A failure here never breaks the board.
+async function reportPanel(ctx) {
+  const repo = factoryRepo(ctx);
+  try {
+    const name = M.newestReport(await ctx.api.listDir(repo, 'reports', 'factory-data'));
+    if (!name) return panel('Weekly report', h('div', { class: 'panel-body small muted' }, 'No weekly report yet. The factory writes one each week to the factory-data branch.'));
+    const text = await ctx.api.readFile(repo, `reports/${name}`, 'factory-data');
+    const r = text === null ? { error: 'The report file is missing.' } : M.parseReport(text);
+    if (r.error) return panel('Weekly report', h('div', { class: 'panel-body' }, note('bad', r.error)));
+    return panel(`Weekly report ${r.week || name.replace(/\.json$/, '')}`, h('div', { class: 'panel-body' },
+      h('div', { class: 'metrics' }, r.tiles.map((t) => h('div', { class: 'metric', title: t.title || null },
+        h('div', { class: 'metric-v' }, t.value), h('div', { class: 'metric-l' }, t.label),
+        !t.computable && h('div', { class: 'small muted' }, t.note ? `Not computable: ${t.note}` : 'Not computable'))))));
+  } catch (e) {
+    return panel('Weekly report', h('div', { class: 'panel-body' }, note('bad', `Could not load the weekly report: ${e.message}`)));
+  }
+}
+
 export async function boardView(ctx) {
   const issues = await ctx.api.getAll(`${repoPath(factoryRepo(ctx))}/issues?state=all&sort=updated&direction=desc&per_page=100`, { maxPages: 3 });
   const board = M.groupBoard(issues, ctx.labels, ctx.filters);
   await addProofChips(ctx, board);
+  const report = await reportPanel(ctx);
 
   const select = (id, label, values, key) => {
     const sel = h('select', { class: 'input', id, 'aria-label': label },
@@ -89,6 +108,7 @@ export async function boardView(ctx) {
     h('div', { class: 'page-head' }, h('div', { class: 'grow' },
       h('h1', {}, 'Board'),
       h('div', { class: 'sub' }, `${factoryRepo(ctx)} · ${board.total} work item${board.total === 1 ? '' : 's'}`))),
+    report,
     h('div', { class: 'toolbar' }, select('f-app', 'App', board.apps, 'app'), select('f-type', 'Type', board.types, 'type')),
     h('div', { class: 'board-wrap' }, h('div', { class: 'line' }, columns)),
     issues.length === 0 && note('', 'No issues found in this repository yet.'));
@@ -337,26 +357,50 @@ export async function runsView(ctx) {
 
 export async function activityView(ctx) {
   const repo = factoryRepo(ctx);
-  const texts = await Promise.all(M.activityMonths().map((m) => ctx.api.readFile(repo, `activity/${m}.jsonl`, 'factory-data')));
+  const range = ctx.actRange || (ctx.actRange = { from: '', to: '' });
+  const texts = await Promise.all(M.activityMonthsFor(range).map((m) => ctx.api.readFile(repo, `activity/${m}.jsonl`, 'factory-data')));
   const found = texts.filter((t) => t !== null).map(M.parseActivity);
-  const events = found.flatMap((f) => f.events).sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || ''))).slice(0, 200);
+  const all = found.flatMap((f) => f.events).sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
+  const filtered = M.filterActivity(all, range);
+  const events = filtered.slice(0, 200);
   const skipped = found.reduce((n, f) => n + f.skipped, 0);
-  const head = h('div', { class: 'page-head' }, h('div', { class: 'grow' }, h('h1', {}, 'Activity'), h('div', { class: 'sub' }, `${repo} · branch factory-data · this month and last`)));
-  if (events.length === 0) {
+  const head = h('div', { class: 'page-head' }, h('div', { class: 'grow' }, h('h1', {}, 'Activity'), h('div', { class: 'sub' }, `${repo} · branch factory-data · ${range.from ? 'from the chosen dates' : 'this month and last'}`)));
+  if (all.length === 0) {
     return h('div', {}, head, note('', h('b', {}, 'No activity yet.'), ' The factory writes its log to the factory-data branch the first time it records an event. Nothing has been recorded, or this token cannot see it.'));
   }
+  const date = (id, label, key) => {
+    const input = h('input', { class: 'input', id, type: 'date', 'aria-label': label });
+    input.value = range[key];
+    input.addEventListener('change', () => { range[key] = input.value; ctx.rerender(); });
+    return h('div', { class: 'field' }, h('label', { for: id }, label), input);
+  };
+  const exportBtn = h('button', { class: 'btn sm', type: 'button', disabled: filtered.length === 0 }, 'Export JSON lines');
+  exportBtn.addEventListener('click', () => downloadText(`activity-${range.from || 'start'}-${range.to || 'now'}.jsonl`, M.toJsonLines(filtered)));
+  const toolbar = h('div', { class: 'toolbar' }, date('act-from', 'From', 'from'), date('act-to', 'To', 'to'), exportBtn,
+    (range.from || range.to) && h('button', { class: 'btn sm', type: 'button', onclick: () => { range.from = ''; range.to = ''; ctx.rerender(); } }, 'Clear dates'));
   const stage = (e) => (e.stage_from || e.stage_to ? `${e.stage_from || '-'} → ${e.stage_to || '-'}` : '');
-  return h('div', {}, head,
-    panel('Latest events', h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
-      h('thead', {}, h('tr', {}, ['Time', 'Item', 'Event', 'Stage', 'By', 'Detail'].map((c) => h('th', {}, c)))),
-      h('tbody', {}, events.map((e) => h('tr', {},
-        h('td', { class: 'small' }, when(e.ts)),
-        h('td', { class: 'id' }, Number.isInteger(e.issue) && e.issue > 0 ? h('a', { href: `#/item/${e.issue}` }, `#${e.issue}`) : ''),
-        h('td', { class: 't' }, String(e.event || '')),
-        h('td', { class: 'small' }, stage(e)),
-        h('td', {}, String(e.actor || '')),
-        h('td', { class: 'small' }, String(e.detail || ''), ' ', e.run_url ? ext(e.run_url, 'run') : null))))))),
+  return h('div', {}, head, toolbar,
+    filtered.length === 0 ? note('', 'No events in this date range.')
+      : panel(`Events (${filtered.length}${filtered.length > events.length ? `, showing ${events.length}` : ''})`, h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
+        h('thead', {}, h('tr', {}, ['Time', 'Item', 'Event', 'Stage', 'By', 'Detail'].map((c) => h('th', {}, c)))),
+        h('tbody', {}, events.map((e) => h('tr', {},
+          h('td', { class: 'small' }, when(e.ts)),
+          h('td', { class: 'id' }, Number.isInteger(e.issue) && e.issue > 0 ? h('a', { href: `#/item/${e.issue}` }, `#${e.issue}`) : ''),
+          h('td', { class: 't' }, String(e.event || '')),
+          h('td', { class: 'small' }, stage(e)),
+          h('td', {}, String(e.actor || '')),
+          h('td', { class: 'small' }, String(e.detail || ''), ' ', e.run_url ? ext(e.run_url, 'run') : null))))))),
     skipped > 0 && h('p', { class: 'small muted' }, `${skipped} line${skipped === 1 ? '' : 's'} in the log could not be read and were skipped.`));
+}
+
+// Save text as a file in the browser (Blob and a temporary link; nothing is sent anywhere).
+export function downloadText(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/x-ndjson' }));
+  const a = h('a', { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // ---------- Security ----------
@@ -456,3 +500,4 @@ export async function qaView(ctx) {
 }
 
 export { pentestView } from './pentest.js';
+export { deploymentsView } from './deployments.js';

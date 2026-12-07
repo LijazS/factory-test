@@ -171,6 +171,13 @@ export function createApi({ token, fetchImpl, base = API_BASE } = {}) {
     return send('POST', `${checkRepo(repo)}/actions/workflows/${file}/dispatches`, inputs && Object.keys(inputs).length ? { ref, inputs } : { ref });
   };
 
+  // Approve or reject the pending environment deployments of one run. state: approved | rejected.
+  api.reviewPendingDeployments = async (repo, runId, { environmentIds, state, comment }) => {
+    if (!['approved', 'rejected'].includes(state)) throw new GitHubError(0, `Not a deployment review state: ${state}`);
+    if (!Array.isArray(environmentIds) || !environmentIds.length || !environmentIds.every((n) => Number.isInteger(n) && n > 0)) throw new GitHubError(0, 'No environment to review.');
+    return send('POST', `${checkRepo(repo)}/actions/runs/${checkNumber(runId)}/pending_deployments`, { environment_ids: environmentIds, state, comment: comment || '' });
+  };
+
   api.cancelRun = async (repo, runId) => send('POST', `${checkRepo(repo)}/actions/runs/${checkNumber(runId)}/cancel`);
 
   // ---------- reads for the new screens ----------
@@ -196,6 +203,17 @@ export function createApi({ token, fetchImpl, base = API_BASE } = {}) {
   // Open and closed issues with one label (pull requests are left out).
   api.listIssuesByLabel = async (repo, label, { maxPages = 3 } = {}) =>
     (await api.getAll(`${checkRepo(repo)}/issues?state=all&per_page=100&labels=${encodeURIComponent(label)}`, { maxPages })).filter((i) => !i.pull_request);
+  api.pendingDeployments = async (repo, runId) => api.get(`${checkRepo(repo)}/actions/runs/${checkNumber(runId)}/pending_deployments`);
+  // Directory listing from the contents API on a branch; [] when the folder or branch does not exist.
+  api.listDir = async (repo, path, ref) => {
+    try {
+      const v = await api.get(`${checkRepo(repo)}/contents/${encodePath(path)}?ref=${encodeURIComponent(ref)}`);
+      return Array.isArray(v) ? v : [];
+    } catch (e) {
+      if (e instanceof GitHubError && e.status === 404) return [];
+      throw e;
+    }
+  };
   api.defaultBranch = async (repo) => (await api.get(checkRepo(repo))).default_branch;
   return api;
 }

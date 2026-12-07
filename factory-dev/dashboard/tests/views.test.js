@@ -226,3 +226,102 @@ test('work item page shows the proof block from the code PR body through the saf
   const none = await itemView({ config, api: plain, labels, filters: {}, rerender() {} }, 7);
   assert.equal(find(none, (e) => e.tag === 'h2' && e.textContent === 'Proof'), null);
 });
+
+// ---------- Dashboard v3 ----------
+
+test('deployments: release confirm lists the items and dispatches factory-release with app and issues', async () => {
+  const { deploymentsView } = await import('../src/views.js');
+  const dispatched = [];
+  const api = {
+    listIssuesByLabel: async () => [{ number: 3, title: 'Add <b>CSV</b>', state: 'open', labels: [{ name: 'stage:ready-to-release' }, { name: 'app:shop' }] }],
+    listRuns: async () => [], listDir: async () => [], defaultBranch: async () => 'main',
+    dispatchWorkflow: async (...a) => { dispatched.push(a); return null; },
+  };
+  const view = await deploymentsView({ config, api, rerender() {} });
+  assert.match(view.textContent, /Add <b>CSV<\/b>/); // text, not HTML
+  assert.match(view.textContent, /No release or ops run is waiting/);
+  assert.match(view.textContent, /No runbooks listed/);
+  await byTag(view, 'button', 'Release').fire('click');
+  assert.match(openDialog().textContent, /#3 Add/);
+  assert.equal(dispatched.length, 0, 'nothing is sent before the confirm');
+  await dialogForm().fire('submit');
+  assert.deepEqual(dispatched, [['acme/factory', 'factory-release.yml', 'main', { app: 'shop', issues: '3' }]]);
+});
+
+test('deployments: pending approvals approve and reject with a comment; runbook run needs a reason', async () => {
+  const { deploymentsView } = await import('../src/views.js');
+  const reviews = []; const dispatched = [];
+  const api = {
+    listIssuesByLabel: async () => [],
+    listRuns: async () => [{ id: 44, path: '.github/workflows/factory-release.yml', status: 'waiting', display_title: 'Release shop', html_url: 'https://github.com/acme/factory/actions/runs/44' }],
+    pendingDeployments: async () => [{ environment: { id: 7, name: 'production' }, current_user_can_approve: true }],
+    listDir: async (repo, path) => (path === 'releases' ? [{ type: 'dir', name: 'shop' }] : [{ type: 'file', name: 'release-20261201-1000.json' }]),
+    readFile: async () => JSON.stringify({ version: 'release-20261201-1000', items: [3], approved_by: ['ann'], created_at: '2026-12-01T10:00:00Z', notes: '<script>x</script>' }),
+    defaultBranch: async () => 'main',
+    reviewPendingDeployments: async (...a) => { reviews.push(a); return []; },
+    dispatchWorkflow: async (...a) => { dispatched.push(a); return null; },
+  };
+  const ctx = { config: { ...config, runbooks: [{ name: 'restart-api', description: 'Restart pods' }] }, api, rerender() {} };
+  const view = await deploymentsView(ctx);
+  assert.match(view.textContent, /production/);
+  assert.match(view.textContent, /release-20261201-1000/);
+  assert.equal(find(view, (e) => e.tag === 'script'), null);
+
+  await byTag(view, 'button', 'Reject').fire('click');
+  await dialogForm().fire('submit'); // comment required for reject
+  assert.match(find(openDialog(), (e) => e.attrs.role === 'alert').textContent, /required/);
+  byTag(openDialog(), 'textarea').value = 'wrong build';
+  await dialogForm().fire('submit');
+  assert.deepEqual(reviews[0], ['acme/factory', 44, { environmentIds: [7], state: 'rejected', comment: 'wrong build' }]);
+
+  await byTag(view, 'button', 'Approve').fire('click');
+  await dialogForm().fire('submit');
+  assert.equal(reviews[1][2].state, 'approved');
+
+  await byTag(view, 'button', 'Run').fire('click');
+  await dialogForm().fire('submit');
+  assert.equal(dispatched.length, 0, 'a reason is required');
+  byTag(openDialog(), 'textarea').value = 'pods stuck';
+  byId(openDialog(), 'rb-issue').value = '42';
+  await dialogForm().fire('submit');
+  assert.deepEqual(dispatched, [['acme/factory', 'factory-ops.yml', 'main', { runbook: 'restart-api', reason: 'pods stuck', issue: '42' }]]);
+});
+
+test('home: latest weekly report tiles carry numerator/denominator in title and a note when not computable', async () => {
+  const { boardView } = await import('../src/views.js');
+  const api = {
+    getAll: async () => [], listDir: async () => [{ type: 'file', name: '2026-W48.json' }, { type: 'file', name: '2026-W49.json' }],
+    readFile: async (repo, path) => {
+      assert.equal(path, 'reports/2026-W49.json');
+      return JSON.stringify({ week: '2026-W49', metrics: { merge_rate: { value: 0.5, numerator: 1, denominator: 2 }, rework_rate: { value: null, note: '<i>no PRs</i>' } } });
+    },
+  };
+  const labels = { stage: { values: { intake: 'x' } } };
+  const view = await boardView({ config, api, labels, filters: { app: '', type: '' }, rerender() {} });
+  const tile = find(view, (e) => e.className === 'metric');
+  assert.equal(tile.attrs.title, '1 / 2');
+  assert.match(view.textContent, /Weekly report 2026-W49/);
+  assert.match(view.textContent, /Not computable: <i>no PRs<\/i>/);
+  assert.equal(find(view, (e) => e.tag === 'i'), null);
+});
+
+const M_FIRST_MONTH = () => '2026-12'; // the range starts in 2026-12; the month read first is the only one with data
+
+test('activity: date range filters the table and Export downloads JSON lines from a Blob', async () => {
+  const lines = [{ ts: '2026-12-01T10:00:00Z', issue: 1, event: 'old' }, { ts: '2026-12-03T10:00:00Z', issue: 2, event: 'new' }].map((o) => JSON.stringify(o)).join('\n');
+  const ctx = { config, api: { readFile: async (r, path) => (path === `activity/${M_FIRST_MONTH()}.jsonl` ? lines : null) }, rerender() {}, actRange: { from: '2026-12-02', to: '' } };
+  const blobs = []; const clicks = [];
+  globalThis.Blob = class { constructor(parts, opts) { blobs.push({ text: parts.join(''), opts }); } };
+  globalThis.URL.createObjectURL = () => 'blob:x';
+  globalThis.URL.revokeObjectURL = () => {};
+  const view = await activityView(ctx);
+  const orig = document.body.append.bind(document.body);
+  document.body.append = (a) => { if (a.tag === 'a') a.click = () => clicks.push(a.attrs); orig(a); };
+  assert.match(view.textContent, /new/);
+  assert.doesNotMatch(view.textContent, /\bold\b/);
+  await byTag(view, 'button', 'Export JSON lines').fire('click');
+  assert.equal(blobs.length, 1);
+  assert.deepEqual(blobs[0].text.trim().split('\n').map((l) => JSON.parse(l).event), ['new']);
+  document.body.append = orig;
+  assert.equal(clicks[0].download, 'activity-2026-12-02-now.jsonl');
+});

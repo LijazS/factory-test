@@ -2,5 +2,8 @@
   "owner": "your-org",
   "repo": "your-factory-repo",
   "title": "Lumen Factory",
-  "holdout_repo": "your-org/your-holdout-repo"
+  "holdout_repo": "your-org/your-holdout-repo",
+  "runbooks": [
+    {"name": "restart-api", "description": "Restart the API pods (needs ops approval)"}
+  ]
 }

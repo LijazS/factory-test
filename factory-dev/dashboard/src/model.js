@@ -203,7 +203,7 @@ export function summarizePr(pr, checkRuns) {
   return { number: pr.number, title: pr.title || '', url: pr.html_url || '', state, stateLabel, checks, checksLabel };
 }
 
-// location.hash -> {view: 'board'|'new'|'runs'|'activity'|'qa'|'pentest'} | {view: 'security', app} | {view: 'item'|'spec', number}
+// location.hash -> {view: 'board'|'new'|'runs'|'activity'|'qa'|'pentest'} | {view: 'security'|'deployments', app} | {view: 'item'|'spec', number}
 export function parseRoute(hash) {
   const path = String(hash || '').replace(/^#/, '');
   let m = /^\/item\/([1-9][0-9]*)\/spec\/?$/.exec(path);
@@ -212,8 +212,8 @@ export function parseRoute(hash) {
   if (m) return { view: 'item', number: Number(m[1]) };
   m = /^\/(new|runs|activity|qa|pentest)\/?$/.exec(path);
   if (m) return { view: m[1] };
-  m = /^\/security\/?(?:\?(.*))?$/.exec(path);
-  if (m) return { view: 'security', app: new URLSearchParams(m[1] || '').get('app') || '' };
+  m = /^\/(security|deployments)\/?(?:\?(.*))?$/.exec(path);
+  if (m) return { view: m[1], app: new URLSearchParams(m[2] || '').get('app') || '' };
   return { view: 'board' };
 }
 
@@ -459,3 +459,149 @@ export function verifyState(check) {
 
 // "owner/name" from config.holdout_repo -> its GitHub URL, or '' when missing or malformed.
 export const holdoutUrl = (repo) => (typeof repo === 'string' && /^[\w.-]+\/[\w.-]+$/.test(repo) ? `https://github.com/${repo}` : '');
+
+// ---------- Deployments (CONTRACTS section 33) ----------
+
+export const RELEASE_WORKFLOW = 'factory-release.yml';
+export const OPS_WORKFLOW = 'factory-ops.yml';
+const APP_RE = /^[\w.-]{1,80}$/;
+
+// Open issues labelled stage:ready-to-release -> [{app, items: [{number, title}]}] sorted by app.
+// Items without an app label are returned as `unassigned` (a release is per app).
+export function readyByApp(issues) {
+  const byApp = new Map();
+  const unassigned = [];
+  for (const i of issues || []) {
+    if (!i || i.pull_request || i.state === 'closed') continue;
+    const p = parseLabels(i.labels);
+    if (p.stage !== 'ready-to-release') continue;
+    const item = { number: i.number, title: String(i.title || '') };
+    if (p.app && APP_RE.test(p.app)) {
+      if (!byApp.has(p.app)) byApp.set(p.app, []);
+      byApp.get(p.app).push(item);
+    } else unassigned.push(item);
+  }
+  const groups = [...byApp].map(([app, items]) => ({ app, items: items.sort((a, b) => a.number - b.number) }));
+  return { groups: groups.sort((a, b) => a.app.localeCompare(b.app)), unassigned };
+}
+
+// Inputs for the factory-release.yml dispatch: the app and the listed items (comma-separated numbers).
+export function releaseInputs(app, items) {
+  if (!APP_RE.test(String(app))) throw new Error(`Not an app name: ${app}`);
+  const numbers = (items || []).map((i) => (typeof i === 'object' ? i.number : i));
+  if (!numbers.length || !numbers.every((n) => Number.isInteger(n) && n > 0)) throw new Error('Pick at least one item to release.');
+  return { app, issues: numbers.join(',') };
+}
+
+// config.runbooks -> [{name, description}]; anything malformed is dropped. Names are only sent back as the `runbook` input.
+export function runbooksFrom(config) {
+  const list = config && Array.isArray(config.runbooks) ? config.runbooks : [];
+  return list
+    .filter((r) => r && typeof r.name === 'string' && r.name.trim() && r.name.length <= 100)
+    .map((r) => ({ name: r.name.trim(), description: typeof r.description === 'string' ? r.description.slice(0, 300) : '' }));
+}
+
+// Inputs for the factory-ops.yml dispatch. reason is required; issue is optional (a positive integer).
+export function opsInputs(runbook, reason, issue) {
+  const why = String(reason || '').trim();
+  if (!runbook) throw new Error('No runbook chosen.');
+  if (!why) throw new Error('A reason is required.');
+  const out = { runbook, reason: why };
+  const n = String(issue === undefined || issue === null ? '' : issue).trim().replace(/^#/, '');
+  if (n) {
+    if (!/^[1-9][0-9]*$/.test(n)) throw new Error('The issue must be a number, such as 42.');
+    out.issue = n;
+  }
+  return out;
+}
+
+// Runs of factory-release / factory-ops that wait (for an environment approval).
+export const isWaitingRun = (run) => Boolean(run) && run.status === 'waiting' && /^factory-(release|ops)\.ya?ml(@|$)/.test(String(run.path || '').replace(/^\.github\/workflows\//, ''));
+
+// Pending deployment (REST shape) -> {id, name, canApprove}.
+export function summarizePending(p) {
+  const env = (p && p.environment) || {};
+  return { id: env.id, name: String(env.name || ''), canApprove: Boolean(p && p.current_user_can_approve) };
+}
+
+// Release file JSON -> {version, items: [number], approvedBy, createdAt, runUrl, notes} or {error}.
+export function parseRelease(text) {
+  let r;
+  try {
+    r = JSON.parse(text);
+  } catch (e) {
+    return { error: 'not JSON' };
+  }
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return { error: 'not an object' };
+  const items = (Array.isArray(r.items) ? r.items : []).map((i) => (i && typeof i === 'object' ? i.number : i)).filter((n) => Number.isInteger(n) && n > 0);
+  return {
+    version: String(r.version || ''), items, approvedBy: Array.isArray(r.approved_by) ? r.approved_by.join(', ') : String(r.approved_by || ''),
+    createdAt: r.created_at || null, runUrl: typeof r.run_url === 'string' ? r.run_url : '', notes: typeof r.notes === 'string' ? r.notes : '',
+  };
+}
+
+// Contents-API listing -> names of .json files, newest (highest name) first. Versions sort by date.
+export const newestJson = (entries, limit = 5) => (entries || [])
+  .filter((e) => e && e.type === 'file' && /^[\w.+-]+\.json$/.test(e.name))
+  .map((e) => e.name).sort().reverse().slice(0, limit);
+
+// ---------- Weekly report (CONTRACTS section 30) ----------
+
+// Newest report file name (YYYY-Www.json), or null.
+export const newestReport = (entries) => (entries || [])
+  .filter((e) => e && e.type === 'file' && /^\d{4}-W\d{2}\.json$/.test(e.name)).map((e) => e.name).sort().pop() || null;
+
+// Report JSON text -> {week, tiles: [{key, label, value, title, computable, note}]} or {error}.
+// metrics may be an object keyed by name or a list of {name, ...}; each has value, numerator, denominator, note.
+export function parseReport(text) {
+  let r;
+  try {
+    r = JSON.parse(text);
+  } catch (e) {
+    return { error: 'The report file is not valid JSON.' };
+  }
+  if (!r || typeof r !== 'object' || !r.metrics || typeof r.metrics !== 'object') return { error: 'The report file has no metrics.' };
+  const entries = Array.isArray(r.metrics) ? r.metrics.map((m) => [m && m.name, m]) : Object.entries(r.metrics);
+  const tiles = entries.filter(([k, m]) => k && m && typeof m === 'object').map(([k, m]) => {
+    const has = (v) => v !== null && v !== undefined && v !== '';
+    const computable = has(m.value) && !(typeof m.value === 'number' && Number.isNaN(m.value));
+    const value = !computable ? '—' : typeof m.value === 'number' ? String(Math.round(m.value * 100) / 100) : String(m.value);
+    const parts = [];
+    if (has(m.numerator) || has(m.denominator)) parts.push(`${has(m.numerator) ? m.numerator : '?'} / ${has(m.denominator) ? m.denominator : '?'}`);
+    if (has(m.note)) parts.push(String(m.note));
+    return { key: String(k), label: String(k).replace(/[_-]+/g, ' '), value, computable, note: has(m.note) ? String(m.note) : '', title: parts.join(' · ') };
+  });
+  return { week: String(r.week || ''), generatedAt: r.generated_at || null, tiles };
+}
+
+// ---------- Activity filter and export ----------
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+// Events whose ts date (UTC, YYYY-MM-DD prefix) is within [from, to]; either end may be empty. Events without a ts are dropped when a range is set.
+export function filterActivity(events, { from = '', to = '' } = {}) {
+  const lo = DAY.test(from) ? from : '';
+  const hi = DAY.test(to) ? to : '';
+  if (!lo && !hi) return events;
+  return events.filter((e) => {
+    const d = String(e.ts || '').slice(0, 10);
+    return DAY.test(d) && (!lo || d >= lo) && (!hi || d <= hi);
+  });
+}
+
+// 'YYYY-MM' keys to read: this month and last by default; with a `from` date, every month from it to `to` (or now), at most 12.
+export function activityMonthsFor({ from = '', to = '' } = {}, now = new Date()) {
+  if (!DAY.test(from)) return activityMonths(now);
+  const end = DAY.test(to) ? new Date(`${to}T00:00:00Z`) : now;
+  const keys = [];
+  let y = Number(from.slice(0, 4));
+  let m = Number(from.slice(5, 7)) - 1;
+  while ((y < end.getUTCFullYear() || (y === end.getUTCFullYear() && m <= end.getUTCMonth())) && keys.length < 12) {
+    keys.push(`${y}-${String(m + 1).padStart(2, '0')}`);
+    if (++m > 11) { m = 0; y++; }
+  }
+  return keys.reverse();
+}
+
+// Events -> JSON lines text (oldest first, one object per line, trailing newline).
+export const toJsonLines = (events) => [...events].reverse().map((e) => JSON.stringify(e)).join('\n') + (events.length ? '\n' : '');
