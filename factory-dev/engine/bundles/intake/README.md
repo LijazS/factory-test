@@ -24,6 +24,8 @@ Runtime: `script` (runs `main.py`). Input: `$INPUT_JSON`. Output: `$OUTPUT_DIR/r
 5. **Duplicate.** If another open item has the same title after lowercasing, removing punctuation and collapsing spaces, the result is `needs_human` with "Looks like a duplicate of #N".
 6. **Required fields.** Feature needs `problem` and `acceptance`; bug needs `what_happened` and `steps`. Each empty one adds a specific question.
 
+7. **Sensor issues** (label `source:sensor`, CONTRACTS.md §21). They have no form, so the app comes from the `app:<name>` label and the required-fields check is skipped. `next` is set only when the app's `autonomy.mode` is `open-prs` or `pass-on-its-own`; in `watch` (the default) and `propose` the result has no `next` and the summary is "Waiting for a person to start (<mode> mode)", so the item stays at `intake`. `outputs.source` is `sensor`. The workflow still never dispatches in paused mode.
+
 All questions are collected, so a person answers once.
 
 ## Output

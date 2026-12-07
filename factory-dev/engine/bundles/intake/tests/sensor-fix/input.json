@@ -1,0 +1,55 @@
+{
+  "work_item": {
+    "number": 31,
+    "title": "[ci] build.yml failing on main in acme/shop",
+    "labels": [
+      "type:bug",
+      "source:sensor",
+      "app:shop"
+    ],
+    "author": "factory[bot]",
+    "body": "The workflow `build.yml` failed on `main` in `acme/shop`.\n\n<!-- factory:meta {\"sensor\":\"failed-runs\"} -->"
+  },
+  "config": {
+    "apps": [
+      {
+        "name": "shop",
+        "criticality": "medium",
+        "autonomy": {
+          "mode": "open-prs"
+        },
+        "repos": [
+          {
+            "name": "acme/shop",
+            "stack": "node"
+          }
+        ]
+      },
+      {
+        "name": "billing",
+        "criticality": "medium",
+        "repos": [
+          {
+            "name": "acme/billing",
+            "stack": "node"
+          }
+        ]
+      }
+    ],
+    "policies": {
+      "risk_tiers": {
+        "tier0": [
+          "dependency-patch",
+          "typo",
+          "config-value"
+        ]
+      }
+    }
+  },
+  "stage": "intake",
+  "bundle": {
+    "name": "intake",
+    "version": "1.0.0"
+  },
+  "run_url": "https://example.test/run/1"
+}

@@ -1,0 +1,21 @@
+# Polls hourly and by hand for the sensors turned on in factory.yml (apps[].sensors): Dependabot and code-scanning
+# alerts, and failed runs on the default branch. Each finding becomes an issue that starts intake.
+name: factory-sensors
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sensors:
+    permissions:
+      contents: write
+      issues: write
+      actions: write
+      security-events: read
+    # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+    uses: acme/factory-engine/.github/workflows/sensors.yml@v1
+    secrets: inherit

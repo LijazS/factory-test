@@ -26,6 +26,12 @@
       "rejected": "Duplicate or out of scope"
     }
   },
+  "source": {
+    "color": "fbca04",
+    "values": {
+      "sensor": "Opened by a sensor (alerts, failed runs), not a person"
+    }
+  },
   "overlay": {
     "color": "d93f0b",
     "values": {

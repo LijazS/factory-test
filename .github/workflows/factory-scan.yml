@@ -23,10 +23,12 @@ jobs:
     permissions:
       contents: write
       issues: write
+      actions: write
       security-events: read
     uses: ./.github/workflows/engine-scan.yml
     with:
       config: factory-dev/dogfood/factory.yml
       app: ${{ inputs.app || '' }}
       repo: ${{ inputs.repo || '' }}
+      intake_workflow: factory-intake.yml
     secrets: inherit

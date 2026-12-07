@@ -10,6 +10,9 @@ test('labelSpec finds type, stage and overlay labels', () => {
   assert.strictEqual(s.labelSpec('stage:blocked').color, 'd93f0b');
   assert.ok(s.labelSpec('stage:blocked').description);
   assert.strictEqual(s.labelSpec('stage:nope'), null);
+  assert.strictEqual(s.labelSpec('source:sensor').color, 'fbca04');
+  assert.ok(s.labelSpec('source:sensor').description);
+  assert.strictEqual(s.labelSpec('source:person'), null);
   assert.strictEqual(s.labelSpec('bug'), null);
 });
 
@@ -47,6 +50,8 @@ test('parseExtraLabels trims, drops blanks and duplicates, checks factory labels
   assert.deepStrictEqual(s.parseExtraLabels('stage:needs-human,type:bug'), ['stage:needs-human', 'type:bug']);
   assert.throws(() => s.parseExtraLabels('stage:nope'), /Unknown factory label/);
   assert.throws(() => s.parseExtraLabels('type:nope'), /Unknown factory label/);
+  assert.deepStrictEqual(s.parseExtraLabels('source:sensor'), ['source:sensor']);
+  assert.throws(() => s.parseExtraLabels('source:nope'), /Unknown factory label/);
   assert.throws(() => s.parseExtraLabels('x'.repeat(51)), /Invalid label name/);
 });
 

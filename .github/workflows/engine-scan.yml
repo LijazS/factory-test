@@ -19,6 +19,10 @@ on:
         description: Scan only these repos, comma-separated owner/name, each of them in factory.yml (empty scans all)
         type: string
         default: ''
+      intake_workflow:
+        description: File name of the caller's intake workflow, started for every issue the sync opens (bots do not trigger intake)
+        type: string
+        default: factory-intake.yml
     secrets:
       FACTORY_APP_ID:
         description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
@@ -122,6 +126,7 @@ jobs:
     permissions:
       contents: write          # factory-data branch
       issues: write            # type:vuln issues
+      actions: write           # starts intake for the issues the sync opens
       security-events: read    # code-scanning alerts, when only GITHUB_TOKEN is available
     strategy:
       fail-fast: false
@@ -163,6 +168,7 @@ jobs:
           repositories: ${{ steps.scope.outputs.repositories }}
           permission-contents: write
           permission-issues: write
+          permission-actions: write
 
       - name: Pick the tokens
         id: token
@@ -258,6 +264,7 @@ jobs:
           RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          INTAKE_WORKFLOW: ${{ inputs.intake_workflow }}
         with:
           github-token: ${{ steps.token.outputs.write }}
           script: |

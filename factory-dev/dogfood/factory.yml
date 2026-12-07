@@ -15,6 +15,7 @@ apps:
     criticality: low
     autonomy:
       mode: open-prs
+    sensors: [failed-runs]
     repos:
       - name: lijaz-s/factory-ui-eg
         stack: python

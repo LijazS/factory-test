@@ -1,0 +1,142 @@
+# Engine: sensors (reusable). Dev copy; the release pipeline moves it to factory-engine as sensors.yml.
+# Phase 4b: polls what the App can read and opens work orders (CONTRACTS.md section 21). Per app, opt-in with
+# apps[].sensors: `alerts` (Dependabot and code-scanning alerts through the vuln-scan scripts and sync.js) and
+# `failed-runs` (failed default-branch runs, one type:bug issue per repo and workflow). New issues carry source:sensor
+# and start intake (issues opened by bots do not trigger it). Paused mode: reads and logs, writes nothing.
+# Runs on runners.verify from factory.yml (default ubuntu-latest).
+name: engine-sensors
+
+on:
+  workflow_call:
+    inputs:
+      config:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+      intake_workflow:
+        description: File name of the caller's intake workflow, started for every issue a sensor opens
+        type: string
+        default: factory-intake.yml
+    secrets:
+      FACTORY_APP_ID:
+        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the factory GitHub App
+        required: false
+
+jobs:
+  # Works out which repos have sensors and the runner from factory.yml. Read-only.
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      active: ${{ steps.plan.outputs.active }}
+      runs_on: ${{ steps.plan.outputs.runs_on }}
+      repos: ${{ steps.plan.outputs.repos }}
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config }}
+
+      - name: Plan the sensors
+        id: plan
+        env:
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+        run: node factory-dev/engine/actions/sensors/sensors.js plan
+
+  sensors:
+    needs: resolve
+    if: needs.resolve.outputs.active == 'true'
+    runs-on: ${{ fromJSON(needs.resolve.outputs.runs_on) }}
+    timeout-minutes: 20
+    permissions:
+      contents: write          # factory-data branch (findings index)
+      issues: write            # sensor issues
+      actions: write           # starts intake for the issues a sensor opens
+      security-events: read    # code-scanning alerts, when only GITHUB_TOKEN is available
+    concurrency:
+      group: factory-sensors
+      cancel-in-progress: false
+    env:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+    steps:
+      - name: Work out the token scope
+        id: scope
+        run: echo "repositories=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      # ADR-031: one token that only reads the polled repos, one that writes the factory repo.
+      - name: Create the read token
+        id: read-app
+        if: env.FACTORY_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.FACTORY_APP_ID }}
+          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ needs.resolve.outputs.repos }}
+          permission-actions: read
+
+      - name: Create the write token
+        id: write-app
+        if: env.FACTORY_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.FACTORY_APP_ID }}
+          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-contents: write
+          permission-issues: write
+          permission-actions: write
+
+      # The App tokens when there are any, else GITHUB_TOKEN.
+      - name: Pick the tokens
+        id: token
+        env:
+          READ_APP: ${{ steps.read-app.outputs.token }}
+          WRITE_APP: ${{ steps.write-app.outputs.token }}
+          FALLBACK: ${{ github.token }}
+        run: |
+          echo "read=${READ_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+          echo "write=${WRITE_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The alert normaliser (vuln-scan import_alerts.py and main.py) needs Python.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config }}
+
+      - name: Run the sensors
+        uses: actions/github-script@v7
+        env:
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          READ_TOKEN: ${{ steps.token.outputs.read }}
+          HAS_APP: ${{ env.FACTORY_APP_ID != '' }}
+          INTAKE_WORKFLOW: ${{ inputs.intake_workflow }}
+        with:
+          github-token: ${{ steps.token.outputs.write }}
+          script: |
+            const path = require('path');
+            const sensors = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/sensors/sensors.js'));
+            await sensors.main({ github, context, core });

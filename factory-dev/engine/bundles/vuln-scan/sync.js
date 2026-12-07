@@ -166,7 +166,8 @@ function appLabel(config, repoName) {
   return app ? [`app:${app.name}`] : [];
 }
 
-async function run({ github, repo, config, scan, runUrl, now = new Date().toISOString(), core, deps = {} }) {
+// extraLabels: added to every issue this run opens (the sensors pass ['source:sensor']).
+async function run({ github, repo, config, scan, runUrl, now = new Date().toISOString(), core, extraLabels = [], deps = {} }) {
   const write = deps.writeData || writeData;
   const status = deps.applyStatus || applyStatus;
   const mode = (config && config.policies && config.policies.mode) || 'shadow';
@@ -178,10 +179,11 @@ async function run({ github, repo, config, scan, runUrl, now = new Date().toISOS
   if (mode === 'paused') {
     core.info('Mode is paused: nothing is written. Planned issue actions:');
     for (const a of plan.actions) core.info(`  would ${a.type}${a.issue ? ` #${a.issue}` : ''} for ${a.group} (${a.fingerprints.length} finding(s))`);
-    return { opened: 0, updated: 0, closed: 0, failures: 0, plan };
+    return { opened: 0, updated: 0, closed: 0, failures: 0, created: [], plan };
   }
 
-  const result = { opened: 0, updated: 0, closed: 0, failures: 0, plan };
+  // created: numbers of the issues this run opened (callers such as the sensors start intake for them).
+  const result = { opened: 0, updated: 0, closed: 0, failures: 0, created: [], plan };
   let existing = null;
   for (const a of plan.actions) {
     const members = a.fingerprints.map((fp) => plan.index.findings[fp]);
@@ -195,10 +197,11 @@ async function run({ github, repo, config, scan, runUrl, now = new Date().toISOS
             ...repo,
             title: issueTitle(members, scan.repo),
             body: renderBody({ members, repo: scan.repo, runUrl }),
-            labels: ['type:vuln', ...appLabel(config, scan.repo)],
+            labels: ['type:vuln', ...extraLabels, ...appLabel(config, scan.repo)],
           });
           number = created.data.number;
           result.opened++;
+          result.created.push(number);
         }
         setIssue(plan.index, a.fingerprints, number);
       } else if (a.type === 'update') {
@@ -243,16 +246,36 @@ async function run({ github, repo, config, scan, runUrl, now = new Date().toISOS
   return result;
 }
 
-async function main({ github, context, core }) {
+// Issues opened by a bot do not trigger intake, so whoever opens issues here starts it: a workflow_dispatch of the
+// caller's intake workflow for each number. Returns how many dispatches failed.
+async function dispatchIntake({ github, repo, workflow, numbers, core }) {
+  let failures = 0;
+  if (!numbers.length) return failures;
+  const { data } = await github.rest.repos.get({ ...repo });
+  for (const n of numbers) {
+    try {
+      await github.rest.actions.createWorkflowDispatch({ ...repo, workflow_id: workflow, ref: data.default_branch, inputs: { issue_number: String(n) } });
+      core.info(`Started ${workflow} for #${n}`);
+    } catch (e) {
+      failures++;
+      core.warning(`Could not start ${workflow} for #${n}: ${e.message}`);
+    }
+  }
+  return failures;
+}
+
+async function main({ github, context, core, deps = {} }) {
   try {
     const env = process.env;
     const scan = JSON.parse(fs.readFileSync(env.SCAN_JSON, 'utf8'));
     const config = JSON.parse(env.CONFIG_JSON || '{}');
-    const result = await run({ github, repo: context.repo, config, scan, runUrl: env.RUN_URL || '', core });
-    if (result.failures) core.setFailed(`${result.failures} issue action(s) failed`);
+    const result = await run({ github, repo: context.repo, config, scan, runUrl: env.RUN_URL || '', core, deps });
+    // INTAKE_WORKFLOW is set by engine-scan; paused mode creates nothing, so there is nothing to start.
+    const missed = env.INTAKE_WORKFLOW ? await dispatchIntake({ github, repo: context.repo, workflow: env.INTAKE_WORKFLOW, numbers: result.created, core }) : 0;
+    if (result.failures + missed) core.setFailed(`${result.failures + missed} issue action(s) failed`);
   } catch (e) {
     core.setFailed(e.message);
   }
 }
 
-module.exports = { minSeverity, planSync, mergeIndex, setIssue, issueTitle, renderBody, readIndex, run, main };
+module.exports = { minSeverity, planSync, mergeIndex, setIssue, issueTitle, renderMeta, renderBody, readIndex, dispatchIntake, run, main };

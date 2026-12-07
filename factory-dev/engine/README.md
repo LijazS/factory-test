@@ -6,7 +6,7 @@ The product: everything that runs inside the client's GitHub Actions.
 
 ```
 (repo root) .github/workflows/engine-*.yml   reusable workflows during development (ADR-028)
-actions/             composite actions: load-config, app-token, bundle-runner, set-status, checkout-targets, publish
+actions/             composite actions: load-config, app-token, bundle-runner, set-status, checkout-targets, publish; sensors (sensors.js, run by engine-sensors.yml)
 bundles/             agent bundles: intake, spec, dev, slop-guard, bugfix, vuln-scan, pentest, sec-fix, release, report
 schemas/             factory.schema.json, bundle.schema.json, result.schema.json
 runner-images/       Dockerfiles for verify and pentest runners

@@ -260,3 +260,78 @@ test('run: a failing issue call is counted and the index is still written', asyn
   assert.strictEqual(result.failures, 1);
   assert.strictEqual(written, 1);
 });
+
+test('run: extraLabels go on new issues and created lists their numbers (sensors)', async () => {
+  const gh = fakeGitHub();
+  const result = await s.run({ github: gh.github, repo: { owner: 'acme', repo: 'factory' }, config: config(), scan: scan([finding('aa')]), now: T2, core: logger(),
+    extraLabels: ['source:sensor'], deps: { writeData: async (a) => { await a.build(async () => null); } } });
+  assert.deepStrictEqual(gh.calls.find((c) => c[0] === 'create')[1].labels, ['type:vuln', 'source:sensor', 'app:shop']);
+  assert.deepStrictEqual(result.created, [100]);
+});
+
+// ---- intake dispatch (issues opened by a bot do not trigger intake) ----
+
+function dispatchGitHub({ failOn = [] } = {}) {
+  const base = fakeGitHub();
+  const dispatched = [];
+  base.github.rest.repos.get = async () => ({ data: { default_branch: 'main' } });
+  base.github.rest.actions = {
+    createWorkflowDispatch: async (p) => {
+      if (failOn.includes(p.inputs.issue_number)) throw new Error('no such workflow');
+      dispatched.push(p);
+    },
+  };
+  return { ...base, dispatched };
+}
+const FACTORY = { owner: 'acme', repo: 'factory' };
+
+test('dispatchIntake starts the intake workflow on the default branch for each issue; a failure is counted', async () => {
+  const gh = dispatchGitHub({ failOn: ['8'] });
+  const core = logger();
+  const failures = await s.dispatchIntake({ github: gh.github, repo: FACTORY, workflow: 'factory-intake.yml', numbers: [7, 8, 9], core });
+  assert.strictEqual(failures, 1);
+  assert.deepStrictEqual(gh.dispatched.map((d) => [d.workflow_id, d.ref, d.inputs]), [
+    ['factory-intake.yml', 'main', { issue_number: '7' }],
+    ['factory-intake.yml', 'main', { issue_number: '9' }],
+  ]);
+  assert.ok(core.lines.some((l) => l.includes('warning') && l.includes('#8')));
+  const none = dispatchGitHub();
+  none.github.rest.repos.get = async () => { throw new Error('must not be called'); };
+  assert.strictEqual(await s.dispatchIntake({ github: none.github, repo: FACTORY, workflow: 'x.yml', numbers: [], core }), 0);
+});
+
+async function runMain(mode, { intake = 'factory-intake.yml' } = {}) {
+  const fs = require('fs');
+  const os = require('os');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'scan-')), 'scan.json');
+  fs.writeFileSync(file, JSON.stringify(scan([finding('aa')])));
+  const saved = { ...process.env };
+  Object.assign(process.env, { SCAN_JSON: file, CONFIG_JSON: JSON.stringify(config({ policies: { mode } })), RUN_URL: '' });
+  if (intake) process.env.INTAKE_WORKFLOW = intake;
+  else delete process.env.INTAKE_WORKFLOW;
+  const gh = dispatchGitHub();
+  const core = logger();
+  core.setFailed = (m) => core.lines.push(`failed: ${m}`);
+  try {
+    await s.main({ github: gh.github, context: { repo: FACTORY }, core, deps: { writeData: async (a) => { await a.build(async () => null); } } });
+  } finally {
+    process.env = saved;
+  }
+  return { gh, core };
+}
+
+test('main: engine-scan starts intake for each issue the sync opened', async () => {
+  const { gh, core } = await runMain('live');
+  assert.deepStrictEqual(gh.dispatched.map((d) => d.inputs.issue_number), ['100']);
+  assert.deepStrictEqual(core.lines.filter((l) => l.startsWith('failed')), []);
+});
+
+test('main: paused mode starts nothing', async () => {
+  const { gh } = await runMain('paused');
+  assert.deepStrictEqual(gh.dispatched, []);
+});
+
+test('main: without INTAKE_WORKFLOW nothing is dispatched (callers that do not ask for it)', async () => {
+  const { gh } = await runMain('live', { intake: '' });
+  assert.deepStrictEqual(gh.dispatched, []);
+});
