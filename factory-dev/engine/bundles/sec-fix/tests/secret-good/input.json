@@ -1,0 +1,57 @@
+{
+  "run_url": "https://example.test/run/9",
+  "work_item": {
+    "number": 63,
+    "title": "[vuln] Generic API key in config.py in acme/shop",
+    "body": "hidden",
+    "labels": [
+      "type:vuln",
+      "app:shop"
+    ],
+    "author": "factory[bot]"
+  },
+  "config": {
+    "apps": [
+      {
+        "name": "shop",
+        "repos": [
+          {
+            "name": "acme/shop"
+          }
+        ]
+      }
+    ]
+  },
+  "app": {
+    "name": "shop",
+    "repos": [
+      {
+        "name": "acme/shop"
+      }
+    ]
+  },
+  "repo": {
+    "name": "acme/shop",
+    "build": "",
+    "test": "python3 -c \"import config\"",
+    "lint": ""
+  },
+  "finding": {
+    "tool": "gitleaks",
+    "rule_id": "generic-api-key",
+    "severity": "high",
+    "title": "Generic API key in config.py",
+    "repo": "acme/shop",
+    "path": "config.py",
+    "line": 2,
+    "package": null,
+    "installed_version": null,
+    "fixed_version": null,
+    "cve": null,
+    "message": "Secret redacted",
+    "first_seen": "2026-12-01T02:00:00Z",
+    "last_seen": "2026-12-06T02:00:00Z",
+    "fingerprint": "02f541137958b5a6"
+  },
+  "mode": "build"
+}

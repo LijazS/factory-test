@@ -1,0 +1,2 @@
+import os
+API_KEY = "EXAMPLE-NOT-A-REAL-KEY"

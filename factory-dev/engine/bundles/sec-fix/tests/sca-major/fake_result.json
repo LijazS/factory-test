@@ -1,0 +1,7 @@
+{
+  "status": "needs_human",
+  "summary": "Major upgrade needs a spec: lodash 3.10.1 to 4.17.21.",
+  "questions": [
+    "Who plans the lodash 3 to 4 migration?"
+  ]
+}

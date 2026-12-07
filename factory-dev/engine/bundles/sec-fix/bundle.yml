@@ -1,0 +1,48 @@
+# sec-fix: fixes one security finding (dependency, code or secret) and proves the scanner no longer reports it.
+name: sec-fix
+version: 1.0.0
+stage: fix
+description: Fixes one normalised security finding. SCA - upgrades to the lowest fixing version (a major bump stops with needs_human). SAST - patches the code. Secrets - removes the secret and tells the owner to rotate it. A check re-runs the scanner that found it and the repo's tests.
+
+runtime:
+  agent: claude-code
+  model_role: worker
+  max_turns: 60
+  timeout_minutes: 45
+
+prompt: prompt.md                 # {{work_item}}, {{finding}}, {{app}}, {{repo}}, {{mode}}, {{review_comments}}, {{rescan_warning}}
+
+agents: []
+skills: []
+
+inputs:
+  required: [work_item, config, app, repo, finding]
+  optional: [mode, review_comments, rescan_warning]
+
+outputs:
+  produces: [outputs, questions]  # outputs.slug, outputs.pr_body
+
+permissions:
+  repos: target
+  can_edit:
+    deny_paths:
+      - ".github/workflows/**"
+      - "**/.env*"
+      - "**/*.pem"
+      - "**/*.key"
+  max_files_changed: 40
+  max_lines_changed: 800
+
+tools:
+  shell: allowlist                # the repo's build, test and lint commands, the package manager, plus read-only git and search
+  network: model-only
+
+checks:
+  - repo_commands
+  - slop_guard
+  - rescan_check
+
+tests:
+  - tests/sca-good
+  - tests/sca-major
+  - tests/secret-good

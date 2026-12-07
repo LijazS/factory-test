@@ -1,6 +1,7 @@
 # Engine: fix (reusable). Dev copy; the release pipeline moves it to factory-engine as fix.yml.
-# Runs the bugfix bundle (Claude Code) for a bug, vulnerability or pen-test finding, once per repo of the work item's
-# app (a matrix), opens one code pull request per repo that has the bug, links them as siblings and moves the item
+# Runs the bugfix bundle (bug) or the sec-fix bundle (vulnerability or pen-test finding, CONTRACTS.md section 18) with
+# Claude Code. A bug runs once per repo of the work item's app (a matrix); a vulnerability only in the repo of its
+# finding. Each leg opens one code pull request per repo that has the bug, links them as siblings and moves the item
 # to code-review (gate 2). Mode revise re-runs the bundle on an open factory/ pull request (the factory repo only).
 # Writing to a repo other than this one needs the client's GitHub App (ADR-030, ADR-031, CONTRACTS.md section 10 and 11).
 name: engine-fix
@@ -65,6 +66,8 @@ jobs:
       targets: ${{ steps.resolve.outputs.targets }}
       multi: ${{ steps.resolve.outputs.multi }}
       stop: ${{ steps.resolve.outputs.stop }}
+      kind: ${{ steps.resolve.outputs.kind }}
+      finding: ${{ steps.resolve.outputs.finding }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -172,12 +175,49 @@ jobs:
               stop = 'More than one app is configured and the work item has no app. Add an app:<name> label and run again.';
             }
 
+            // Bug: bugfix. Vulnerability or pen-test finding: sec-fix, which needs the finding. The issue body has the hidden
+            // meta {fingerprint, repo}; the full finding is in factory-data (findings/index.json, CONTRACTS.md section 17).
+            const kind = labels.some((n) => ['type:vuln', 'type:pentest'].includes(n)) ? 'sec' : 'bug';
+            let finding = null;
+            if (kind === 'sec') {
+              const metaMatch = /<!-- factory:meta (\{.*?\}) -->/s.exec(issueData.body || '');
+              let issueMeta = {};
+              try {
+                issueMeta = metaMatch ? JSON.parse(metaMatch[1]) : {};
+              } catch (e) {
+                core.warning('Could not read the factory:meta block of the issue body');
+              }
+              let entry = null;
+              if (issueMeta.fingerprint) {
+                try {
+                  const raw = await github.rest.repos.getContent({ ...repo, path: 'findings/index.json', ref: 'factory-data', mediaType: { format: 'raw' } });
+                  const index = JSON.parse(typeof raw.data === 'string' ? raw.data : JSON.stringify(raw.data));
+                  entry = (index.findings || {})[issueMeta.fingerprint] || null;
+                } catch (e) {
+                  core.warning(`Could not read findings/index.json on factory-data: ${e.message}`);
+                }
+              }
+              if (entry) {
+                finding = { ...entry, fingerprint: issueMeta.fingerprint };
+              } else if (labels.includes('type:pentest')) {
+                finding = { fingerprint: issueMeta.fingerprint || '', tool: 'pentest', repo: issueMeta.repo || '', title: issueData.title, message: String(issueData.body || '').slice(0, 4000) };
+              } else {
+                stop = stop || `Cannot find the finding for this vulnerability (fingerprint "${issueMeta.fingerprint || ''}") in the issue meta or factory-data findings/index.json.`;
+              }
+            }
+
             // One target per repo of the app. A revise updates a pull request of the factory repo, so it has one target.
+            // A finding is fixed only in the repo it was found in.
             let targets = [];
             if (app) {
               const all = app.repos || [];
-              const wanted = MODE === 'revise' ? all.filter((r) => String(r.name).toLowerCase() === fullName.toLowerCase()) : all;
-              if (wanted.length === 0) {
+              let wanted = MODE === 'revise' ? all.filter((r) => String(r.name).toLowerCase() === fullName.toLowerCase()) : all;
+              if (finding && finding.repo && MODE !== 'revise') {
+                const same = (r) => String(r.name).toLowerCase() === String(finding.repo).toLowerCase();
+                wanted = all.filter(same);
+                if (wanted.length === 0) stop = stop || `The finding is in ${finding.repo}, which is not a repo of app "${app.name}" in factory.yml.`;
+              }
+              if (wanted.length === 0 && !stop) {
                 const names = all.map((r) => r.name).join(', ') || 'none';
                 stop = MODE === 'revise'
                   ? `App "${app.name}" has no repo equal to ${fullName} (repos: ${names}). A revise works on a pull request of the factory repo only.`
@@ -197,6 +237,8 @@ jobs:
             core.setOutput('targets', JSON.stringify(targets));
             core.setOutput('multi', targets.length > 1 ? 'true' : 'false');
             core.setOutput('stop', stop);
+            core.setOutput('kind', kind);
+            core.setOutput('finding', finding ? JSON.stringify(finding) : '');
 
   # One leg per repo of the app. Each leg opens at most one pull request and leaves pr-<index>.json for the link job.
   fix:
@@ -298,6 +340,8 @@ jobs:
           APP_NAME: ${{ needs.resolve.outputs.app }}
           STOP: ${{ needs.resolve.outputs.stop }}
           MULTI: ${{ needs.resolve.outputs.multi }}
+          KIND: ${{ needs.resolve.outputs.kind }}
+          FINDING: ${{ needs.resolve.outputs.finding }}
           TARGET_JSON: ${{ toJSON(matrix.target) }}
           IS_CURRENT: ${{ steps.scope.outputs.current }}
           HAS_APP: ${{ env.FACTORY_APP_ID != '' }}
@@ -308,7 +352,7 @@ jobs:
             const path = require('path');
             const repo = context.repo;
             const fullName = `${repo.owner}/${repo.repo}`;
-            const { ISSUE_NUMBER, MODE, CONFIG_JSON, REVIEW_COMMENTS, PR_NUMBER, APP_NAME, STOP, MULTI, IS_CURRENT, HAS_APP } = process.env;
+            const { ISSUE_NUMBER, MODE, CONFIG_JSON, REVIEW_COMMENTS, PR_NUMBER, APP_NAME, STOP, MULTI, IS_CURRENT, HAS_APP, KIND, FINDING } = process.env;
             const number = Number(ISSUE_NUMBER);
             const config = JSON.parse(CONFIG_JSON);
             const { index, ...target } = JSON.parse(process.env.TARGET_JSON);
@@ -380,9 +424,16 @@ jobs:
               mode: MODE,
               review_comments: reviewComments,
             };
+            // Vulnerability or pen test: the sec-fix bundle, which gets the finding (CONTRACTS.md section 18).
+            const sec = KIND === 'sec';
+            if (sec) input.finding = JSON.parse(FINDING);
             fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'fix-input.json'), JSON.stringify(input));
+            const bundles = config.bundles || {};
             core.setOutput('proceed', 'true');
-            core.setOutput('bundle', (config.bundles && config.bundles.bugfix && config.bundles.bugfix.use) || 'core/bugfix@1');
+            core.setOutput('bundle', sec ? (bundles['sec-fix'] && bundles['sec-fix'].use) || 'core/sec-fix@1'
+              : (bundles.bugfix && bundles.bugfix.use) || 'core/bugfix@1');
+            core.setOutput('kind', sec ? 'sec' : 'bug');
+            core.setOutput('scanner', sec ? String(input.finding.tool || '') : '');
             core.setOutput('title', issue.title);
             core.setOutput('type', typeLabel ? typeLabel.slice(5) : 'bug');
 
@@ -433,13 +484,42 @@ jobs:
         if: steps.prepare.outputs.proceed == 'true'
         run: npm install -g @anthropic-ai/claude-code
 
-      - name: Run bugfix bundle
+      # sec-fix only: install the scanner that found the finding, at the version pinned in vuln-scan/tools.json, so the
+      # rescan check can prove the fix. When it cannot be installed the run goes on without the rescan and the pull
+      # request says so (input rescan_warning, env FACTORY_RESCAN_OPTIONAL).
+      - name: Install the scanner for the rescan
+        id: scanner
+        if: steps.prepare.outputs.proceed == 'true' && steps.prepare.outputs.kind == 'sec' && steps.prepare.outputs.scanner != ''
+        env:
+          TOOL: ${{ steps.prepare.outputs.scanner }}
+          INPUT_PATH: ${{ runner.temp }}/fix-input.json
+        run: |
+          case "$TOOL" in
+            semgrep|osv-scanner|gitleaks|trivy|trivy-config) ;;
+            *) echo "No local scanner for tool $TOOL; nothing to install"; exit 0 ;;
+          esac
+          if python3 factory-dev/engine/bundles/vuln-scan/install_tools.py "$RUNNER_TEMP/scanner-bin" "$TOOL"; then
+            exit 0
+          fi
+          echo "::warning::The scanner $TOOL could not be installed; the fix cannot be proved by a rescan"
+          python3 - <<'PY'
+          import json, os, pathlib
+          path = pathlib.Path(os.environ["INPUT_PATH"])
+          data = json.loads(path.read_text())
+          data["rescan_warning"] = f"The scanner {os.environ['TOOL']} could not be installed, so it did not re-check this fix. Run it on this branch before merging."
+          path.write_text(json.dumps(data))
+          PY
+          echo "optional=1" >> "$GITHUB_OUTPUT"
+
+      - name: Run fix bundle
         id: bundle
         if: steps.prepare.outputs.proceed == 'true'
         uses: ./factory-dev/engine/actions/bundle-runner
         env:
           # The claude-code adapter reads the key from the environment.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # sec-fix: set when the scanner could not be installed (see the step above).
+          FACTORY_RESCAN_OPTIONAL: ${{ steps.scanner.outputs.optional }}
         with:
           bundle: ${{ steps.prepare.outputs.bundle }}
           input-json: ${{ runner.temp }}/fix-input.json

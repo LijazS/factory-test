@@ -1,0 +1,9 @@
+{
+  "status": "success",
+  "summary": "Upgraded requests from 2.19.0 to 2.20.0, the lowest fixing version.",
+  "next": "code-review",
+  "outputs": {
+    "slug": "upgrade-requests",
+    "pr_body": "## What changed\nrequests 2.19.0 to 2.20.0 in requirements.txt.\n\n## Finding\nosv-scanner CVE-2018-18074, severity high, requests@2.19.0.\n\n## How it was verified\nosv-scanner no longer reports the package; the repo test command passes.\n"
+  }
+}

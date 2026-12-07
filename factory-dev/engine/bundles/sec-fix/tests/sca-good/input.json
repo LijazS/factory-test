@@ -1,0 +1,57 @@
+{
+  "run_url": "https://example.test/run/9",
+  "work_item": {
+    "number": 61,
+    "title": "[vuln] requests leaks the Authorization header in acme/shop",
+    "body": "hidden",
+    "labels": [
+      "type:vuln",
+      "app:shop"
+    ],
+    "author": "factory[bot]"
+  },
+  "config": {
+    "apps": [
+      {
+        "name": "shop",
+        "repos": [
+          {
+            "name": "acme/shop"
+          }
+        ]
+      }
+    ]
+  },
+  "app": {
+    "name": "shop",
+    "repos": [
+      {
+        "name": "acme/shop"
+      }
+    ]
+  },
+  "repo": {
+    "name": "acme/shop",
+    "build": "",
+    "test": "python3 -c \"assert 'requests==2.20.0' in open('requirements.txt').read()\"",
+    "lint": ""
+  },
+  "finding": {
+    "tool": "osv-scanner",
+    "rule_id": "CVE-2018-18074",
+    "severity": "high",
+    "title": "requests leaks the Authorization header",
+    "repo": "acme/shop",
+    "path": "",
+    "line": null,
+    "package": "requests",
+    "installed_version": "2.19.0",
+    "fixed_version": "2.20.0",
+    "cve": "CVE-2018-18074",
+    "message": "requests before 2.20.0 sends the Authorization header on redirect to another host",
+    "first_seen": "2026-12-01T02:00:00Z",
+    "last_seen": "2026-12-06T02:00:00Z",
+    "fingerprint": "cd10a54fce80edbe"
+  },
+  "mode": "build"
+}
