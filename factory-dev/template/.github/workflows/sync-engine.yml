@@ -1,0 +1,48 @@
+# Weekly on Monday and by hand: when the upstream engine has a newer release than this org's engine mirror
+# (factory-engine), opens a pull request in the mirror with the new files and the release notes. The tarball is
+# checked against SHA256SUMS first. Read the notes before merging; "Permission changes" need an org owner (RELEASE.md section 6).
+# Setup: repository variable FACTORY_UPSTREAM (owner/repo of the upstream engine) and the secret ENGINE_SYNC_TOKEN
+# (a fine-grained token for the mirror with contents, pull requests and workflows write; the App cannot edit workflow files).
+name: sync-engine
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      upstream:
+        description: "Upstream engine repo as owner/repo (empty means the variable FACTORY_UPSTREAM)"
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  sync:
+    # Stop the line (CONTRACTS.md section 36).
+    if: vars.FACTORY_STOP == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    env:
+      UPSTREAM: ${{ inputs.upstream || vars.FACTORY_UPSTREAM }}
+      SYNC_TOKEN: ${{ secrets.ENGINE_SYNC_TOKEN }}
+    steps:
+      - name: Check the setup
+        id: setup
+        run: |
+          if [ -z "$UPSTREAM" ] || [ -z "$SYNC_TOKEN" ]; then
+            echo "::notice::sync-engine skipped. Set the variable FACTORY_UPSTREAM (or pass the upstream input) and the secret ENGINE_SYNC_TOKEN."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+      - name: Open the update PR
+        if: steps.setup.outputs.ready == 'true'
+        uses: acme/factory-engine/actions/sync-engine@v1
+        with:
+          upstream: ${{ env.UPSTREAM }}
+          mirror: ${{ github.repository_owner }}/factory-engine
+          token: ${{ env.SYNC_TOKEN }}

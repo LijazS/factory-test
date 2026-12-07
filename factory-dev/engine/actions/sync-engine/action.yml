@@ -1,0 +1,34 @@
+name: Sync the engine mirror
+description: Open a PR in the client's engine mirror when the upstream engine has a newer release (checksum verified).
+
+inputs:
+  upstream:
+    description: owner/repo of the upstream engine that publishes the releases.
+    required: true
+  mirror:
+    description: owner/repo of the client's engine mirror.
+    required: true
+  token:
+    description: Token that can push branches, including workflow files, and open PRs in the mirror.
+    required: true
+  upstream-token:
+    description: Optional token that can read the upstream releases. Empty means no token (public upstream).
+    default: ""
+
+outputs:
+  pr_url:
+    description: URL of the pull request that was opened or already exists (empty when the mirror is current).
+    value: ${{ steps.sync.outputs.pr_url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Sync
+      id: sync
+      shell: bash
+      env:
+        UPSTREAM: ${{ inputs.upstream }}
+        MIRROR: ${{ inputs.mirror }}
+        GH_TOKEN: ${{ inputs.token }}
+        UPSTREAM_TOKEN: ${{ inputs.upstream-token }}
+      run: python3 "$GITHUB_ACTION_PATH/sync.py"
