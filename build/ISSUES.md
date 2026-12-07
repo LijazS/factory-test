@@ -4,6 +4,9 @@ Problems, workarounds and doubts found while building. Newest first. Close an it
 
 | # | Date | Phase | Issue | Impact | Status | Resolution / link |
 |---|---|---|---|---|---|---|
+| 30 | 2026-12-07 | 4b | Verify lane now needs `pull-requests: write` (to add its line to the PR proof block) | Wider token on verify; PR code still runs with no token | Open | Accept, or move proof edits to a separate small job |
+| 29 | 2026-12-07 | 4b | Multi-repo legs share `receipts/<issue>/<run_id>.json` (last leg wins) | Proof links of sibling PRs show one repo's receipt | Open | Add the leg index to the receipt path and proof link |
+| 28 | 2026-12-07 | 4b | Phase 4b exit test needs the App with alert permissions (ISSUES #25) and a real critical alert | Can't be marked Done offline | Open | Owner runs it after pushing and granting permissions |
 | 27 | 2026-12-07 | 4 | Scanner versions and download names in `vuln-scan/tools.json` were set without network access | First real run may fail to install a tool (fails loudly on checksum/name) | Open | Verify on the first scan run and fix `tools.json` |
 | 26 | 2026-12-07 | 4 | App permission `checks` raised from read to write (verify lane) | Breaking permission change for clients | Open | Follow the permission-change SOP in RELEASE.md before the first client release |
 | 25 | 2026-12-07 | 4 | Importing Dependabot/code-scanning alerts needs App permissions `security_events: read` and `vulnerability_alerts: read`, not in the manifest | Import is skipped (403/404 tolerated) | Open | Owner decides; add via the permission-change SOP |
