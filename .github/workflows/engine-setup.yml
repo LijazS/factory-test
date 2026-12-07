@@ -51,7 +51,7 @@ on:
         description: Weekly report in Slack. Only its presence is checked
         required: false
       FACTORY_SETUP_TOKEN:
-        description: Optional fine-grained token with Administration and Pages write on the factory repo. The App has neither permission, so Pages and the review rule need it
+        description: Optional fine-grained token with Administration write on the factory repo, for the specs review rule only. The App never has administration (ADR-038); without this secret the rule is reported as a manual step
         required: false
 
 jobs:
@@ -126,15 +126,31 @@ jobs:
           owner: ${{ github.repository_owner }}
           permission-contents: read
 
+      # ADR-038: the only token that asks for pages: write, on the factory repo alone. If the org owner has not approved the
+      # new permission yet this step fails softly and setup reports Pages as a manual step.
+      - name: Create the Pages token
+        id: pages-app
+        if: env.HAS_APP == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-pages: ${{ inputs.mode == 'apply' && 'write' || 'read' }}
+
       - name: Pick the tokens
         id: token
         env:
           FACTORY_APP: ${{ steps.factory-app.outputs.token }}
           READ_APP: ${{ steps.read-app.outputs.token }}
+          PAGES_APP: ${{ steps.pages-app.outputs.token }}
           FALLBACK: ${{ github.token }}
         run: |
           echo "factory=${FACTORY_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
           echo "read=${READ_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+          echo "pages=${PAGES_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
 
       - name: Run setup
         uses: actions/github-script@v7
@@ -142,6 +158,7 @@ jobs:
           CONFIG_PATH: ${{ inputs.config }}
           ENGINE_REF: ${{ inputs.engine_ref }}
           READ_TOKEN: ${{ steps.token.outputs.read }}
+          PAGES_TOKEN: ${{ steps.token.outputs.pages }}
           ADMIN_TOKEN: ${{ secrets.FACTORY_SETUP_TOKEN }}
           REPORT_PATH: ${{ runner.temp }}/setup/setup-report.json
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

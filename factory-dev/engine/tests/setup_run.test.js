@@ -127,7 +127,7 @@ test('apply mode on a set-up repo changes nothing', async () => {
   const f = fake({
     labels: [...Object.keys(labelsJson.type.values).map((v) => `type:${v}`), ...Object.keys(labelsJson.stage.values).map((v) => `stage:${v}`),
       ...Object.keys(labelsJson.source.values).map((v) => `source:${v}`), ...Object.keys(labelsJson.overlay.values)],
-    hasDataBranch: true, pages: { build_type: 'workflow', html_url: 'https://acme.github.io/factory/' },
+    hasDataBranch: true, pages: { build_type: 'workflow', html_url: 'https://factory.acme.example/' },
     rulesets: [{ name: 'factory-specs' }],
     files: { 'factory.yml': 'version: 1', '.github/CODEOWNERS': '/specs/ @acme/approvers\n' },
   });
@@ -135,21 +135,57 @@ test('apply mode on a set-up repo changes nothing', async () => {
   assert.deepStrictEqual(f.writes, []);
   assert.ok(r.items.every((i) => i.status === 'ok'), JSON.stringify(r.items.filter((i) => i.status !== 'ok')));
   assert.strictEqual(r.done, true);
-  assert.strictEqual(item(r, 'pages').url, 'https://acme.github.io/factory/');
+  assert.strictEqual(item(r, 'pages').url, 'https://factory.acme.example/');
+  assert.strictEqual(item(r, 'dashboard-domain').status, 'ok');
 });
 
-test('Pages and ruleset without admin rights become warnings with a fix, not failures', async () => {
+test('a github.io dashboard address gets a warn item that recommends a custom domain (ADR-039)', async () => {
+  const f = fake({ hasDataBranch: true, pages: { build_type: 'workflow', html_url: 'https://acme.github.io/factory/' } });
+  const r = await go(f, { MODE: 'check' });
+  const domain = item(r, 'dashboard-domain');
+  assert.strictEqual(domain.status, 'warn');
+  assert.match(domain.detail, /acme\.github\.io/);
+  assert.match(domain.fix, /Recommended, not required/);
+  assert.match(domain.fix, /Custom domain/);
+  assert.match(domain.fix, /DASHBOARD_ORIGIN/);
+});
+
+test('a freshly enabled Pages site is on github.io, so setup warns; an unreadable or absent site gives no domain item', async () => {
+  const applied = await go(fake(), { MODE: 'apply' });
+  assert.strictEqual(item(applied, 'dashboard-domain').status, 'warn');
+  assert.match(item(applied, 'dashboard-domain').detail, /acme\.github\.io/);
+  const absent = await go(fake(), { MODE: 'check' });
+  assert.strictEqual(item(absent, 'dashboard-domain'), undefined);
+  const unreadable = await go(fake({ pagesError: 403 }), { MODE: 'check' });
+  assert.strictEqual(item(unreadable, 'dashboard-domain'), undefined);
+});
+
+test('Pages needs the App permission, the ruleset needs the optional admin token; both end as warnings with a fix, not failures', async () => {
   const f = fake({ pagesError: 403, rulesetsError: 403 });
   const r = await go(f, { MODE: 'apply' });
-  for (const id of ['pages', 'ruleset']) {
-    assert.strictEqual(item(r, id).status, 'warn', id);
-    assert.match(item(r, id).fix, /FACTORY_SETUP_TOKEN/);
-  }
+  assert.strictEqual(item(r, 'pages').status, 'warn');
+  assert.match(item(r, 'pages').fix, /Pages permission/);
+  assert.doesNotMatch(item(r, 'pages').fix, /FACTORY_SETUP_TOKEN/);
+  assert.strictEqual(item(r, 'ruleset').status, 'warn');
+  assert.match(item(r, 'ruleset').fix, /FACTORY_SETUP_TOKEN/);
   assert.strictEqual(r.counts.failed, 0);
   f.state.pagesError = 0;
   f.state.pagesWriteError = 403;
   const again = await go(f, { MODE: 'apply' });
   assert.strictEqual(item(again, 'pages').status, 'warn');
+  assert.match(item(again, 'pages').fix, /Pages permission/);
+});
+
+test('Pages is enabled with its own App token; the admin token is only used for the ruleset', async () => {
+  const app = fake();
+  const pages = fake();
+  const admin = fake();
+  const r = await setup.run({ github: app.github, pages: pages.github, admin: admin.github, repo: REPO, env: { ...ENV, MODE: 'apply' }, now: '2026-12-07T00:00:00Z' });
+  assert.ok(pages.writes.some((w) => w[0] === 'POST /repos/{owner}/{repo}/pages' && w[1] === 'workflow'));
+  assert.ok(![...app.writes, ...admin.writes].some((w) => String(w[0]).includes('/pages')));
+  assert.ok(admin.writes.some((w) => w[0] === 'ruleset' && w[1] === 'factory-specs'));
+  assert.ok(!app.writes.some((w) => w[0] === 'ruleset'));
+  assert.strictEqual(item(r, 'pages').status, 'changed');
 });
 
 test('an open setup PR is reported, not opened twice', async () => {

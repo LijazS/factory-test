@@ -1,8 +1,9 @@
 # Weekly on Monday and by hand: when the upstream engine has a newer release than this org's engine mirror
 # (factory-engine), opens a pull request in the mirror with the new files and the release notes. The tarball is
 # checked against SHA256SUMS and against the release's build attestation (made by release-engine.yml) first; a release without one is refused unless allow_unattested is true. Read the notes before merging; "Permission changes" need an org owner (RELEASE.md section 6).
-# Setup: repository variable FACTORY_UPSTREAM (owner/repo of the upstream engine) and the secret ENGINE_SYNC_TOKEN
-# (a fine-grained token for the mirror with contents, pull requests and workflows write; the App cannot edit workflow files).
+# Setup: repository variable FACTORY_UPSTREAM (owner/repo of the upstream engine). The token for the mirror is a short-lived
+# App token with contents, pull requests and workflows write on the mirror only (ADR-038; the App is installed on the mirror).
+# Fallback: the secret ENGINE_SYNC_TOKEN, a fine-grained token with the same three permissions, used when there is no App.
 name: sync-engine
 
 on:
@@ -30,16 +31,36 @@ jobs:
     permissions: {}
     env:
       UPSTREAM: ${{ inputs.upstream || vars.FACTORY_UPSTREAM }}
-      SYNC_TOKEN: ${{ secrets.ENGINE_SYNC_TOKEN }}
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     steps:
+      # The only token in the factory that asks for workflows: write, on the mirror repo alone (ADR-038). If the org owner has not
+      # approved the new permissions yet this step fails softly and the job falls back to ENGINE_SYNC_TOKEN.
+      - name: Create the mirror token
+        id: app
+        if: env.HAS_APP == 'true' && env.UPSTREAM != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: factory-engine
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
       - name: Check the setup
         id: setup
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          PAT_TOKEN: ${{ secrets.ENGINE_SYNC_TOKEN }}
         run: |
-          if [ -z "$UPSTREAM" ] || [ -z "$SYNC_TOKEN" ]; then
-            echo "::notice::sync-engine skipped. Set the variable FACTORY_UPSTREAM (or pass the upstream input) and the secret ENGINE_SYNC_TOKEN."
+          if [ -z "$UPSTREAM" ] || { [ -z "$APP_TOKEN" ] && [ -z "$PAT_TOKEN" ]; }; then
+            echo "::notice::sync-engine skipped. Set the variable FACTORY_UPSTREAM (or pass the upstream input) and the App secrets FACTORY_APP_ID and FACTORY_APP_PRIVATE_KEY (or, as a fallback, the secret ENGINE_SYNC_TOKEN)."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "token=${APP_TOKEN:-$PAT_TOKEN}" >> "$GITHUB_OUTPUT"
           fi
 
       # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
@@ -49,5 +70,5 @@ jobs:
         with:
           upstream: ${{ env.UPSTREAM }}
           mirror: ${{ github.repository_owner }}/factory-engine
-          token: ${{ env.SYNC_TOKEN }}
+          token: ${{ steps.setup.outputs.token }}
           allow-unattested: ${{ inputs.allow_unattested && 'true' || 'false' }}

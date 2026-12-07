@@ -18,7 +18,12 @@
     "pull_requests": "write",
     "issues": "write",
     "checks": "write",
-    "actions": "write"
+    "actions": "write",
+    "security_events": "read",
+    "vulnerability_alerts": "read",
+    "variables": "write",
+    "pages": "write",
+    "workflows": "write"
   },
   "default_events": [
     "issues",

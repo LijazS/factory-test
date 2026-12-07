@@ -368,6 +368,33 @@ test('main: starts intake for every issue the sensors opened (bots do not trigge
   assert.deepStrictEqual(core.lines.filter((l) => l.startsWith('failed:')), []);
 });
 
+test('main: alerts are read with ALERTS_TOKEN, failed runs with READ_TOKEN', async () => {
+  const f = fakeFetch({ failure: [run('ci.yml', 'failure')] });
+  const seen = [];
+  process.env.ALERTS_TOKEN = 'alerts-token';
+  try {
+    await runMain(sensorConfig('live'), {
+      fetchFn: f.fetchFn,
+      normalise: ({ repo, token }) => { seen.push(token); return { scan: { repo, tools_ok: ['dependabot'], findings: [] }, missing: [] }; },
+      sync: async () => ({ opened: 0, closed: 0, failures: 0, created: [] }),
+    });
+  } finally {
+    delete process.env.ALERTS_TOKEN;
+  }
+  assert.deepStrictEqual(seen, ['alerts-token']);
+});
+
+test('main: without ALERTS_TOKEN alerts use the read token', async () => {
+  const f = fakeFetch({ failure: [] });
+  const seen = [];
+  await runMain(sensorConfig('live'), {
+    fetchFn: f.fetchFn,
+    normalise: ({ repo, token }) => { seen.push(token); return { scan: { repo, tools_ok: [], findings: [] }, missing: [] }; },
+    sync: async () => ({ opened: 0, closed: 0, failures: 0, created: [] }),
+  });
+  assert.deepStrictEqual(seen, ['t']);
+});
+
 test('main: paused mode creates and dispatches nothing', async () => {
   const f = fakeFetch({ failure: [run('ci.yml', 'failure')] });
   const { gh, core } = await runMain(sensorConfig('paused'), {
