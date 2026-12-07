@@ -1,0 +1,20 @@
+{
+  "dependabot": [
+    {
+      "number": 5,
+      "state": "open",
+      "dependency": {"package": {"ecosystem": "npm", "name": "lodash"}, "manifest_path": "package-lock.json"},
+      "security_advisory": {"ghsa_id": "GHSA-35jh-r3h4-6jhm", "cve_id": "CVE-2021-23337", "summary": "Command Injection in lodash", "severity": "high"},
+      "security_vulnerability": {"severity": "high", "package": {"name": "lodash"}, "first_patched_version": {"identifier": "4.17.21"}}
+    }
+  ],
+  "code_scanning": [
+    {
+      "number": 3,
+      "state": "open",
+      "rule": {"id": "js/sql-injection", "severity": "error", "security_severity_level": "critical", "description": "Database query built from user-controlled sources"},
+      "tool": {"name": "CodeQL"},
+      "most_recent_instance": {"location": {"path": "src/db.js", "start_line": 42}, "message": {"text": "This query depends on a user-provided value."}}
+    }
+  ]
+}

@@ -9,6 +9,7 @@ factory.yml                      the only file that really differs per client
 .github/workflows/factory-*.yml  thin callers (5–15 lines) into the client's engine mirror
 .github/ISSUE_TEMPLATE/          feature.yml, bug.yml, change.yml
 .github/CODEOWNERS               who approves specs
+runners/README.md                optional self-hosted factory-verify runners (CodeBuild, ARC)
 security/pentest-authorization.md
 README.md                        client-facing: setup link and steps (mirrors CLIENT-SETUP.md)
 ```

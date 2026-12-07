@@ -18,6 +18,7 @@ const STUCK_STAGES = ['intake', 'spec-drafting', 'building', 'fixing'];
 const NEEDS_HUMAN = 'stage:needs-human';
 const GREEN = ['success', 'neutral', 'skipped'];
 const DEFAULT_STUCK_HOURS = 24;
+const SCAN_WORKFLOW = 'factory-scan.yml';
 
 // ---------- pure logic ----------
 
@@ -154,6 +155,11 @@ function decide(issue, prs, checks, config, now) {
   return [];
 }
 
+// Repos of an item's pull requests, each once: the repos a release changed (CONTRACTS.md section 17).
+function scanRepos(prs) {
+  return [...new Set(prs.map((p) => p.repo))];
+}
+
 // Paused mode and dry runs read but never write.
 function readOnly(mode, dryRun) {
   return mode === 'paused' || dryRun;
@@ -267,6 +273,17 @@ async function loadChecks(api, prs) {
   return checks;
 }
 
+// A released item changed code, so scan those repos now. A failed dispatch is logged and never blocks the item.
+async function dispatchScan(api, factoryRepo, ref, repos, log) {
+  if (!repos.length) return;
+  try {
+    await api.request('POST', `/repos/${factoryRepo}/actions/workflows/${SCAN_WORKFLOW}/dispatches`, { ref, inputs: { repo: repos.join(',') } });
+    log(`Dispatched ${SCAN_WORKFLOW} for ${repos.join(', ')}`);
+  } catch (e) {
+    log(`::warning::Could not dispatch ${SCAN_WORKFLOW}: ${e.message}`);
+  }
+}
+
 const READY_MUTATION = 'mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { number } } }';
 
 async function run({ env, fetchImpl = fetch, now = new Date(), log = console.log }) {
@@ -329,6 +346,7 @@ async function run({ env, fetchImpl = fetch, now = new Date(), log = console.log
             message: a.message, meta: a.meta, labels: a.labels, runUrl, core });
           if (a.close) await api.request('PATCH', `/repos/${factoryRepo}/issues/${issue.number}`, { state: 'closed', state_reason: 'completed' });
           recordActivity({ issue: issue.number, event: a.event, stage_from: stage, stage_to: a.stage, detail: a.why });
+          if (a.stage === STAGE_DONE) await dispatchScan(api, factoryRepo, env.GITHUB_REF_NAME || 'main', scanRepos(prs), log);
         }
         changes++;
       }
@@ -358,4 +376,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parsePrRef, stuckHours, isDraftSet, isGreen, versionMatches, decide, readOnly, makeApi, run };
+module.exports = { parsePrRef, stuckHours, isDraftSet, isGreen, versionMatches, decide, scanRepos, readOnly, makeApi, run };

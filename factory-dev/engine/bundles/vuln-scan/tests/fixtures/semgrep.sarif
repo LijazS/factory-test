@@ -1,0 +1,55 @@
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Semgrep OSS",
+          "rules": [
+            {
+              "id": "python.lang.security.audit.dangerous-system-call",
+              "name": "dangerous-system-call",
+              "shortDescription": {"text": "Dangerous system call with user input"},
+              "defaultConfiguration": {"level": "error"},
+              "properties": {"tags": ["CWE-78: OS Command Injection"]}
+            },
+            {
+              "id": "python.lang.best-practice.open-never-closed",
+              "name": "open-never-closed",
+              "shortDescription": {"text": "File opened and never closed"},
+              "defaultConfiguration": {"level": "warning"}
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "python.lang.security.audit.dangerous-system-call",
+          "level": "error",
+          "message": {"text": "Detected os.system with a variable. Use subprocess with a list."},
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {"uri": "app/run.py"},
+                "region": {"startLine": 10, "snippet": {"text": "    os.system(cmd)"}}
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "python.lang.best-practice.open-never-closed",
+          "level": "warning",
+          "message": {"text": "File handle is never closed."},
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {"uri": "./app/util.py"},
+                "region": {"startLine": 20}
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

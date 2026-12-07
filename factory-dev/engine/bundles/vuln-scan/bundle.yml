@@ -1,0 +1,40 @@
+# vuln-scan: normalise and merge scanner output into findings. Deterministic script, no model (CONTRACTS.md section 17).
+name: vuln-scan
+version: 1.0.0
+stage: verify
+description: Normalises SARIF from semgrep, gitleaks and trivy, osv-scanner output and imported Dependabot and code-scanning alerts into one deduplicated list of findings with stable fingerprints. Secret values are never stored.
+
+runtime:
+  agent: script                   # runs main.py; the engine-scan workflow runs the scanners and sync.js around it
+  model_role: worker              # unused by script bundles
+  max_turns: 1
+  timeout_minutes: 10
+
+agents: []
+skills: []
+
+inputs:
+  required: [repo, sarif_dir]     # repo is owner/name; sarif_dir holds <tool>.sarif|json, <tool>.failed and alerts.json
+  optional: [config, root, now]   # root is stripped from file paths; now is an ISO time (tests)
+
+outputs:
+  produces: [findings, sarif_path]
+
+permissions:
+  repos: none
+  can_edit:
+    deny_paths:
+      - ".github/workflows/**"
+      - "**/.env*"
+      - "**/*.pem"
+  max_files_changed: 0
+  max_lines_changed: 0
+
+tools:
+  shell: none
+  network: none
+
+checks: []
+
+tests:
+  - tests/fixtures

@@ -36,6 +36,7 @@ jobs:
       issues: write
       pull-requests: write
       checks: read
+      actions: write          # starts factory-scan.yml when an item is released
     concurrency:
       group: factory-reconcile
       cancel-in-progress: false
@@ -60,6 +61,7 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
           permission-checks: read
+          permission-actions: write
 
       - name: Reconcile
         uses: ./factory-dev/engine/actions/reconcile
