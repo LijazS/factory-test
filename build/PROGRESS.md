@@ -14,8 +14,8 @@ The single place to see where the build is. Updated at the end of every phase an
 | 3 | Multi-repo, GitHub App, reconciler | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #15) |
 | 4 | Vuln-scan + sec-fix | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #22) |
 | 4b | Sensors: the factory starts its own work | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #28) |
-| 5 | Pen-test sandbox | In progress | 2026-12-07 | | |
-| 6 | Release, UI actions, reporting | Not started | | | |
+| 5 | Pen-test sandbox | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #31) |
+| 6 | Release, UI actions, reporting | In progress | 2026-12-07 | | |
 | 7 | Package and first pilot | Not started | | | |
 
 Status values: Not started · In progress · Blocked · Done.
@@ -26,11 +26,18 @@ The owner asked for an unattended overnight build, phase by phase: Opus plans, o
 
 ## Where the last session stopped
 
-Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phases 1–4 built and checked locally. Usage limit hit ~06:15 IST 07-Dec (two Phase 4 builders cut off); computer offline at the 09:15 checkpoint; resumed 18:41 IST at the owner's request. Check-ins scheduled 21:15, 23:45, 02:15, 04:45, 07:15 and 09:00 (summary). Phase 4b done; starting Phase 5.
+Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phases 1–4 built and checked locally. Usage limit hit ~06:15 IST 07-Dec (two Phase 4 builders cut off); computer offline at the 09:15 checkpoint; resumed 18:41 IST at the owner's request. Check-ins scheduled 21:15, 23:45, 02:15, 04:45, 07:15 and 09:00 (summary). Phases 4b and 5 done; starting Phase 6.
 
 ## Phase log
 
 Newest first. One entry per finished phase: what was built, exit-test evidence, decisions made (ADR numbers), issues opened.
+
+### Phase 5 — 2026-12-07
+
+- **Built:** `check-authorization` (front-matter authorization file; window, https/private targets inside `pentest.scope.hosts`, approval by a member of `approved_by` on the merged PR's final commit, author excluded, placeholders refused; fails closed); `egress-lock`/`egress-report` (iptables chain allowing only authorized targets, model endpoint, DNS and runner control; drops logged and counted; any drop → needs-human); `pentest` bundle with `strix`, `pentagi` and `fake` adapters (PoC-or-drop, host scope filter, header redaction, §25 fingerprints); pentest sync (own index `factory-data/pentest/index.json`, `poc.json` per finding, never auto-closed by full runs); `engine-pentest` (manual dispatch only; full/targeted/rerun); `poc_check` (PoC becomes a repo test that fails before and passes after, never calling the live target); reconcile reruns the PoC after release (close if not exploitable, reopen to a person if it still works); dashboard Pen test page.
+- **Checks:** `check.sh` passes: 312 Python, 239 engine Node, 94 dashboard tests; workflows parse.
+- **Decisions:** ADR-035. ADR-013 (default engine) stays open until the pilot compares both engines.
+- **Exit test:** not run — ISSUES #31.
 
 ### Phase 4b — 2026-12-07
 
