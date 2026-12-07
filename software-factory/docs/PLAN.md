@@ -132,12 +132,12 @@ flowchart LR
 
 **Goal:** the full lifecycle, operable from the dashboard.
 
-- [ ] `release` bundle: notes, environment `production` approval, trigger app deploy (tag or dispatch).
-- [ ] Ops runner: `factory-ops-sync` (Argo CD, Grafana, PagerDuty, Sentry), `factory-ops` with environment `production-ops`, `factory-drills`, `investigate` bundle.
-- [ ] `factory-evidence` audit export.
-- [ ] Dashboard v3: App · Deployments (releases, canary, incidents, production actions), Home results, Activity + export.
-- [ ] `report` bundle: weekly metrics JSON + summary comment/Slack.
-- [ ] Jira intake via automation + `repository_dispatch`; status comments back to Jira.
+- [x] `release` bundle: notes, environment `production` approval, trigger app deploy (tag or dispatch).
+- [ ] (partial: `factory-ops` runbooks + `investigate` done; ops-sync and drills deferred, ADR-036) Ops runner: `factory-ops-sync` (Argo CD, Grafana, PagerDuty, Sentry), `factory-ops` with environment `production-ops`, `factory-drills`, `investigate` bundle.
+- [x] `factory-evidence` audit export.
+- [x] Dashboard v3: App · Deployments (releases, canary, incidents, production actions), Home results, Activity + export.
+- [x] `report` bundle: weekly metrics JSON + summary comment/Slack.
+- [x] Jira intake via automation + `repository_dispatch`; status comments back to Jira.
 
 **Exit test:** one feature and one security finding each go from intake to production with all three human gates, entirely from the UI, with metrics showing up in the weekly report.
 

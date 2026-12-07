@@ -15,8 +15,8 @@ The single place to see where the build is. Updated at the end of every phase an
 | 4 | Vuln-scan + sec-fix | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #22) |
 | 4b | Sensors: the factory starts its own work | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #28) |
 | 5 | Pen-test sandbox | Done offline; exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #31) |
-| 6 | Release, UI actions, reporting | In progress | 2026-12-07 | | |
-| 7 | Package and first pilot | Not started | | | |
+| 6 | Release, UI actions, reporting | Done offline (ops-sync deferred); exit test waits for owner | 2026-12-07 | 2026-12-07 | Pending (ISSUES #36) |
+| 7 | Package and first pilot | In progress | 2026-12-07 | | |
 
 Status values: Not started · In progress · Blocked · Done.
 
@@ -26,11 +26,19 @@ The owner asked for an unattended overnight build, phase by phase: Opus plans, o
 
 ## Where the last session stopped
 
-Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phases 1–4 built and checked locally. Usage limit hit ~06:15 IST 07-Dec (two Phase 4 builders cut off); computer offline at the 09:15 checkpoint; resumed 18:41 IST at the owner's request. Check-ins scheduled 21:15, 23:45, 02:15, 04:45, 07:15 and 09:00 (summary). Phases 4b and 5 done; starting Phase 6.
+Usage limit hit about 01:45 IST; resumed at 04:00 after the 03:30 reset. Phases 1–4 built and checked locally. Usage limit hit ~06:15 IST 07-Dec (two Phase 4 builders cut off); computer offline at the 09:15 checkpoint; resumed 18:41 IST at the owner's request. Check-ins scheduled 21:15, 23:45, 02:15, 04:45, 07:15 and 09:00 (summary). Phases 4b–6 done; starting Phase 7.
 
 ## Phase log
 
 Newest first. One entry per finished phase: what was built, exit-test evidence, decisions made (ADR numbers), issues opened.
+
+### Phase 6 — 2026-12-07
+
+- **Built:** release gate 3 (`apps[].release`: verified items wait in `ready-to-release`; `engine-release` builds notes, waits on the client's GitHub environment, tags or dispatches the client's deploy, writes `factory-data/releases`); runbooks (`ops.runbooks`, environment-approved, configured inputs only); read-only `investigate` bundle (`/factory investigate` or `incident` label; suggests only configured runbooks); weekly `report` (seven success metrics with numerators/denominators, pinned issue, optional Slack); evidence export (zip + sha256 manifest); Jira intake via `repository_dispatch` and status comments back; dashboard v3 (Deployments with release/approvals/runbooks, report tiles, activity export).
+- **Checks:** `check.sh` passes (Python, engine Node, 109 dashboard tests; schemas; workflows parse).
+- **Review fixes:** the app sub-schema had been silently ignored (`$ref` beside `properties` in draft-07) — app fields are now validated, which caught a stale example; slop-guard allow on a test token.
+- **Deferred:** Argo CD/Grafana/PagerDuty/Sentry sync and drills (ADR-036).
+- **Exit test:** not run — ISSUES #36.
 
 ### Phase 5 — 2026-12-07
 

@@ -4,6 +4,11 @@ Problems, workarounds and doubts found while building. Newest first. Close an it
 
 | # | Date | Phase | Issue | Impact | Status | Resolution / link |
 |---|---|---|---|---|---|---|
+| 40 | 2026-12-07 | 6 | Release: tag is created before the release record; for `dispatch`, `notes_url` may not exist yet when the deploy starts; a failed stage move can't undo the tag | Rare race / manual cleanup | Open | Write the record first, then tag/dispatch |
+| 39 | 2026-12-07 | 6 | `engine-reconcile` isn't wired with `JIRA_*` secrets; Jira issues hit intake's missing-field questions | Deploying/released don't reach Jira; extra questions on Jira items | Open | Add secrets/env to reconcile; let `source:jira` skip fields Jira can't supply |
+| 38 | 2026-12-07 | 6 | Runbooks run without an `issue` leave no factory activity record (record-activity needs an issue) | Audit relies on GitHub environment history | Open | Allow issue 0 for org-level activity |
+| 37 | 2026-12-07 | 6 | Ops integrations (Argo CD, Grafana, PagerDuty, Sentry sync) and drills deferred | No canary/incident views | Open | Build with the first pilot that needs them (ADR-036) |
+| 36 | 2026-12-07 | 6 | Phase 6 exit test needs environments, a real deploy workflow and two items end to end | Can't be marked Done offline | Open | Owner runs it after pushing |
 | 35 | 2026-12-07 | 5 | Targeted pen-test mode doesn't yet derive changed endpoints from the spec; `techniques` are instructions to the engine, not enforced in code | Targeted runs behave like full runs; technique limits rely on the engine | Open | Pass spec endpoints as `focus`; enforce what's enforceable (egress, scope) |
 | 34 | 2026-12-07 | 5 | Engines are installed before the egress lock (registries unreachable after it), unlike §25's order | Engine install happens with open egress | Open | Accept (no target traffic yet), or pre-bake images on self-hosted runners |
 | 33 | 2026-12-07 | 5 | On hosted runners the egress lock may drop the runner's own GitHub traffic (best-effort allow list) → false "out-of-scope" alarms; re-running the lock on a reused runner may leave a stale DOCKER-USER jump | Noisy first runs; non-ephemeral runners need cleanup | Open | Verify on the first run; use ephemeral self-hosted runners with network-layer egress |
