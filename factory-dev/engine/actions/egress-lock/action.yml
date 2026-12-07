@@ -1,0 +1,24 @@
+name: Egress lock
+description: Lock outbound traffic to the authorized pen-test targets, pentest.scope.allow_extra and DNS (iptables, Linux runners only). Run egress-report after the pen test to read the drops and remove the lock.
+
+inputs:
+  authorization-file:
+    description: Path to the validated authorization JSON (check-authorization output authorization_path).
+    required: true
+  config-json:
+    description: The factory.yml as JSON (for pentest.scope.allow_extra).
+    required: true
+  allow-runner-control:
+    description: Also allow the GitHub Actions control hosts, so the runner keeps streaming logs. Set false on an ephemeral runner whose network layer already allows them.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Lock egress
+      shell: bash
+      env:
+        AUTHORIZATION_FILE: ${{ inputs.authorization-file }}
+        CONFIG_JSON: ${{ inputs.config-json }}
+        ALLOW_RUNNER_CONTROL: ${{ inputs.allow-runner-control }}
+      run: bash "$GITHUB_ACTION_PATH/egress-lock.sh"
