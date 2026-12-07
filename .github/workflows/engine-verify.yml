@@ -1,0 +1,251 @@
+# Engine: verify (reusable). Dev copy; the release pipeline moves it to factory-engine as verify.yml.
+# Runs the hidden tests of the holdout repo (verify.holdout_repo in factory.yml) against a factory pull request and
+# reports the check run "factory/verify" (CONTRACTS.md section 19). The summary lists failing test names only.
+# No holdout repo, or no tests for this repo: the check run is neutral.
+# The job has no outputs, so nothing about the hidden tests reaches a build agent. The pull request code runs in a step
+# with a clean environment and without any token.
+name: engine-verify
+
+on:
+  workflow_call:
+    inputs:
+      pr:
+        description: Number of the pull request to verify
+        type: string
+        required: true
+      repo:
+        description: Repository that holds the pull request (owner/name). Empty means the calling repository.
+        type: string
+        default: ''
+      config_path:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+    secrets:
+      FACTORY_APP_ID:
+        description: GitHub App id (optional; without it the job uses GITHUB_TOKEN and reaches the calling repo only)
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: GitHub App private key
+        required: false
+
+jobs:
+  # Reads factory.yml for the runner label (runners.verify, CONTRACTS.md section 16).
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - name: Check out the engine
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config_path }}
+
+      - name: Pick the runner
+        id: pick
+        env:
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+        run: |
+          runner="$(echo "$CONFIG_JSON" | jq -r '.runners.verify // "ubuntu-latest"')"
+          echo "runner=${runner}" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: config
+    runs-on: ${{ needs.config.outputs.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: write
+    # A new push replaces the run in progress.
+    concurrency:
+      group: factory-verify-${{ inputs.pr }}
+      cancel-in-progress: true
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+    steps:
+      # The engine comes from the default branch, never from the pull request.
+      - name: Check out the engine
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config_path }}
+
+      # The app and repo folder in the holdout repo (<app>/<repo-name>/), and whether the holdout repo can be reached.
+      - name: Plan
+        id: plan
+        uses: actions/github-script@v7
+        env:
+          INPUT_REPO: ${{ inputs.repo }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+        with:
+          script: |
+            const config = JSON.parse(process.env.CONFIG_JSON);
+            const target = process.env.INPUT_REPO || `${context.repo.owner}/${context.repo.repo}`;
+            if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(target)) throw new Error(`repo must look like owner/name, got '${target}'`);
+            const holdout = (config.verify && config.verify.holdout_repo) || '';
+            const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+            const app = (config.apps || []).find((a) => (a.repos || []).some((r) => same(r.name, target)));
+            core.setOutput('target', target);
+            core.setOutput('target_owner', target.split('/')[0]);
+            core.setOutput('target_name', target.split('/')[1]);
+            core.setOutput('holdout', holdout);
+            core.setOutput('holdout_owner', holdout.split('/')[0] || '');
+            core.setOutput('holdout_name', holdout.split('/')[1] || '');
+            core.setOutput('app', app ? app.name : '');
+            let state = 'proceed';
+            let message = '';
+            if (!holdout) {
+              state = 'no_holdout';
+            } else if (!app) {
+              state = 'error';
+              message = `${target} is not a repo of any app in factory.yml, so the hidden tests folder is unknown.`;
+            } else if (process.env.HAS_APP !== 'true' && !same(holdout, `${context.repo.owner}/${context.repo.repo}`)) {
+              state = 'error';
+              message = `GitHub App not installed. The holdout repo ${holdout} is not the factory repo, and reading it needs the factory GitHub App (secrets FACTORY_APP_ID and FACTORY_APP_PRIVATE_KEY).`;
+            }
+            core.setOutput('state', state);
+            core.setOutput('message', message);
+
+      # ADR-031: App tokens, each with the least it needs. The target token reads the pull request and writes the check run.
+      # The holdout token can only read the holdout repo.
+      - name: Get the target token
+        id: target-token
+        if: env.HAS_APP == 'true' && steps.plan.outputs.state == 'proceed'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ steps.plan.outputs.target_owner }}
+          repositories: ${{ steps.plan.outputs.target_name }}
+          permission-contents: read
+          permission-pull-requests: read
+          permission-checks: write
+
+      - name: Get the holdout token
+        id: holdout-token
+        if: env.HAS_APP == 'true' && steps.plan.outputs.state == 'proceed'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ steps.plan.outputs.holdout_owner }}
+          repositories: ${{ steps.plan.outputs.holdout_name }}
+          permission-contents: read
+
+      # With no holdout repo the check run is still written (neutral), with the target token when there is one.
+      - name: Get the check run token
+        id: report-token
+        if: env.HAS_APP == 'true' && steps.plan.outputs.state != 'proceed'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ steps.plan.outputs.target_owner }}
+          repositories: ${{ steps.plan.outputs.target_name }}
+          permission-pull-requests: read
+          permission-checks: write
+
+      - name: Resolve the pull request
+        id: pr
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ inputs.pr }}
+          TARGET_REPO: ${{ steps.plan.outputs.target }}
+        with:
+          github-token: ${{ steps.target-token.outputs.token || steps.report-token.outputs.token || github.token }}
+          script: |
+            const [owner, repo] = process.env.TARGET_REPO.split('/');
+            if (!/^[1-9][0-9]*$/.test(process.env.PR_NUMBER)) throw new Error(`pr must be a positive integer, got "${process.env.PR_NUMBER}"`);
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: Number(process.env.PR_NUMBER) });
+            core.setOutput('head_sha', pr.head.sha);
+
+      - name: Check out the holdout repo
+        id: holdout
+        if: steps.plan.outputs.state == 'proceed'
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.plan.outputs.holdout }}
+          token: ${{ steps.holdout-token.outputs.token || github.token }}
+          path: holdout
+          persist-credentials: false
+
+      - name: Look for the hidden tests of this repo
+        id: find
+        if: steps.plan.outputs.state == 'proceed' && steps.holdout.outcome == 'success'
+        env:
+          APP: ${{ steps.plan.outputs.app }}
+          REPO_NAME: ${{ steps.plan.outputs.target_name }}
+        run: |
+          if [ -f "holdout/${APP}/${REPO_NAME}/run.sh" ]; then
+            echo "state=found" >> "$GITHUB_OUTPUT"
+          else
+            echo "state=no_tests" >> "$GITHUB_OUTPUT"
+            echo "message=The holdout repo has no ${APP}/${REPO_NAME}/run.sh, so there are no hidden tests for this repo." >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out the pull request head
+        id: app
+        if: steps.find.outputs.state == 'found'
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.plan.outputs.target }}
+          ref: refs/pull/${{ inputs.pr }}/head
+          token: ${{ steps.target-token.outputs.token || github.token }}
+          path: app-dir
+          persist-credentials: false
+
+      # The pull request code runs here: clean environment, no token, a time limit.
+      - name: Run the hidden tests
+        id: run
+        if: steps.app.outcome == 'success'
+        env:
+          APP: ${{ steps.plan.outputs.app }}
+          REPO_NAME: ${{ steps.plan.outputs.target_name }}
+        run: |
+          set +e
+          APP_DIR="$GITHUB_WORKSPACE/app-dir"
+          env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 CI=true APP_DIR="$APP_DIR" \
+            timeout 1200 bash "holdout/${APP}/${REPO_NAME}/run.sh" > "$RUNNER_TEMP/verify.log" 2>&1
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Report the check run
+        if: always() && steps.pr.outcome == 'success'
+        uses: actions/github-script@v7
+        env:
+          TARGET_REPO: ${{ steps.plan.outputs.target }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+          APP: ${{ steps.plan.outputs.app }}
+          REPO_NAME: ${{ steps.plan.outputs.target_name }}
+          HOLDOUT_REPO: ${{ steps.plan.outputs.holdout }}
+          PLAN_STATE: ${{ steps.plan.outputs.state }}
+          PLAN_MESSAGE: ${{ steps.plan.outputs.message }}
+          HOLDOUT_OUTCOME: ${{ steps.holdout.outcome }}
+          FIND_STATE: ${{ steps.find.outputs.state }}
+          FIND_MESSAGE: ${{ steps.find.outputs.message }}
+          APP_OUTCOME: ${{ steps.app.outcome }}
+          RUN_EXIT: ${{ steps.run.outputs.exit_code }}
+          LOG_PATH: ${{ runner.temp }}/verify.log
+        with:
+          github-token: ${{ steps.target-token.outputs.token || steps.report-token.outputs.token || github.token }}
+          script: |
+            const report = require(`${process.env.GITHUB_WORKSPACE}/factory-dev/engine/actions/verify/report.js`);
+            await report.main({ github, core, context });

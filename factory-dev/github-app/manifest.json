@@ -17,7 +17,7 @@
     "contents": "write",
     "pull_requests": "write",
     "issues": "write",
-    "checks": "read",
+    "checks": "write",
     "actions": "write"
   },
   "default_events": [
