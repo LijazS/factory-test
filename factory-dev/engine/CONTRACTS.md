@@ -265,3 +265,35 @@ Pen test page: authorization status (parsed file: owner, targets, window, valid 
 - App · Deployments: `ready-to-release` items per app with a Release button (dispatch engine-release), pending environment approvals for release/ops runs (approve/reject via the pending_deployments API, with confirm), past releases from `factory-data/releases`, runbooks list with Run (dispatch engine-ops with reason; confirm).
 - Home: latest weekly report metrics (from `factory-data/reports`), with numerator/denominator on hover/title.
 - Activity: date filter and export as JSON lines download (client-side Blob, no server).
+
+---
+
+# Phase 7 contracts (package, setup, stop the line) — ADR-037
+
+## 34. Packaging and release
+
+- `factory-dev/scripts/package.py <version> <org> <outdir>`: builds `outdir/factory-engine/` (engine actions, bundles, schemas, runtime, labels, `.github/workflows/<name>.yml` from root `engine-*.yml` with the prefix dropped, every `./factory-dev/engine/actions/<name>` rewritten to `<org>/factory-engine/actions/<name>@v<major>`, every `./factory-dev/engine` path and `ENGINE_PATH` default rewritten to the checked-out engine path, dashboard files, github-app files, `VERSION`) and `outdir/factory-template/` (template folder, callers rewritten from `acme/factory-engine` to `<org>/factory-engine` and `@v1` to `@v<major>`). Deterministic; refuses a dirty tree unless `--allow-dirty`; a self-check fails if any `factory-dev/` path or `acme/` reference remains in output.
+- `.github/workflows/release-engine.yml`: on tag `v*.*.*`: run check.sh, package, write `CHANGELOG` section into release notes, upload `factory-engine.tar.gz`, `factory-template.tar.gz`, `dashboard.tar.gz`, `github-app.tar.gz` and `SHA256SUMS`, create the GitHub release with artifact attestations (`actions/attest-build-provenance`); pushing to the `factory-engine`/`factory-template` repos uses a deploy key secret and is skipped when missing.
+- `sync-engine` (template workflow, weekly + dispatch): compares the client mirror's `VERSION` with the latest release of the upstream engine (input `upstream`), downloads and verifies the tarball against `SHA256SUMS`, and opens a PR in the mirror with the new files and the release notes; PR body flags "Permission changes" and "Breaking" sections.
+- `e2e.yml` (nightly + before release): skeleton that runs only when `E2E_*` secrets exist; documents the steps (create repo from template in a test org, setup, one feature + one CVE). Skipped otherwise.
+- `CHANGELOG.md` at repo root with the section headings from RELEASE.md §3.
+
+## 35. `factory-setup` (template workflow, dispatch; modes `apply` | `check`)
+
+Creates/updates labels from labels.json; creates `factory-data` branch if missing; enables Pages (workflow build type); sets branch protection/ruleset on the default branch requiring CODEOWNERS review for `specs/**` (best effort, reports what it couldn't set); checks secrets presence (names only); writes a draft `factory.yml` PR when none exists by listing the org repos the App can see (name, language → stack, presence of test scripts) — never commits to main directly. `check` mode only reports. Output: a job summary table "item / status / how to fix".
+
+## 36. Stop the line
+
+Repo or org variable `FACTORY_STOP` (any non-empty value) halts the factory: every engine workflow's first job checks `vars.FACTORY_STOP` and exits with a notice, before any token is minted or bundle runs; reconcile and sensors still read but make no changes (like paused). Dashboard shows a red banner when the factory repo variable is set (readable via `GET /repos/{o}/{r}/actions/variables/FACTORY_STOP`, admin only; otherwise the banner is hidden) and a Stop/Resume button that sets/deletes it (confirm).
+
+## 37. Onboard
+
+`onboard` script bundle (dispatch with `repo`): readiness report for one repo: detects stack, test command presence and whether tests pass in CI history (last default-branch runs), secrets-scan with gitleaks (findings → blocks start), branch protection, CODEOWNERS; writes `factory-data/onboarding/<app>.json` and a job summary. No model.
+
+## 38. Dashboard v4 (sign-in and settings)
+
+- Sign-in helper `factory-dev/github-app/auth-helper/` (Cloudflare Worker + AWS Lambda handler sharing one pure module): GitHub App user-to-server OAuth code exchange; accepts only POST from the configured dashboard origin; stores nothing; returns the user token to the page; client secret from the platform's secret store. Tests for origin checks and error paths.
+- Dashboard: "Sign in with GitHub" when `config.json` has `auth_helper_url` and `client_id` (state + PKCE-style check in sessionStorage); token paste stays as fallback.
+- Setup page: checklist from the last `factory-setup` run summary (artifact `setup-report.json`) with links.
+- Settings: shows `factory.yml` (read-only render) and an "Edit via PR" editor that commits to a branch `config/<date>` and opens a PR (never to main).
+- Engine page: current `VERSION` in the engine mirror vs latest release; link to the open sync-engine PR.

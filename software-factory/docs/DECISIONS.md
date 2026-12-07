@@ -42,6 +42,7 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 034 | Sensors poll hourly from a scheduled workflow (no webhooks, no server); opt-in per app; proof section on every factory PR | Decided |
 | 035 | Pen tests: merged-and-reviewed authorization file, iptables egress lock on the runner, PoC-or-drop, manual start only, both engines behind one adapter | Decided |
 | 036 | Phase 6: gate 3 is a GitHub environment; production actions only via named runbooks; metrics computed from GitHub + factory-data; ops integrations deferred | Decided |
+| 037 | Phase 7: package script + tag-driven release with attestations; FACTORY_STOP variable stops the line; setup and settings changes only via PRs | Decided |
 
 ---
 
@@ -450,3 +451,10 @@ GitHub-specific code is isolated in `app-token`, `checkout-targets`, `set-status
 **Decision.** Release approval (gate 3) is a GitHub environment with required reviewers set by the client; the factory only tags or dispatches the client's own deploy. Production actions are limited to named runbooks in `factory.yml`, each dispatching a client workflow with fixed inputs behind an environment approval. Weekly metrics are computed from GitHub and `factory-data` only. Jira comes in through `repository_dispatch`. Argo CD, Grafana, PagerDuty and Sentry sync and drills wait for a pilot that needs them. Details: CONTRACTS.md §28–§33.
 **Why.** Reuses GitHub's own approval and audit features; the factory never holds production credentials.
 **Trade-offs.** Clients must configure environments and runbooks; no canary or incident views until the ops integrations exist.
+
+## ADR-037 — Phase 7 packaging and controls
+
+**Context.** Someone else must install and upgrade the factory, and a client must be able to stop it instantly.
+**Decision.** One deterministic `package.py` turns this dev repo into `factory-engine` and `factory-template` (ADR-028 rewrites); a tag-driven `release-engine` workflow publishes tarballs, checksums and build attestations; clients pull updates with `sync-engine` PRs after checksum checks. A `FACTORY_STOP` variable halts every engine workflow before tokens are minted. `factory-setup` and the dashboard change configuration only through PRs. Details: CONTRACTS.md §34–§38.
+**Why.** Upgrades stay reviewable; stopping needs no code change; nothing edits main behind people's backs.
+**Trade-offs.** Clients mirror the engine (more repos); the autonomy ladder's merge bundle and track record wait for pilot data.
