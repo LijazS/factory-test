@@ -165,5 +165,82 @@ class IsolationTests(unittest.TestCase):
                 self.assertIn("needs.resolve.outputs.skip == 'false'", jobs[name]["if"])
 
 
+class ReviewIsolationTests(unittest.TestCase):
+    """engine-review.yml (ADR-032, ISSUES #49): a trusted `fetch` job holds the read-only App token and hands the pull
+    request over as a tarball; the `agent` job references no App key and no token."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.path = ROOT / ".github" / "workflows" / "engine-review.yml"
+        cls.jobs = load(cls.path)["jobs"]
+
+    def test_job_layout_and_stop_line(self):
+        self.assertEqual(set(self.jobs), {"stopped", "fetch", "agent", "publish"})
+        self.assertEqual(self.jobs["stopped"]["if"], "vars.FACTORY_STOP != ''")
+        self.assertEqual(self.jobs["fetch"]["if"], "vars.FACTORY_STOP == ''")
+        self.assertNotIn("needs", self.jobs["fetch"])
+        self.assertEqual(self.jobs["agent"]["needs"], "fetch")
+        self.assertEqual(self.jobs["publish"]["needs"], ["fetch", "agent"])
+        self.assertIn("needs.fetch.result != 'skipped'", self.jobs["publish"]["if"])
+
+    def test_agent_job_references_no_app_key_no_token_and_no_jira(self):
+        agent = self.jobs["agent"]
+        self.assertEqual(set(agent["permissions"].values()), {"read"})
+        body = text_of(agent)
+        for forbidden in ("create-github-app-token", "FACTORY_APP", "JIRA", "github.token", "GITHUB_TOKEN", "github-token", "steps.app", "steps.token",
+                          "app-token", "permission-", "id-token", "HAS_APP", "publish.js", "set_status.js", "record_activity.js"):
+            self.assertFalse(forbidden in body, f"the review agent job must not reference {forbidden}")
+        self.assertEqual(set(re.findall(r"secrets\.([A-Z_]+)", body)), {"ANTHROPIC_API_KEY"})
+
+    def test_fetch_job_has_the_read_token_only_and_no_agent(self):
+        fetch = self.jobs["fetch"]
+        self.assertEqual(set(fetch["permissions"].values()), {"read"})
+        body = text_of(fetch)
+        self.assertIn("permission-contents: read", body)
+        self.assertNotIn("permission-contents: write", body)
+        for forbidden in ("runner.py", "ANTHROPIC_API_KEY", "JIRA_", "npm install", "setup-node"):
+            self.assertNotIn(forbidden, body, forbidden)
+        # the key is only in the token step's `with:`
+        for step in fetch["steps"]:
+            if "create-github-app-token" not in str(step.get("uses", "")):
+                self.assertNotIn("FACTORY_APP_PRIVATE_KEY", yaml.dump(step))
+        upload = fetch["steps"][step_index(fetch, "upload-artifact")]
+        self.assertEqual(upload["with"]["name"], "factory-review-input-${{ github.run_attempt }}")
+
+    def test_agent_unpacks_the_input_then_wipes_what_the_pull_request_brings_before_the_agent_runs(self):
+        agent = self.jobs["agent"]
+        download = step_index(agent, "download-artifact")
+        self.assertEqual(agent["steps"][download]["with"]["name"], "factory-review-input-${{ github.run_attempt }}")
+        order = [download, step_index(agent, "Unpack the review input"), step_index(agent, "Drop what the pull request must not bring"),
+                 step_index(agent, "runner.py")]
+        self.assertEqual(order, sorted(order))
+        self.assertEqual(len(set(order)), len(order))
+        wipe = agent["steps"][order[2]]["run"]
+        for target in ("pr-head/bundles/review", "pr-head/.claude", "pr-head/.mcp.json", "$GITHUB_WORKSPACE/.claude", "$GITHUB_WORKSPACE/.mcp.json"):
+            self.assertIn(target, wipe)
+        # the engine is staged from the default-branch checkout, never from the pull request
+        self.assertLess(step_index(agent, "Stage the trusted engine"), download)
+        self.assertEqual(agent["steps"][step_index(agent, "actions/checkout")]["with"]["ref"], "${{ github.event.repository.default_branch }}")
+        # the pack step still runs after the bundle even when it crashed
+        pack = step_index(agent, "agent_artifact.py")
+        self.assertGreater(pack, step_index(agent, "runner.py"))
+        self.assertIn("always()", agent["steps"][pack]["if"])
+
+    def test_every_step_reference_points_at_an_earlier_step_and_every_needs_reference_at_a_needed_job(self):
+        for job_name, job in self.jobs.items():
+            seen = set()
+            needs = job.get("needs", [])
+            needs = [needs] if isinstance(needs, str) else needs
+            for step in job.get("steps", []):
+                body = yaml.dump({k: v for k, v in step.items() if k != "id"}, sort_keys=False)
+                for ref in set(re.findall(r"steps\.([A-Za-z0-9_-]+)\.", body)):
+                    self.assertIn(ref, seen, f"{job_name}: step '{step.get('name')}' uses steps.{ref} before it exists")
+                if "id" in step:
+                    seen.add(step["id"])
+            body = text_of({k: v for k, v in job.items() if k != "steps"}) + text_of(job.get("steps", []))
+            for ref in set(re.findall(r"needs\.([A-Za-z0-9_-]+)\.", body)):
+                self.assertIn(ref, needs, f"{job_name}: uses needs.{ref} without needing it")
+
+
 if __name__ == "__main__":
     unittest.main()

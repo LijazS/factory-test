@@ -40,6 +40,7 @@ Headings: Added, Changed, Fixed, Breaking, Permission changes, Template changes 
 ### Changed
 
 - Private engine copies work (ADR-039, closes ISSUES #44): packaged workflows mint a read-only (`contents: read`) App token scoped to the engine repo before fetching it, only when the App is set up, and fall back to the default token for a public engine. Install the App on the engine repo. The key is only ever passed in a `with:` input. Jobs that run agents or untrusted code (`agent`, `pentest`, `test`) never see the key: each workflow with such jobs gets an `engine-fetch` job (`permissions: {}`, skipped when the line is stopped) that fetches the engine and hands it over as the artifact `factory-engine-<run_attempt>`.
+- `engine-review.yml` has a new `fetch` job that holds the read-only App token, checks out the pull request and hands it to the `agent` job as the artifact `factory-review-input-<run_attempt>`; the review agent job no longer references the App key or any token (ISSUES #49).
 - `factory-setup` warns when the dashboard is served from a `*.github.io` address and recommends a custom domain (recommended, not required; ISSUES #45).
 - PentAGI is now the default pen-test engine (ADR-039, closes ADR-013): `pentest.engine` defaults to `pentagi` in `engine-pentest.yml`, the bundle and the schema. Strix stays selectable (`pentest.engine: strix` or the `engine` input). PentAGI needs a wrapper image (ISSUES #32).
 

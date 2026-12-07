@@ -1,13 +1,13 @@
 # Engine: review (reusable). Dev copy; the release pipeline moves it to factory-engine as review.yml.
 # Reviews a factory pull request against its spec with the review bundle (runtime and model from models.review in
 # factory.yml) and posts ONE review as COMMENT. It never approves; people approve (CONTRACTS.md section 13, ADR-032).
-# Two jobs (security review findings N1 and N2). `agent` checks out the pull request head and runs Claude Code with no write
-# permission, no write App token and no Jira secret; it uploads only result.json. The pull request is untrusted, so the runner
-# deletes its .claude/ and .mcp.json before the agent starts (hooks, permissions and MCP servers there would run with the
-# agent's rights). `publish` runs on a fresh runner with the engine from the default branch, re-checks the downloaded result as
-# untrusted data (CONTRACTS.md section 7.1), and only then mints the write token to post the review and set the status.
-# Residual: a contents-and-pull-requests READ token for the target repo is minted before the agent step (the pull request may
-# be in another repo) and stays in that job.
+# Three jobs (security review findings N1 and N2). `fetch` holds the read-only App token and runs no agent code: it checks out
+# the pull request head, builds the diff and the bundle input and hands them over as one tarball. `agent` unpacks it and runs
+# Claude Code with no App key, no token of its own beyond the default read-only one, no write permission and no Jira secret;
+# it uploads only result.json. The pull request is untrusted, so the agent job deletes its .claude/ and .mcp.json after
+# unpacking, and the runner deletes them again before the agent starts (hooks, permissions and MCP servers there would run
+# with the agent's rights). `publish` runs on a fresh runner with the engine from the default branch, re-checks the downloaded
+# result as untrusted data (CONTRACTS.md section 7.1), and only then mints the write token to post the review and set the status.
 name: engine-review
 
 on:
@@ -57,23 +57,27 @@ jobs:
     steps:
       - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
 
-  # Untrusted side: the pull request code is on disk and Claude Code runs here. No write permission, no write token, no Jira secret.
-  # Whatever the agent leaves behind is untrusted, including every later step of this job; only the artifact leaves.
-  agent:
+  # Trusted side, before the agent: mints the read-only App token (contents, pull requests, issues; the pull request may be in
+  # another repo, ADR-031), checks out the pull request head and builds the review input. No agent code runs here and the
+  # token never leaves this job; the agent job gets only the tarball. Without the App the default token reaches this repo only.
+  fetch:
     runs-on: ubuntu-latest
     if: vars.FACTORY_STOP == ''
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions:
       contents: read
       issues: read
       pull-requests: read
-      # id-token: write    # Bedrock only: re-enable it when the model comes from AWS through OIDC (aws-actions/configure-aws-credentials). The Anthropic API key needs no OIDC.
     # A new push replaces the review in progress.
     concurrency:
       group: factory-review-${{ inputs.pr }}
       cancel-in-progress: true
     env:
       HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+    outputs:
+      bundle: ${{ steps.input.outputs.bundle }}
+      runtime: ${{ steps.input.outputs.runtime }}
+      model: ${{ steps.input.outputs.model }}
     steps:
       # The engine comes from the default branch, never from the pull request, because the PR is what we review.
       - name: Check out the engine
@@ -81,18 +85,6 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-
-      # Copy the engine out of the workspace while it is still the default branch. The bundle runner and its checks load
-      # engine code from this copy, not from the workspace, which the agent can write.
-      - name: Stage the trusted engine
-        run: |
-          mkdir -p "$RUNNER_TEMP/engine"
-          cp -R "$GITHUB_WORKSPACE/factory-dev/engine/." "$RUNNER_TEMP/engine/"
-          # Client bundle overrides come only from this copy of the default branch, never from the workspace.
-          mkdir -p "$RUNNER_TEMP/overrides"
-          if [ -d "$GITHUB_WORKSPACE/bundles" ]; then
-            cp -R "$GITHUB_WORKSPACE/bundles/." "$RUNNER_TEMP/overrides/"
-          fi
 
       - name: Resolve the target repository
         id: target
@@ -141,13 +133,6 @@ jobs:
           token: ${{ steps.app.outputs.token || github.token }}
           persist-credentials: false
 
-      # The pull request must not bring its own review bundle, nor its own Claude Code configuration (the runner and the
-      # adapter delete it again right before the agent starts; this keeps it out of every later step too).
-      - name: Drop what the pull request must not bring
-        run: |
-          rm -rf pr-head/bundles/review
-          rm -rf pr-head/.claude pr-head/.mcp.json "$GITHUB_WORKSPACE/.claude" "$GITHUB_WORKSPACE/.mcp.json"
-
       - name: Build bundle input
         id: input
         uses: actions/github-script@v7
@@ -170,9 +155,11 @@ jobs:
             const diffResponse = await github.rest.pulls.get({ ...target, pull_number: number, mediaType: { format: 'diff' } });
             let diff = String(diffResponse.data);
             if (diff.length > 1000000) diff = diff.slice(0, 1000000) + '\n(diff truncated at 1 MB)\n';
-            // Inside the workspace, so the agent can read it. It exists before the run, so it is not a change.
-            fs.mkdirSync(path.join('pr-head', '.factory-review'), { recursive: true });
-            fs.writeFileSync(path.join('pr-head', '.factory-review', 'pr.diff'), diff);
+            // Written next to the checkout, not into it: the checkout is the pull request's own files, so a symlink there
+            // could point a write elsewhere. The agent job puts the diff into the workspace after unpacking.
+            const out = path.join(process.env.RUNNER_TEMP, 'review-in');
+            fs.mkdirSync(out, { recursive: true });
+            fs.writeFileSync(path.join(out, 'pr.diff'), diff);
 
             // Work item: the issue named by the branch factory/<issue>-<slug>, in the factory repo.
             const match = /^factory\/([0-9]+)-/.exec(pr.head.ref);
@@ -190,9 +177,10 @@ jobs:
             }
 
             let specDir = '';
-            if (issueNumber && fs.existsSync(path.join('pr-head', 'specs'))) {
+            const specs = path.join('pr-head', 'specs');
+            if (issueNumber && fs.existsSync(specs) && fs.lstatSync(specs).isDirectory()) {
               const prefix = String(issueNumber).padStart(4, '0') + '-';
-              const found = fs.readdirSync(path.join('pr-head', 'specs')).filter((d) => d.startsWith(prefix)).sort();
+              const found = fs.readdirSync(specs).filter((d) => d.startsWith(prefix)).sort();
               if (found.length) specDir = `specs/${found[0]}`;
             }
 
@@ -210,18 +198,90 @@ jobs:
               runtime,
               model,
             };
-            fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'review-input.json'), JSON.stringify(input));
+            fs.writeFileSync(path.join(out, 'review-input.json'), JSON.stringify(input));
             core.setOutput('bundle', (config.bundles && config.bundles.review && config.bundles.review.use) || 'core/review@1');
             core.setOutput('runtime', runtime);
             core.setOutput('model', model);
 
+      # One tarball: the pull request checkout and the review input. Symlinks stay symlinks (tar does not follow them).
+      - name: Pack the review input
+        run: tar -cf "$RUNNER_TEMP/review-input.tar" -C "$GITHUB_WORKSPACE" pr-head -C "$RUNNER_TEMP" review-in
+
+      - name: Upload the review input
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-review-input-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/review-input.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  # Untrusted side: the pull request code is on disk and Claude Code runs here. No App key and no token reference, no write
+  # permission, no Jira secret; the only secret is the model key. Whatever the agent leaves behind is untrusted, including
+  # every later step of this job; only the artifact leaves.
+  agent:
+    needs: fetch
+    runs-on: ubuntu-latest
+    if: vars.FACTORY_STOP == ''
+    timeout-minutes: 30
+    permissions:
+      contents: read       # the default-branch checkout of the engine below
+      # id-token: write    # Bedrock only: re-enable it when the model comes from AWS through OIDC (aws-actions/configure-aws-credentials). The Anthropic API key needs no OIDC.
+    # A new push replaces the review in progress.
+    concurrency:
+      group: factory-review-${{ inputs.pr }}-agent
+      cancel-in-progress: true
+    steps:
+      # The engine comes from the default branch, never from the pull request, because the PR is what we review.
+      - name: Check out the engine
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      # Copy the engine out of the workspace while it is still the default branch. The bundle runner and its checks load
+      # engine code from this copy, not from the workspace, which the agent can write.
+      - name: Stage the trusted engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine"
+          cp -R "$GITHUB_WORKSPACE/factory-dev/engine/." "$RUNNER_TEMP/engine/"
+          # Client bundle overrides come only from this copy of the default branch, never from the workspace.
+          mkdir -p "$RUNNER_TEMP/overrides"
+          if [ -d "$GITHUB_WORKSPACE/bundles" ]; then
+            cp -R "$GITHUB_WORKSPACE/bundles/." "$RUNNER_TEMP/overrides/"
+          fi
+
+      - name: Download the review input
+        uses: actions/download-artifact@v4
+        with:
+          name: factory-review-input-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/review-tar
+
+      - name: Unpack the review input
+        run: |
+          mkdir -p "$RUNNER_TEMP/review-unpack"
+          tar -xf "$RUNNER_TEMP/review-tar/review-input.tar" -C "$RUNNER_TEMP/review-unpack"
+          rm -rf "$GITHUB_WORKSPACE/pr-head"
+          mv "$RUNNER_TEMP/review-unpack/pr-head" "$GITHUB_WORKSPACE/pr-head"
+          # The diff goes inside the workspace so the agent can read it; it is not a change.
+          rm -rf "$GITHUB_WORKSPACE/pr-head/.factory-review"
+          mkdir -p "$GITHUB_WORKSPACE/pr-head/.factory-review"
+          cp "$RUNNER_TEMP/review-unpack/review-in/pr.diff" "$GITHUB_WORKSPACE/pr-head/.factory-review/pr.diff"
+          cp "$RUNNER_TEMP/review-unpack/review-in/review-input.json" "$RUNNER_TEMP/review-input.json"
+
+      # The pull request must not bring its own review bundle, nor its own Claude Code configuration (the runner and the
+      # adapter delete it again right before the agent starts; this keeps it out of every later step too).
+      - name: Drop what the pull request must not bring
+        run: |
+          rm -rf pr-head/bundles/review
+          rm -rf pr-head/.claude pr-head/.mcp.json "$GITHUB_WORKSPACE/.claude" "$GITHUB_WORKSPACE/.mcp.json"
+
       - uses: actions/setup-node@v4
-        if: steps.input.outputs.runtime == 'claude-code'
+        if: needs.fetch.outputs.runtime == 'claude-code'
         with:
           node-version: '22'
 
       - name: Install Claude Code CLI
-        if: steps.input.outputs.runtime == 'claude-code'
+        if: needs.fetch.outputs.runtime == 'claude-code'
         run: npm install -g @anthropic-ai/claude-code
 
       - name: Run review bundle
@@ -230,9 +290,9 @@ jobs:
         env:
           # The claude-code adapter reads the key from the environment.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          BUNDLE: ${{ steps.input.outputs.bundle }}
+          BUNDLE: ${{ needs.fetch.outputs.bundle }}
           INPUT_PATH: ${{ runner.temp }}/review-input.json
-          MODEL: ${{ steps.input.outputs.model }}
+          MODEL: ${{ needs.fetch.outputs.model }}
           WORKSPACE: ${{ github.workspace }}/pr-head
           ENGINE_PATH: ${{ runner.temp }}/engine   # the staged, trusted engine copy, never the workspace
           OVERRIDES_PATH: ${{ runner.temp }}/overrides   # staged from the default branch, never the workspace
@@ -273,9 +333,9 @@ jobs:
   # Trusted side, after the agent: fresh runner, engine from the default branch, the agent's result treated as untrusted.
   # Nothing from the agent job is used here, not even its outputs.
   publish:
-    needs: agent
-    # always(): the agent job may have crashed; this job then says the review could not finish.
-    if: always() && needs.agent.result != 'cancelled' && needs.agent.result != 'skipped'
+    needs: [fetch, agent]
+    # always(): the fetch or agent job may have crashed; this job then says the review could not finish. A stopped line skips fetch.
+    if: always() && needs.fetch.result != 'skipped' && needs.fetch.result != 'cancelled' && needs.agent.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
