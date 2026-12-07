@@ -383,10 +383,8 @@ class RealRepoTest(unittest.TestCase):
                 # Nothing package.py adds puts a token step in an untrusted job.
                 self.assertNotIn("Create the engine read token", body, f"{wf_path.name} job {job_name}")
                 self.assertNotIn("engine-token", body, f"{wf_path.name} job {job_name}")
-                # Known exception, already in the dev workflow (ISSUES #49): the review agent holds a read-only App token step.
-                if (wf_path.name, job_name) != ("review.yml", "agent"):
-                    self.assertNotIn("create-github-app-token", body, f"{wf_path.name} job {job_name}")
-                    self.assertNotIn("secrets.FACTORY_APP_PRIVATE_KEY", body, f"{wf_path.name} job {job_name}")
+                self.assertNotIn("create-github-app-token", body, f"{wf_path.name} job {job_name}")
+                self.assertNotIn("secrets.FACTORY_APP_PRIVATE_KEY", body, f"{wf_path.name} job {job_name}")
                 names = [st.get("name", "") for st in job.get("steps") or []]
                 if "Unpack the engine files" in names:
                     seen.add(wf_path.name)
