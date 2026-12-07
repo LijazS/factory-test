@@ -1,0 +1,102 @@
+# Engine: Jira intake (reusable). Dev copy; the release pipeline moves it to factory-engine as jira.yml.
+# Phase 6: the client's Jira Automation sends repository_dispatch `jira-issue` with client_payload
+# {key, summary, description, type, app, url}. This creates (or finds, by Jira key) a GitHub issue with the intake
+# sections and the source:jira label, then starts intake (CONTRACTS.md section 32). The payload is untrusted text.
+# With the secrets JIRA_BASE_URL, JIRA_USER and JIRA_TOKEN, stage changes are commented back on the Jira issue.
+name: engine-jira
+
+on:
+  workflow_call:
+    inputs:
+      payload:
+        description: The client_payload of the dispatch as JSON text
+        type: string
+        required: true
+      config:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+      intake_workflow:
+        description: File name of the caller's intake workflow, started for the new issue (bots do not trigger intake)
+        type: string
+        default: factory-intake.yml
+    secrets:
+      FACTORY_APP_ID:
+        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the factory GitHub App
+        required: false
+      JIRA_BASE_URL:
+        description: Base URL of the Jira site, https only (optional; enables comments back to Jira)
+        required: false
+      JIRA_USER:
+        description: Jira user (email) for the comments back
+        required: false
+      JIRA_TOKEN:
+        description: Jira API token for the comments back
+        required: false
+
+jobs:
+  jira:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      actions: write
+    concurrency:
+      group: factory-jira       # one at a time, so a repeated dispatch for the same key finds the first issue
+      cancel-in-progress: false
+    env:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+      JIRA_USER: ${{ secrets.JIRA_USER }}
+      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+    steps:
+      - name: Work out the token scope
+        id: scope
+        run: echo "repositories=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Create the App token
+        id: app-token
+        if: env.FACTORY_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.FACTORY_APP_ID }}
+          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-issues: write
+          permission-actions: write
+
+      - name: Pick the token
+        id: token
+        env:
+          APP: ${{ steps.app-token.outputs.token }}
+          FALLBACK: ${{ github.token }}
+        run: echo "value=${APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config }}
+
+      - name: Take in the Jira issue
+        uses: actions/github-script@v7
+        env:
+          JIRA_PAYLOAD: ${{ inputs.payload }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          INTAKE_WORKFLOW: ${{ inputs.intake_workflow }}
+        with:
+          github-token: ${{ steps.token.outputs.value }}
+          script: |
+            const path = require('path');
+            const jira = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/jira/jira.js'));
+            await jira.main({ github, context, core });

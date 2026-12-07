@@ -1,0 +1,22 @@
+# Turns a Jira issue into a work order. Jira Automation sends repository_dispatch with event_type jira-issue and
+# client_payload {key, summary, description, type, app, url}. Add the secrets JIRA_BASE_URL, JIRA_USER and JIRA_TOKEN
+# to get a Jira comment on each stage change.
+name: factory-jira
+
+on:
+  repository_dispatch:
+    types: [jira-issue]
+
+permissions: {}
+
+jobs:
+  jira:
+    permissions:
+      contents: read
+      issues: write
+      actions: write
+    # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+    uses: acme/factory-engine/.github/workflows/jira.yml@v1
+    with:
+      payload: ${{ toJSON(github.event.client_payload) }}
+    secrets: inherit

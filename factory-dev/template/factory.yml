@@ -20,6 +20,12 @@ apps:
       mode: watch
     sensors: [alerts]              # signals that open work orders for this app (CONTRACTS section 21): alerts (Dependabot, code scanning) and failed-runs (failed runs on the default branch); a sensor issue waits for a person while mode is watch or propose
     # version_url: https://staging.example.com/version   # optional: the reconciler marks an item done when this shows every merged commit (first 7 chars)
+    # release:                     # gate 3 (CONTRACTS section 28): without it a verified item goes straight to released; with it to ready-to-release
+    #   method: tag                #   tag = create tag release-YYYYMMDD-HHMM on the repo; dispatch = run your deploy workflow with inputs version and notes_url
+    #   repo: OWNER/juice-shop     #   default: the first repo of the app
+    #   # workflow: deploy.yml     #   method dispatch only: the workflow file in that repo (it needs on: workflow_dispatch with inputs version and notes_url)
+    #   # ref: main                #   branch to tag or dispatch on (default: the repo's default branch)
+    #   environment: production    #   GitHub environment whose required reviewers approve the release (Settings, Environments)
     repos:
       - name: OWNER/juice-shop
         stack: node
@@ -38,6 +44,9 @@ runners:
 #     use: core/vuln-scan@1
 #     scanners: [semgrep, osv-scanner, gitleaks, trivy-config]   # the default set
 #     file_min_severity: high      # open type:vuln issues from this severity up (critical | high | medium | low)
+#   release:
+#     use: core/release@1
+#     summarise: false             # true asks for a model summary in the release notes (not built yet: the notes only say so)
 
 # pentest:                         # pen tests (CONTRACTS.md sections 23 to 25): run only with a merged security/pentest-authorization.md
 #   scope:
@@ -50,7 +59,17 @@ runners:
 # verify:                          # hidden tests (CONTRACTS.md section 19): a separate repo the builder agents never see
 #   holdout_repo: OWNER/OWNER-holdout   # folders <app>/<repo-name>/ with a run.sh; /factory qa writes starter tests there
 
+# ops:                             # production actions run only through these runbooks (CONTRACTS section 29); nothing else can touch production
+#   runbooks:
+#     - name: restart-api          # lowercase letters, digits and dashes
+#       description: Restart the API pods
+#       repo: OWNER/infra          # the repo that holds the workflow
+#       workflow: restart-api.yml  # needs on: workflow_dispatch; only the inputs below are ever sent
+#       inputs: { service: api }
+#       environment: production-ops   # default production-ops; add required reviewers to it (Settings, Environments)
+
 models:
   # Who reviews the builder's pull requests (engine-review). Use a different vendor than the builder, so one
   # model's blind spots are not shared. Runtimes available today: claude-code (needs ANTHROPIC_API_KEY).
   review: { runtime: claude-code, model: "" }   # empty model = the CLI default
+  # investigate: { runtime: claude-code, model: "" }   # optional: the read-only incident analysis (/factory investigate, label incident)

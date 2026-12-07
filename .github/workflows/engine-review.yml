@@ -28,6 +28,15 @@ on:
       FACTORY_APP_PRIVATE_KEY:
         description: GitHub App private key
         required: false
+      JIRA_BASE_URL:
+        description: Jira base URL, https only (optional; set-status comments stage changes on the Jira issue)
+        required: false
+      JIRA_USER:
+        description: Jira user for the comments (optional)
+        required: false
+      JIRA_TOKEN:
+        description: Jira API token for the comments (optional)
+        required: false
 
 jobs:
   review:
@@ -43,6 +52,9 @@ jobs:
       group: factory-review-${{ inputs.pr }}
       cancel-in-progress: true
     env:
+      JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+      JIRA_USER: ${{ secrets.JIRA_USER }}
+      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
       HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     steps:
       # The engine comes from the default branch, never from the pull request, because the PR is what we review.
