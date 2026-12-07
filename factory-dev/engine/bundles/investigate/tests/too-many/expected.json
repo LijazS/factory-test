@@ -1,0 +1,9 @@
+{
+  "status": "needs_human",
+  "summary_contains": [
+    "investigate_lint"
+  ],
+  "check_detail_contains": [
+    "at most 3"
+  ]
+}

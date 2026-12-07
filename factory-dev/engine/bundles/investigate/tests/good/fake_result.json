@@ -1,0 +1,25 @@
+{
+  "status": "success",
+  "summary": "The 500s began minutes after release-20261208-1003; a rollback is the safest first step.",
+  "outputs": {
+    "analysis": "## Likely cause\nThe release shipped at 10:03 UTC and the first report is at 10:15. It contains acme/api#12, which changed coupon totals in the checkout path.\n\n## Confidence\nMedium: no logs were available.",
+    "evidence": [
+      {
+        "source": "release release-20261208-1003",
+        "detail": "Shipped 12 minutes before the first report and contains acme/api#12."
+      },
+      {
+        "source": "pull request acme/api#12",
+        "detail": "Changes coupon totals, merged at 09:51 UTC."
+      },
+      {
+        "source": "run acme/shop deploy",
+        "detail": "A deploy run failed at 10:09 UTC on main."
+      }
+    ],
+    "runbooks": [
+      "rollback-shop",
+      "restart-api"
+    ]
+  }
+}

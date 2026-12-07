@@ -1,0 +1,36 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-ops.yml).
+# By hand only (the dashboard's Run button on a runbook dispatches it). The job waits for the approval of the
+# runbook's GitHub environment (default production-ops). Only runbooks listed in ops.runbooks can run.
+name: factory-ops
+
+on:
+  workflow_dispatch:
+    inputs:
+      runbook:
+        description: Runbook name from ops.runbooks in factory.yml
+        type: string
+        required: true
+      reason:
+        description: Why it runs (shown to the approvers and written to the issue)
+        type: string
+        required: true
+      issue:
+        description: Issue number the run belongs to (optional)
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  ops:
+    permissions:
+      contents: write
+      issues: write
+      actions: write
+    uses: ./.github/workflows/engine-ops.yml
+    with:
+      runbook: ${{ inputs.runbook }}
+      reason: ${{ inputs.reason }}
+      issue: ${{ inputs.issue || '' }}
+      config_path: factory-dev/dogfood/factory.yml
+    secrets: inherit

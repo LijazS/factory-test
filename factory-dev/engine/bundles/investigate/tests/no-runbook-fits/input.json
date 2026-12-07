@@ -1,0 +1,83 @@
+{
+  "run_url": "https://example.test/run/21",
+  "runtime": "fake",
+  "work_item": {
+    "number": 88,
+    "title": "Checkout returns 500 since this morning",
+    "body": "Customers see a 500 on the pay button. Started around 10:15 UTC.",
+    "labels": [
+      "incident",
+      "app:shop"
+    ],
+    "author": "ana"
+  },
+  "runbooks": [
+    {
+      "name": "restart-api",
+      "description": "Restart the API pods",
+      "environment": "production-ops"
+    },
+    {
+      "name": "rollback-shop",
+      "description": "Roll the shop back to the previous release",
+      "environment": "production-ops"
+    },
+    {
+      "name": "flush-cache",
+      "description": "Flush the checkout cache",
+      "environment": "production-ops"
+    },
+    {
+      "name": "scale-up",
+      "description": "Add two API replicas",
+      "environment": "production-ops"
+    }
+  ],
+  "releases": [
+    {
+      "version": "release-20261208-1003",
+      "app": "shop",
+      "created_at": "2026-12-08T10:03:12Z",
+      "items": [
+        81,
+        84
+      ],
+      "prs": [
+        "acme/shop#40",
+        "acme/api#12"
+      ],
+      "approved_by": [
+        "ana"
+      ]
+    }
+  ],
+  "merged_prs": [
+    {
+      "repo": "acme/api",
+      "number": 12,
+      "title": "feature: coupon totals (#84)",
+      "merged_at": "2026-12-08T09:51:00Z",
+      "url": "https://github.com/acme/api/pull/12"
+    }
+  ],
+  "failed_runs": [
+    {
+      "repo": "acme/shop",
+      "name": "deploy",
+      "branch": "main",
+      "created_at": "2026-12-08T10:09:00Z",
+      "url": "https://github.com/acme/shop/actions/runs/1"
+    }
+  ],
+  "config": {
+    "ops": {
+      "runbooks": [
+        {
+          "name": "restart-api",
+          "repo": "acme/infra",
+          "workflow": "restart.yml"
+        }
+      ]
+    }
+  }
+}

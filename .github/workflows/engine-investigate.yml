@@ -1,0 +1,206 @@
+# Engine: investigate (reusable). Dev copy; the release pipeline moves it to factory-engine as investigate.yml.
+# Runs the read-only investigate bundle on an incident issue (CONTRACTS.md section 29): it compares the issue with recent
+# releases, merged factory pull requests and failed runs, and the workflow posts ONE comment with the analysis, the
+# evidence and up to 3 runbook names from ops.runbooks. It never runs a runbook; people start those (engine-ops).
+# The agent step has no GitHub token in its environment: the read token and the comment token are used in `with:` only.
+name: engine-investigate
+
+on:
+  workflow_call:
+    inputs:
+      issue_number:
+        description: Incident issue to investigate
+        type: string
+        required: true
+      requested_by:
+        description: Login of the person who asked (comment trigger). Checked for write access. Empty skips the check.
+        type: string
+        default: ''
+      config_path:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+    secrets:
+      ANTHROPIC_API_KEY:
+        description: Model key for the claude-code runtime
+        required: false
+      FACTORY_APP_ID:
+        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the factory GitHub App
+        required: false
+
+jobs:
+  investigate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write        # activity log branch (factory-data)
+      issues: write
+      pull-requests: read
+      actions: read
+    concurrency:
+      group: factory-investigate-${{ inputs.issue_number }}
+      cancel-in-progress: false
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Check permission
+        if: inputs.requested_by != ''
+        uses: ./factory-dev/engine/actions/check-permission
+        with:
+          actor: ${{ inputs.requested_by }}
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config_path }}
+
+      # The factory repo plus the app repos in the same owner (other owners need their own installation).
+      - name: Work out the token scope
+        id: scope
+        env:
+          REPOS_CSV: ${{ steps.config.outputs.repos_csv }}
+          THIS_REPO: ${{ github.repository }}
+        run: |
+          owner="${THIS_REPO%%/*}"
+          {
+            echo 'repositories<<EOF_REPOS'
+            echo "${THIS_REPO#*/}"
+            echo "$REPOS_CSV" | tr ',' '\n' | awk -F/ -v o="$owner" '$1 == o && NF == 2 {print $2}'
+            echo 'EOF_REPOS'
+          } >> "$GITHUB_OUTPUT"
+
+      # ADR-031: a read-only token for the facts, and a separate one that can only comment in the factory repo.
+      - name: Get the read token
+        id: read-app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-contents: read
+          permission-pull-requests: read
+          permission-actions: read
+          permission-issues: read
+
+      - name: Get the comment token
+        id: write-app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+          permission-contents: write
+
+      - name: Build bundle input
+        id: input
+        uses: actions/github-script@v7
+        env:
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+        with:
+          github-token: ${{ steps.read-app.outputs.token || github.token }}
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const inv = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/bundles/investigate/investigate.js'));
+            const config = JSON.parse(process.env.CONFIG_JSON);
+            if (!/^[1-9][0-9]*$/.test(process.env.ISSUE_NUMBER)) throw new Error(`issue_number must be a positive integer, got "${process.env.ISSUE_NUMBER}"`);
+            const number = Number(process.env.ISSUE_NUMBER);
+            const { data: issue } = await github.rest.issues.get({ ...context.repo, issue_number: number });
+            if (issue.pull_request) throw new Error(`#${number} is a pull request, not an issue`);
+            const labels = issue.labels.map((l) => (typeof l === 'string' ? l : l.name));
+            const facts = await inv.collectFacts({ github, context, core, config, labels });
+            const choice = (config.models && config.models.investigate) || {};
+            const runtime = typeof choice.runtime === 'string' && choice.runtime ? choice.runtime : 'claude-code';
+            const model = typeof choice.model === 'string' ? choice.model : '';
+            const input = {
+              work_item: { number, title: issue.title, body: (issue.body || '').slice(0, 20000), labels, author: issue.user ? issue.user.login : '' },
+              config,
+              run_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              runbooks: inv.runbookList(config),
+              ...facts,
+              runtime,
+              model,
+            };
+            fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'investigate-input.json'), JSON.stringify(input));
+            core.setOutput('bundle', (config.bundles && config.bundles.investigate && config.bundles.investigate.use) || 'core/investigate@1');
+            core.setOutput('runtime', runtime);
+            core.setOutput('model', model);
+
+      - uses: actions/setup-node@v4
+        if: steps.input.outputs.runtime == 'claude-code'
+        with:
+          node-version: '22'
+
+      - name: Install Claude Code CLI
+        if: steps.input.outputs.runtime == 'claude-code'
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Run investigate bundle
+        id: bundle
+        uses: ./factory-dev/engine/actions/bundle-runner
+        env:
+          # The claude-code adapter reads the key from the environment.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        with:
+          bundle: ${{ steps.input.outputs.bundle }}
+          input-json: ${{ runner.temp }}/investigate-input.json
+          workspace: ${{ github.workspace }}
+          model: ${{ steps.input.outputs.model }}
+
+      - name: Post the analysis
+        id: comment
+        if: always() && steps.bundle.outputs.result_path != ''
+        uses: actions/github-script@v7
+        env:
+          RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+        with:
+          github-token: ${{ steps.write-app.outputs.token || github.token }}
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const inv = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/bundles/investigate/investigate.js'));
+            const result = JSON.parse(fs.readFileSync(process.env.RESULT_PATH, 'utf8'));
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = inv.renderComment(result, JSON.parse(process.env.CONFIG_JSON), runUrl);
+            await github.rest.issues.createComment({ ...context.repo, issue_number: Number(process.env.ISSUE_NUMBER), body });
+            const names = result.status === 'success' ? result.outputs.runbooks : [];
+            core.setOutput('detail', JSON.stringify({ status: result.status, runbooks: names, run: runUrl }));
+
+      - name: Record activity
+        if: always() && steps.comment.outcome == 'success'
+        continue-on-error: true
+        uses: ./factory-dev/engine/actions/record-activity
+        with:
+          event: investigate
+          issue: ${{ inputs.issue_number }}
+          detail: ${{ steps.comment.outputs.detail }}
+          repo: ${{ github.repository }}
+          token: ${{ steps.write-app.outputs.token || github.token }}
+
+      - name: Upload run files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-investigate-${{ inputs.issue_number }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/factory-run
+            ${{ runner.temp }}/investigate-input.json
+          retention-days: 14
+          if-no-files-found: ignore
