@@ -61,6 +61,9 @@ runners:
 
 # verify:                          # hidden tests (CONTRACTS.md section 19): a separate repo the builder agents never see
 #   holdout_repo: OWNER/OWNER-holdout   # folders <app>/<repo-name>/ with a run.sh; /factory qa writes starter tests there
+#   images:                            # container per repo stack; the tests run there with no network (pin a digest, include bash and the test dependencies)
+#     node: node:22-slim               # defaults: node:22-slim for node, python:3.12-slim for any other stack
+#     python: python:3.12-slim
 
 # ops:                             # production actions run only through these runbooks (CONTRACTS section 29); nothing else can touch production
 #   runbooks:

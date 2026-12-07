@@ -8,6 +8,11 @@
 # environment; it never sees a token. `report` mints a fresh token and writes the check run with engine code staged
 # outside the workspace. Job outputs carry state words only, never test names; the workflow declares no outputs, so
 # nothing about the hidden tests reaches a build agent. The inputs travel as a one-day artifact (hidden tests included).
+# The pull request code runs inside a container, not on the runner (security review N4): no network, a read-only root, the
+# app and only <app>/<repo> of the holdout tree mounted read-only, a non-root user. The exit code is taken from `docker run`
+# by the workflow step itself, and only the step writes the result files, so the code under test cannot forge them.
+# Needs a runner with Docker that is thrown away after the job: GitHub-hosted, CodeBuild or ARC. A self-hosted runner that
+# is reused between jobs is not supported for verify (template/runners/README.md).
 name: engine-verify
 
 on:
@@ -95,6 +100,7 @@ jobs:
       target_owner: ${{ steps.plan.outputs.target_owner }}
       target_name: ${{ steps.plan.outputs.target_name }}
       app: ${{ steps.plan.outputs.app }}
+      image: ${{ steps.plan.outputs.image }}
       holdout: ${{ steps.plan.outputs.holdout }}
       head_sha: ${{ steps.pr.outputs.head_sha }}
       holdout_outcome: ${{ steps.holdout.outcome }}
@@ -138,6 +144,14 @@ jobs:
             core.setOutput('holdout_owner', holdout.split('/')[0] || '');
             core.setOutput('holdout_name', holdout.split('/')[1] || '');
             core.setOutput('app', app ? app.name : '');
+            // The image the hidden tests run in: verify.images[<stack of the repo>], else a slim language image. Pin a digest in factory.yml.
+            const repoConfig = app ? (app.repos || []).find((r) => same(r.name, target)) : null;
+            const stack = String((repoConfig && repoConfig.stack) || '').trim().toLowerCase();
+            const images = (config.verify && config.verify.images) || {};
+            const configured = Object.keys(images).find((k) => k.toLowerCase() === stack);
+            const image = configured ? images[configured] : (/^(node|nodejs|javascript|typescript|js|ts)$/.test(stack) ? 'node:22-slim' : 'python:3.12-slim');
+            if (!/^[A-Za-z0-9][A-Za-z0-9._\/:@-]{0,254}$/.test(image)) throw new Error(`verify.images has an image name that is not valid for stack '${stack}'`);
+            core.setOutput('image', image);
             let state = 'proceed';
             let message = '';
             if (!holdout) {
@@ -245,7 +259,8 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # The pull request code runs here and only here: permissions {}, no secrets, no token, a clean environment, a time limit.
+  # The pull request code runs here and only here, inside a container: permissions {}, no secrets, no token, no network, a
+  # read-only root, a non-root user, a time limit. The runner itself runs none of it.
   test:
     needs: [config, prepare]
     if: needs.prepare.outputs.packed == 'true'
@@ -262,26 +277,46 @@ jobs:
           name: factory-verify-inputs-${{ inputs.pr }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/verify-in
 
+      # The image is pulled while the network is still open; the container then has none.
       - name: Run the hidden tests
         id: run
         env:
           APP: ${{ needs.prepare.outputs.app }}
           REPO_NAME: ${{ needs.prepare.outputs.target_name }}
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          RUN_KEY: ${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set +e
-          tar -xf "$RUNNER_TEMP/verify-in/verify-inputs.tar" -C "$GITHUB_WORKSPACE" --no-same-owner
-          mkdir -p "$RUNNER_TEMP/verify-out"
-          APP_DIR="$GITHUB_WORKSPACE/app-dir"
-          env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 CI=true APP_DIR="$APP_DIR" \
-            timeout 1200 bash "holdout/${APP}/${REPO_NAME}/run.sh" > "$RUNNER_TEMP/verify-out/verify.log" 2>&1
-          echo "$?" > "$RUNNER_TEMP/verify-out/exit_code"
+          work="$RUNNER_TEMP/verify-work"
+          out="$RUNNER_TEMP/verify-out"
+          mkdir -p "$work" "$out"
+          tar -xf "$RUNNER_TEMP/verify-in/verify-inputs.tar" -C "$work" --no-same-owner
+          chmod -R a+rX "$work"
+          name="factory-verify-${RUN_KEY}"
+          docker pull --quiet "$IMAGE" > /dev/null || { echo "::error::could not pull the test image"; exit 0; }
+          # Only <app>/<repo> of the holdout tree is mounted. The app is read-only. /tmp is the only place the tests can write.
+          # The exit code is the one of `docker run` (125 = docker itself failed: no code is written, so the report says "did not run").
+          # Output is capped; the container cannot write to $out, only this step does.
+          timeout 1200 docker run --rm --name "$name" \
+            --network none --read-only --tmpfs /tmp:rw,nosuid,size=512m \
+            --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges \
+            --pids-limit 512 --memory 4g --cpus 2 \
+            -v "$work/app-dir:/app:ro" -v "$work/holdout/${APP}/${REPO_NAME}:/holdout:ro" \
+            -e CI=true -e APP_DIR=/app -e HOME=/tmp -e LANG=C.UTF-8 -w /tmp \
+            "$IMAGE" bash /holdout/run.sh 2>&1 | head -c 1000000 > "$out/verify.log"
+          rc="${PIPESTATUS[0]}"
+          docker rm -f "$name" > /dev/null 2>&1
+          if [ "$rc" != "125" ]; then echo "$rc" > "$out/exit_code"; fi
+          exit 0
 
       - name: Upload the result
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: factory-verify-result-${{ inputs.pr }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/verify-out
+          path: |
+            ${{ runner.temp }}/verify-out/exit_code
+            ${{ runner.temp }}/verify-out/verify.log
           retention-days: 1
           if-no-files-found: ignore
 

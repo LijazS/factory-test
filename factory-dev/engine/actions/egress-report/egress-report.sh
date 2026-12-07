@@ -12,6 +12,8 @@ log="$out/egress-drops.log"
 
 counter() { sudo "$1" -nvxL "$chain" 2>/dev/null | awk '$3=="LOG" {n = $1} END {print n + 0}'; }
 drops=$(( $(counter iptables) + $(counter ip6tables) ))
+# The count alone, for the sync job (a separate runner), which fails the run when it is not 0 or cannot be read.
+echo "$drops" > "$out/egress-drops.count"
 
 {
   echo "# egress drops ($drops packet(s) dropped by the lock)"

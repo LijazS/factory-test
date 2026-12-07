@@ -132,6 +132,14 @@
         "holdout_repo": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+        },
+        "images": {
+          "type": "object",
+          "description": "Container image per repo stack for the hidden tests (CONTRACTS \u00a719), for example {node: \"node:22-slim@sha256:...\"}. Pin a digest. Unset stacks use python:3.12-slim (any stack but node) or node:22-slim. The tests run with no network, so the image must already hold the test dependencies and bash.",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,254}$"
+          }
         }
       },
       "additionalProperties": false
