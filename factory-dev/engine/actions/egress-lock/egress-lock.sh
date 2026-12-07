@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # egress-lock (CONTRACTS.md section 24): from now on this machine may only send traffic to the authorized pen-test
-# targets, pentest.scope.allow_extra (the model endpoint) and its DNS resolvers. Everything else is logged and dropped.
+# targets, pentest.scope.allow_extra (the model endpoint) and the GitHub Actions service hosts. Everything else is logged
+# and dropped, DNS included: names are resolved BEFORE the lock and written to /etc/hosts (lines marked "# factory-egress",
+# removed again by egress-report), then port 53 is dropped, so DNS cannot be used as a tunnel.
+# Containers must run with --network host to see /etc/hosts (the engine adapters do); on a bridge they cannot resolve names.
 #
 # How: a chain FACTORY_EGRESS, jumped to first from OUTPUT (the runner's own traffic) and from DOCKER-USER (container
 # traffic). Engine containers must run with --network host or on a docker bridge; both are covered.
@@ -21,21 +24,33 @@ hosts="$(python3 "$here/hosts.py" hosts "$auth")"
 ports="$(python3 "$here/hosts.py" ports "$auth")"
 
 # Resolve every host to IPv4 addresses now, before the lock. A host that does not resolve is an error.
+# The answers are also pinned in /etc/hosts, because the lock lets no DNS through afterwards.
+hosts_marker="# factory-egress"
+# Drop an earlier run's pins. cp, not sed -i: /etc/hosts may be a bind mount that cannot be replaced by a rename.
+hosts_tmp="$(mktemp)"
+grep -v "${hosts_marker}\$" /etc/hosts > "$hosts_tmp" || true
+sudo cp "$hosts_tmp" /etc/hosts
+rm -f "$hosts_tmp"
 ips=""
+pins=""
 while read -r host; do
   if [[ "$host" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     found="$host"
   else
     found="$(getent ahostsv4 "$host" | awk '{print $1}' | sort -u || true)"
+    for ip in $found; do pins="$pins$ip $host $hosts_marker"$'\n'; done
   fi
   [ -n "$found" ] || { echo "::error::cannot resolve $host"; exit 1; }
   echo "allow $host -> $(echo "$found" | tr '\n' ' ')"
   ips="$ips $found"
 done <<< "$hosts"
 ips="$(echo "$ips" | tr ' ' '\n' | sort -u | grep . || true)"
-
-# The resolvers this machine uses, so lookups keep working.
-resolvers="$(cat /etc/resolv.conf /run/systemd/resolve/resolv.conf 2>/dev/null | awk '$1=="nameserver" && $2 ~ /^[0-9.]+$/ {print $2}' | sort -u || true)"
+if [ -n "$pins" ]; then printf '%s' "$pins" | sudo tee -a /etc/hosts >/dev/null; fi
+# The pins must now answer without DNS, or a later lookup would fail with the lock on.
+while read -r host; do
+  [[ "$host" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && continue
+  getent hosts "$host" >/dev/null || { echo "::error::$host does not resolve from /etc/hosts"; exit 1; }
+done <<< "$hosts"
 
 # Remove an earlier lock first, so running this twice is harmless.
 sudo iptables -D OUTPUT -j "$chain" 2>/dev/null || true
@@ -48,10 +63,7 @@ rule -o lo -j ACCEPT
 rule -o docker0 -j ACCEPT                       # traffic to containers on the default bridge
 rule -o br-+ -j ACCEPT                          # ... and on user-defined bridges
 rule -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-for r in $resolvers; do
-  rule -p udp -d "$r" --dport 53 -j ACCEPT
-  rule -p tcp -d "$r" --dport 53 -j ACCEPT
-done
+# No DNS rule: port 53 is not in $ports, so any lookup (also to an allowed address) reaches LOG and DROP and is counted.
 for ip in $ips; do
   rule -p tcp -d "$ip" -m multiport --dports "$ports" -j ACCEPT
 done
@@ -74,4 +86,4 @@ if command -v ip6tables >/dev/null; then
   sudo ip6tables -A "$chain" -j DROP
   sudo ip6tables -I OUTPUT 1 -j "$chain"
 fi
-echo "Egress locked: ports $ports to $(echo "$ips" | wc -l | tr -d ' ') address(es), DNS to: ${resolvers:-none}"
+echo "Egress locked: ports $ports to $(echo "$ips" | wc -l | tr -d ' ') address(es); names pinned in /etc/hosts, DNS blocked"

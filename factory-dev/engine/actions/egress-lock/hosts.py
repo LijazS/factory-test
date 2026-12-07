@@ -11,17 +11,22 @@ import os
 import sys
 import urllib.parse
 
-# What the Actions runner itself must keep reaching to stream logs and upload artifacts. Best effort:
-# GitHub does not publish a fixed list, so verify on the first run (runners/README.md).
+# What the Actions runner itself must keep reaching while the lock is on, to stream step logs and keep the job alive.
+# An explicit list of the Actions service hosts only. github.com and api.github.com are NOT here: nothing between the lock and
+# egress-report needs them (tokens, checkout and engine install all happen before the lock), and an allowed GitHub host is a
+# data-exfiltration path (gists, issues, a repo of the attacker's). Artifact upload goes to blob storage hosts that are not
+# listed either: upload-artifact runs AFTER egress-report has removed the lock, so results and logs still reach GitHub.
+# GitHub does not publish a fixed list for self-hosted runners, so verify on the first run (runners/README.md). If a runner
+# needs another service host, add it here by exact name; wildcards are not possible because the lock works on resolved IPs.
 RUNNER_CONTROL_HOSTS = [
-    "github.com",
-    "api.github.com",
     "pipelines.actions.githubusercontent.com",
     "results-receiver.actions.githubusercontent.com",
     "broker.actions.githubusercontent.com",
     "vstoken.actions.githubusercontent.com",
 ]
 DEFAULT_PORTS = [80, 443]
+# DNS is never allowed while locked (it is a tunnel): the lock writes the resolved hosts to /etc/hosts first, then drops port 53.
+NEVER_PORTS = {53}
 
 
 def host_of(value):
@@ -41,14 +46,14 @@ def egress_hosts(authorization, config, runner_control=True):
 
 
 def egress_ports(authorization):
-    """80 and 443, plus any explicit port in an authorized target URL."""
+    """80 and 443, plus any explicit port in an authorized target URL (never 53: no DNS, not even to an allowed address)."""
     ports = set(DEFAULT_PORTS)
     for target in authorization.get("targets") or []:
         try:
             port = urllib.parse.urlsplit(target).port
         except ValueError:
             port = None
-        if port:
+        if port and port not in NEVER_PORTS:
             ports.add(port)
     return sorted(ports)
 

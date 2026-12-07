@@ -3,6 +3,7 @@
 
 Two parts: pure functions (parse and validate the document, judge the approval; unit-tested) and a thin
 GitHub API shell. Everything fails closed: any doubt, any API error, any missing permission is a refusal.
+The approving team and the scope hosts come only from factory.yml (CODEOWNERS protects it), never from the file under review.
 Env: GITHUB_TOKEN, GITHUB_REPOSITORY, CONFIG_JSON (the factory.yml as JSON), AUTH_PATH (default
 security/pentest-authorization.md), OUTPUT_FILE (where the validated JSON goes). Needs PyYAML.
 """
@@ -98,16 +99,32 @@ def scope_hosts(config):
     return out
 
 
-def validate_document(text, hosts, now):
-    """Parse the file and check window and targets against `hosts` (set) at `now`. Returns the authorization dict."""
+def required_team(config):
+    """The team whose approval is required: `pentest.approved_by` in factory.yml (an org/slug). The authorization file
+    itself is not trusted for this, because the pull request that is being approved can write anything into it."""
+    team = ((config or {}).get("pentest") or {}).get("approved_by")
+    if not isinstance(team, str) or not team.strip():
+        raise Refused("factory.yml has no pentest.approved_by (the GitHub team whose approval a pen test needs)")
+    team = team.strip()
+    if team.upper().startswith("REPLACE") or team.startswith("OWNER/") or not TEAM_RE.match(team):
+        raise Refused("pentest.approved_by in factory.yml must be a real GitHub team slug like org/security")
+    return team
+
+
+def validate_document(text, hosts, now, team):
+    """Parse the file and check window and targets against `hosts` (set) at `now`. `team` is pentest.approved_by from
+    factory.yml; the file's own approved_by is optional and must equal it. Returns the authorization dict."""
     data = front_matter(text)
-    for key in ("owner", "approved_by", "emergency_contact"):
+    for key in ("owner", "emergency_contact"):
         if not isinstance(data.get(key), str) or not data[key].strip():
             raise Refused(f"{key} is missing")
         if data[key].strip().upper().startswith("REPLACE"):
             raise Refused(f"{key} still holds the template placeholder")
-    if not TEAM_RE.match(data["approved_by"].strip()):
-        raise Refused("approved_by must be a GitHub team slug like org/security")
+    if data.get("approved_by") is not None:
+        claimed = str(data["approved_by"]).strip()
+        if claimed.lower() != team.lower():
+            raise Refused(f"approved_by in the authorization file ({claimed}) is not the team factory.yml requires ({team}); "
+                          "remove it from the file or make it match pentest.approved_by")
     window = data.get("window")
     if not isinstance(window, dict):
         raise Refused("window {start, end} is missing")
@@ -125,7 +142,7 @@ def validate_document(text, hosts, now):
     forbidden = sorted(set(text_list(data.get("forbidden"), "forbidden", required=False)) | set(ALWAYS_FORBIDDEN))
     return {
         "owner": data["owner"].strip(),
-        "approved_by": data["approved_by"].strip(),
+        "approved_by": team,
         "targets": targets,
         "hosts": sorted(set(target_hosts)),
         "window": {"start": start.strftime("%Y-%m-%dT%H:%M:%SZ"), "end": end.strftime("%Y-%m-%dT%H:%M:%SZ")},
@@ -202,7 +219,7 @@ def fetch_and_check(api, config, path, now):
     # The file as of the commit that last changed it, not whatever is checked out.
     doc = api.get(f"/repos/{repo}/contents/{urllib.parse.quote(path)}", {"ref": sha})
     text = base64.b64decode(doc["content"]).decode("utf-8")
-    auth = validate_document(text, scope_hosts(config), now)
+    auth = validate_document(text, scope_hosts(config), now, required_team(config))
 
     pull = pick_pull(api.get(f"/repos/{repo}/commits/{sha}/pulls"), default_branch)
     if not pull:
