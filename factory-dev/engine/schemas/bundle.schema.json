@@ -17,7 +17,12 @@
         "agent": { "enum": ["claude-code", "script", "fake"] },
         "model_role": { "enum": ["planner", "worker"] },
         "max_turns": { "type": "integer", "minimum": 1 },
-        "timeout_minutes": { "type": "integer", "minimum": 1 }
+        "timeout_minutes": { "type": "integer", "minimum": 1 },
+        "env": {
+          "description": "Extra environment variable names passed to the adapter and the checks (for example PENTEST_CREDENTIALS). GITHUB_*, ACTIONS_*, GH_TOKEN, FACTORY_APP_* and JIRA_* are never passed.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" }
+        }
       }
     },
     "prompt": { "$ref": "#/definitions/relPath" },

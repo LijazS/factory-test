@@ -41,6 +41,53 @@ class FactoryError(Exception):
     """An expected problem; the message becomes the needs_human reason."""
 
 
+# ---- environment for agent-controlled code (CONTRACTS.md section 7) ---------
+# The adapter and the checks run code the agent chose, so they get an allowlisted environment, never a copy of
+# the runner's own: no GITHUB_TOKEN, no ACTIONS_* runtime tokens, no workflow secrets.
+
+BASE_ENV = (
+    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "TZ", "TMPDIR", "TEMP", "TMP", "CI", "LANG", "LANGUAGE",
+    "JAVA_HOME", "GOROOT", "GOPATH", "CARGO_HOME", "RUSTUP_HOME", "DOTNET_ROOT",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE",
+)
+BASE_PREFIXES = ("LC_",)
+# Variables the runner documents for checks (section 7), plus the two optional knobs the shipped checks read.
+CHECK_ENV = ("WORKSPACE", "OUTPUT_DIR", "RESULT_PATH", "INPUT_JSON", "ENGINE_PATH", "FACTORY_RESCAN_OPTIONAL",
+             "FACTORY_COMMAND_TIMEOUT_S", "BASE_SHA")
+# Model credentials, adapter only. Bedrock users add AWS_* (set by their credentials step); nothing is passed when absent.
+MODEL_ENV = {
+    "claude-code": {"names": ("ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "ANTHROPIC_MODEL"), "prefixes": ("AWS_",)},
+}
+TEST_PREFIXES = ("FACTORY_FAKE_", "FAKE_SCAN_")   # test-only knobs (fake adapter, fake pentest engine, fake scanner); never secrets
+# A bundle's runtime.env may not name these, whatever the manifest says.
+NEVER_PASS = re.compile(r"^(GITHUB_|ACTIONS_|RUNNER_|GH_TOKEN$|FACTORY_APP_|JIRA_|INPUT_)")
+
+
+def _pick(environ, names=(), prefixes=()):
+    return {key: value for key, value in environ.items() if key in names or (prefixes and key.startswith(tuple(prefixes)))}
+
+
+def bundle_env_names(manifest):
+    """The extra variable names a bundle lists in runtime.env (for example PENTEST_CREDENTIALS), minus the never-pass ones."""
+    listed = (manifest.get("runtime") or {}).get("env") or []
+    return [name for name in listed if isinstance(name, str) and not NEVER_PASS.match(name)]
+
+
+def build_env(environ, agent="", extra_names=(), adapter=False):
+    """Return the environment for the adapter (adapter=True) or for a check: the base set, the model credentials for
+    the adapter only, and the names the bundle lists. Everything else in `environ` is dropped."""
+    env = _pick(environ, BASE_ENV, BASE_PREFIXES + TEST_PREFIXES)
+    env.setdefault("PATH", "/usr/local/bin:/usr/bin:/bin")
+    env.update(_pick(environ, tuple(extra_names)))
+    if adapter:
+        model = MODEL_ENV.get(agent) or {}
+        env.update(_pick(environ, model.get("names", ()), model.get("prefixes", ())))
+    else:
+        env.update(_pick(environ, CHECK_ENV))
+    return env
+
+
 # ---- resolve and load -------------------------------------------------------
 
 def parse_ref(ref):
@@ -194,7 +241,7 @@ def run_adapter(manifest, bundle_dir, workspace, paths, engine_path, model=""):
     if not adapter.is_file():
         raise FactoryError(f"Runtime adapter not found: {adapter}")
     minutes = runtime.get("timeout_minutes", 30)
-    env = dict(os.environ)
+    env = build_env(os.environ, runtime["agent"], bundle_env_names(manifest), adapter=True)
     env.update({
         "BUNDLE_DIR": str(bundle_dir),
         "WORKSPACE": str(workspace),
@@ -240,7 +287,8 @@ def run_checks(manifest, bundle_dir, workspace, out_dir, result_path, input_file
 
     summary is the last `PROOF: ` line the check printed (left out when there is none)."""
     results = []
-    env = dict(os.environ, WORKSPACE=str(workspace), OUTPUT_DIR=str(out_dir), RESULT_PATH=str(result_path),
+    env = build_env(os.environ, extra_names=bundle_env_names(manifest))
+    env.update(WORKSPACE=str(workspace), OUTPUT_DIR=str(out_dir), RESULT_PATH=str(result_path),
                INPUT_JSON=str(input_file), ENGINE_PATH=str(engine_path or ENGINE_DEFAULT))
     for name in manifest.get("checks") or []:
         script = Path(bundle_dir) / "checks" / f"{name}.py"

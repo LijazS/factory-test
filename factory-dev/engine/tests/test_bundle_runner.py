@@ -520,6 +520,132 @@ class ClaudeMetricsTest(RunnerTestCase):
         self.assertIn("over budget ($3.00 > $2.00)", result["summary"])
 
 
+class AgentEnvTest(RunnerTestCase):
+    """The adapter and the checks run code the agent chose: they get an allowlisted environment, never the runner's own."""
+
+    SECRETS = {
+        "GITHUB_TOKEN": "ghs_secret",
+        "GH_TOKEN": "ghs_secret2",
+        "ACTIONS_RUNTIME_TOKEN": "runtime-secret",
+        "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "oidc-secret",
+        "FACTORY_APP_PRIVATE_KEY": "-----BEGIN KEY-----",
+        "JIRA_TOKEN": "jira-secret",
+        "MY_SECRET_THING": "hunter2",
+        "NPM_TOKEN": "npm-secret",
+    }
+    DUMP_CHECK = (
+        "import json, os\n"
+        "json.dump(dict(os.environ), open(os.path.join(os.environ['OUTPUT_DIR'], 'check_env.json'), 'w'))\n"
+    )
+
+    def setUp(self):
+        super().setUp()
+        os.environ.update(self.SECRETS)
+        os.environ.update({"ANTHROPIC_API_KEY": "sk-ant-secret", "AWS_SECRET_ACCESS_KEY": "aws-secret", "AWS_REGION": "eu-west-1"})
+
+    @staticmethod
+    def script_manifest(runtime):
+        man = manifest(runtime=runtime)
+        del man["prompt"]
+        return man
+
+    def assert_no_secrets(self, seen, allow=()):
+        leaked = [name for name in list(self.SECRETS) + ["ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY", "AWS_REGION"]
+                  if name in seen and name not in allow]
+        self.assertEqual(leaked, [])
+        self.assertFalse([v for v in seen.values() if v in list(self.SECRETS.values()) + ["sk-ant-secret", "aws-secret"]
+                          and v not in [seen.get(a) for a in allow]])
+
+    def test_check_does_not_see_secrets_or_model_keys(self):
+        self.engine_bundle(manifest(checks=["dump"]), checks={"dump": self.DUMP_CHECK})
+        self.fake_result(OK_RESULT)
+        result = self.run_bundle()
+        self.assertEqual(result["status"], "success")
+        seen = json.loads((self.runner_temp / "factory-run" / "demo" / "out" / "check_env.json").read_text())
+        self.assert_no_secrets(seen)
+        for name in ("WORKSPACE", "OUTPUT_DIR", "RESULT_PATH", "INPUT_JSON", "ENGINE_PATH", "PATH"):
+            self.assertIn(name, seen)
+
+    def test_documented_check_variables_still_reach_checks(self):
+        os.environ.update({"FACTORY_RESCAN_OPTIONAL": "1", "FACTORY_COMMAND_TIMEOUT_S": "9", "LC_ALL": "C.UTF-8"})
+        self.engine_bundle(manifest(checks=["dump"]), checks={"dump": self.DUMP_CHECK})
+        self.fake_result(OK_RESULT)
+        self.run_bundle()
+        seen = json.loads((self.runner_temp / "factory-run" / "demo" / "out" / "check_env.json").read_text())
+        self.assertEqual((seen["FACTORY_RESCAN_OPTIONAL"], seen["FACTORY_COMMAND_TIMEOUT_S"], seen["LC_ALL"]), ("1", "9", "C.UTF-8"))
+
+    def test_script_adapter_code_does_not_see_secrets(self):
+        main = (
+            "import json, os\n"
+            "out = os.environ['OUTPUT_DIR']\n"
+            "json.dump(dict(os.environ), open(os.path.join(out, 'adapter_env.json'), 'w'))\n"
+            "json.dump({'status': 'success', 'summary': 'ok'}, open(os.path.join(out, 'result.json'), 'w'))\n"
+        )
+        folder = self.engine_bundle(self.script_manifest({"agent": "script", "timeout_minutes": 1}))
+        (folder / "main.py").write_text(main)
+        self.assertEqual(self.run_bundle()["status"], "success")
+        seen = json.loads((self.runner_temp / "factory-run" / "demo" / "out" / "adapter_env.json").read_text())
+        self.assert_no_secrets(seen)
+        for name in ("BUNDLE_DIR", "WORKSPACE", "INPUT_JSON", "OUTPUT_DIR", "PATH"):
+            self.assertIn(name, seen)
+
+    def test_bundle_can_list_extra_names_but_never_tokens(self):
+        os.environ["PENTEST_CREDENTIALS"] = "tester:pw"
+        main = (
+            "import json, os\n"
+            "out = os.environ['OUTPUT_DIR']\n"
+            "json.dump(dict(os.environ), open(os.path.join(out, 'adapter_env.json'), 'w'))\n"
+            "json.dump({'status': 'success', 'summary': 'ok'}, open(os.path.join(out, 'result.json'), 'w'))\n"
+        )
+        runtime = {"agent": "script", "timeout_minutes": 1, "env": ["PENTEST_CREDENTIALS", "GITHUB_TOKEN", "ACTIONS_RUNTIME_TOKEN", "FACTORY_APP_PRIVATE_KEY"]}
+        folder = self.engine_bundle(self.script_manifest(runtime))
+        (folder / "main.py").write_text(main)
+        self.assertEqual(self.run_bundle()["status"], "success")
+        seen = json.loads((self.runner_temp / "factory-run" / "demo" / "out" / "adapter_env.json").read_text())
+        self.assertEqual(seen["PENTEST_CREDENTIALS"], "tester:pw")
+        self.assert_no_secrets(seen)
+
+    def test_claude_adapter_gets_model_credentials_and_nothing_else(self):
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        stub = bin_dir / "claude"
+        stub.write_text("#!/usr/bin/env bash\nenv > \"$OUTPUT_DIR/claude_env.txt\"\n"
+                        "echo '{\"status\": \"success\", \"summary\": \"ok\"}' > \"$OUTPUT_DIR/result.json\"\n"
+                        "echo '{}'\n")
+        stub.chmod(0o755)
+        os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ["PATH"]
+        self.engine_bundle(manifest(runtime={"agent": "claude-code", "max_turns": 1, "timeout_minutes": 1}, checks=["dump"]),
+                           checks={"dump": self.DUMP_CHECK})
+        self.assertEqual(self.run_bundle()["status"], "success")
+        out = self.runner_temp / "factory-run" / "demo" / "out"
+        seen = dict(line.split("=", 1) for line in (out / "claude_env.txt").read_text().splitlines() if "=" in line)
+        self.assertEqual((seen["ANTHROPIC_API_KEY"], seen["AWS_REGION"], seen["AWS_SECRET_ACCESS_KEY"]),
+                         ("sk-ant-secret", "eu-west-1", "aws-secret"))
+        self.assert_no_secrets(seen, allow=("ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY", "AWS_REGION"))
+        # The check after the agent gets none of the model credentials.
+        self.assert_no_secrets(json.loads((out / "check_env.json").read_text()))
+
+    def test_build_env_by_adapter(self):
+        environ = dict(os.environ, FACTORY_FAKE_RESULT="/tmp/r.json", FACTORY_FAKE_FILES="/tmp/f")
+        fake = runner.build_env(environ, "fake", adapter=True)
+        self.assertEqual((fake["FACTORY_FAKE_RESULT"], fake["FACTORY_FAKE_FILES"]), ("/tmp/r.json", "/tmp/f"))
+        self.assert_no_secrets(fake)
+        script = runner.build_env(environ, "script", adapter=True)
+        self.assertEqual(script["FACTORY_FAKE_FILES"], "/tmp/f")   # test-only knobs reach every adapter
+        self.assert_no_secrets(script)
+        claude = runner.build_env(environ, "claude-code", adapter=True)
+        self.assertIn("ANTHROPIC_API_KEY", claude)
+        self.assertNotIn("GITHUB_TOKEN", claude)
+        self.assertNotIn("ANTHROPIC_API_KEY", runner.build_env(environ))
+        self.assertNotIn("AWS_REGION", runner.build_env(environ))
+
+    def test_schema_accepts_runtime_env_names_only(self):
+        good = manifest(runtime={"agent": "script", "env": ["PENTEST_CREDENTIALS"]})
+        self.assertEqual(runner._schema_errors(good, BUNDLE_SCHEMA), [])
+        bad = manifest(runtime={"agent": "script", "env": ["not a name"]})
+        self.assertTrue(runner._schema_errors(bad, BUNDLE_SCHEMA))
+
+
 if __name__ == "__main__":
     unittest.main()
 
