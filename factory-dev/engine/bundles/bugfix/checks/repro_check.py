@@ -20,6 +20,7 @@ SKIP_FOLDERS = ("/.claude/", "/__pycache__/")
 
 def fail(*lines):
     print("repro_check FAILED: " + "\n".join(lines))
+    print("PROOF: FAILED, " + lines[0])
     return 1
 
 
@@ -81,10 +82,12 @@ def main():
         return fail(f"cannot read RESULT_PATH or INPUT_JSON: {exc}")
     if result.get("status") != "success":
         print("repro_check: result is not a success, skipped")
+        print("PROOF: skipped, the result is not a success")
         return 0
 
     if (result.get("outputs") or {}).get("not_in_repo") is True:
         print("repro_check: the bug is not in this repo (outputs.not_in_repo), nothing to prove here")
+        print("PROOF: the bug is not in this repo, no repro test needed here")
         return 0
 
     repro = (result.get("outputs") or {}).get("repro")
@@ -93,6 +96,7 @@ def main():
     if not test_files:
         if "no-repro-ok" in (work_item.get("labels") or []):
             print("repro_check: no repro test, allowed by the label no-repro-ok")
+            print("PROOF: no repro test, allowed by the label no-repro-ok")
             return 0
         return fail("no repro test: outputs.repro.test_files is empty and the work item has no label no-repro-ok.")
     if not isinstance(command, str) or not command.strip():
@@ -134,6 +138,7 @@ def main():
     if code == 0:
         return fail("the repro test does not fail without the fix, so it does not reproduce the bug: " + command, output)
     print(f"repro_check: ok. Without the fix the command fails (exit {code}), with the fix it passes: {command}")
+    print(f"PROOF: repro test {', '.join(test_files)} fails without the fix (exit {code}) and passes with it; command `{command}`")
     return 0
 
 

@@ -179,7 +179,9 @@ class InputsAndPromptTest(RunnerTestCase):
         paths = runner.prepare_run(manifest(), {"work_item": {"title": "T"}}, folder, self.tmp / "run")
         data = json.loads(paths["input_file"].read_text())
         self.assertEqual(data["stage"], "spec")
-        self.assertEqual(data["bundle"], {"name": "demo", "version": "1.0.0"})
+        self.assertEqual(data["bundle"], {"name": "demo", "version": "1.0.0", "runtime": "fake", "model": ""})
+        again = runner.prepare_run(manifest(), {"work_item": {}}, folder, self.tmp / "run2", "opus")
+        self.assertEqual(json.loads(again["input_file"].read_text())["bundle"]["model"], "opus")
         prompt = paths["prompt_file"].read_text()
         self.assertIn('"title": "T"', prompt)
         self.assertIn(str(paths["out_dir"] / "result.json"), prompt)
@@ -247,6 +249,25 @@ class AdapterFlowTest(RunnerTestCase):
         result = self.run_bundle()
         self.assertEqual(result["status"], "success")
         self.assertEqual(result["checks"], [{"name": "good", "passed": True, "detail": ""}])
+
+    def test_check_proof_line_becomes_summary(self):
+        man = manifest(checks=["proud", "plain", "failing"])
+        self.engine_bundle(man, checks={
+            "proud": "print('PROOF: first')\nprint('noise')\nprint('PROOF: tests passed: npm test')\nprint('trailing')\n",
+            "plain": "print('no proof here')\n",
+            "failing": "import sys\nprint('PROOF: repro does not fail without the fix')\nsys.exit(1)\n",
+        })
+        self.fake_result(OK_RESULT)
+        by_name = {c["name"]: c for c in self.run_bundle()["checks"]}
+        self.assertEqual(by_name["proud"]["summary"], "tests passed: npm test")
+        self.assertNotIn("summary", by_name["plain"])
+        self.assertEqual(by_name["failing"]["summary"], "repro does not fail without the fix")
+        self.assertFalse(by_name["failing"]["passed"])
+
+    def test_proof_summary_only_reads_lines_that_start_with_the_prefix(self):
+        self.assertEqual(runner.proof_summary("a\n  PROOF: indented\nx PROOF: inline\n"), "")
+        self.assertEqual(runner.proof_summary("PROOF: " + "x" * 400), "x" * 300)
+        self.assertEqual(runner.proof_summary(None), "")
 
     def test_missing_check_script_fails(self):
         self.engine_bundle(manifest(checks=["ghost"]))

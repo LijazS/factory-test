@@ -45,7 +45,8 @@
         "properties": {
           "name": { "type": "string" },
           "passed": { "type": "boolean" },
-          "detail": { "type": "string" }
+          "detail": { "type": "string" },
+          "summary": { "type": "string" }
         }
       }
     },

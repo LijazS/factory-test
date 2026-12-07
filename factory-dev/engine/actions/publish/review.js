@@ -3,6 +3,8 @@
 // The factory never approves its own work, so the event is fixed. Findings whose line is in the diff
 // become inline comments; the rest go in the review body.
 
+const proof = require('./proof');
+
 const VERDICTS = ['approve', 'comment', 'request_changes'];
 const SEVERITIES = ['low', 'medium', 'high'];
 const MAX_BODY = 60000; // GitHub allows 65536 characters
@@ -140,6 +142,14 @@ async function publishReview({ github, context, core, result, issue, env }) {
     core.info(`Inline comments rejected (${e.message}); posting the findings in the review body`);
     review = make(new Map());
     posted = await send(review);
+  }
+
+  // The verdict also goes into the proof block of the pull request body (CONTRACTS.md section 22). A failure only warns.
+  const counted = `${findings.length} finding${findings.length === 1 ? '' : 's'}`;
+  try {
+    await proof.appendToPr({ github, ...repo, pull_number, key: 'review', line: `Factory review: ${verdict}, ${counted}${runUrl ? ` ([run](${runUrl}))` : ''}` });
+  } catch (e) {
+    core.warning(`Could not add the review verdict to the proof block: ${e.message}`);
   }
 
   const high = needsHuman(verdict, findings);

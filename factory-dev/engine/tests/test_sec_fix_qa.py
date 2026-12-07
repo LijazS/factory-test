@@ -187,6 +187,8 @@ class RescanCheckTests(FakeScannerCase):
         self.assertEqual(code, 0, out)
         self.assertIn("no longer reports", out)
         self.assertIn("test command passed", out)
+        proof = out.strip().splitlines()[-1]
+        self.assertRegex(proof, r"^PROOF: osv-scanner finding [0-9a-f]+: reported before, gone after the fix; tests passed `grep -q 2\.20\.0 requirements\.txt`$")
 
     def test_fails_when_the_dependency_is_still_reported(self):
         self.with_scanners(fake_scan_file="requirements.txt", fake_scan_needle="requests==2.19.0",
@@ -271,6 +273,7 @@ class RescanCheckTests(FakeScannerCase):
         code, out = self.run_check(finding, test="true")
         self.assertEqual(code, 0, out)
         self.assertIn("no local scanner for tool 'pentest'", out)
+        self.assertIn("no local scanner, rescan skipped; tests passed `true`", out.strip().splitlines()[-1])
 
     def test_missing_finding_and_non_success_result(self):
         code, out = self.run_check({})
@@ -413,6 +416,7 @@ class HoldoutCheckTests(TmpTestCase):
         self.good()
         code, out = self.run_check()
         self.assertEqual(code, 0, out)
+        self.assertEqual(out.strip().splitlines()[-1], "PROOF: 2 hidden test files in holdout/shop/shop/, run.sh uses APP_DIR and has valid syntax")
 
     def test_problems(self):
         code, out = self.run_check()

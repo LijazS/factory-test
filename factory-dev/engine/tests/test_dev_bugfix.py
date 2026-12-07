@@ -147,6 +147,7 @@ class RepoCommandsTests(TmpTestCase):
         self.assertEqual(code, 0, out)
         self.assertTrue((self.tmp / "ws" / "ran.txt").is_file())  # ran inside the workspace
         self.assertIn("test passed", out)
+        self.assertEqual(out.strip().splitlines()[-1], "PROOF: passed test `echo tested > ran.txt`")
 
     def test_failures_are_recorded_and_all_commands_still_run(self):
         code, out = self.run_with({"build": "exit 3", "test": "echo boom; exit 1", "lint": "touch lint-ran"})
@@ -154,16 +155,20 @@ class RepoCommandsTests(TmpTestCase):
         self.assertIn("repo_commands FAILED: build, test", out)
         self.assertIn("boom", out)
         self.assertTrue((self.tmp / "ws" / "lint-ran").is_file())
+        self.assertTrue(out.strip().splitlines()[-1].startswith("PROOF: FAILED build, test"), out)
 
     def test_single_failure(self):
         code, out = self.run_with({"build": "true", "test": "true", "lint": "false"})
         self.assertEqual(code, 1)
-        self.assertTrue(out.strip().endswith("repo_commands FAILED: lint"), out)
+        lines = out.strip().splitlines()
+        self.assertEqual(lines[-2], "repo_commands FAILED: lint")
+        self.assertTrue(lines[-1].startswith("PROOF: FAILED lint (ran build `true`; test `true`; lint `false`)"), out)
 
     def test_no_commands_passes_with_note(self):
         code, out = self.run_with({"name": "acme/x", "build": "", "test": "  "})
         self.assertEqual(code, 0)
         self.assertIn("no build, test or lint command", out)
+        self.assertIn("PROOF: no build, test or lint command is configured", out)
 
     def test_timeout_counts_as_failure(self):
         code, out = self.run_with({"test": "sleep 5"}, FACTORY_COMMAND_TIMEOUT_S="1")
@@ -237,6 +242,9 @@ class ReproCheckTests(TmpTestCase):
         code, out = run_script(self.script, self.env(), self.ws)
         self.assertEqual(code, 0, out)
         self.assertIn("repro_check: ok", out)
+        proof = out.strip().splitlines()[-1]
+        self.assertTrue(proof.startswith("PROOF: repro test test_calc.py fails without the fix (exit "), proof)
+        self.assertIn("and passes with it; command `python3 -m unittest test_calc`", proof)
         self.assert_restored()
 
     def test_bug_in_another_repo_passes_without_a_repro(self):
@@ -246,6 +254,7 @@ class ReproCheckTests(TmpTestCase):
         code, out = run_script(self.script, env, self.ws)
         self.assertEqual(code, 0, out)
         self.assertIn("not in this repo", out)
+        self.assertIn("PROOF: the bug is not in this repo", out)
 
     def test_test_that_does_not_fail_before_is_rejected(self):
         self.apply(WEAK_TEST)

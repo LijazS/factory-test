@@ -23,6 +23,7 @@ The GitHub Pages dashboard: the factory floor where people see orders, stations,
   - Runs tab: latest `factory-*.yml` runs. Activity tab: `activity/YYYY-MM.jsonl` (this month and last) from the `factory-data` branch; no branch yet shows an empty state.
 - PR refs in the status meta are bare numbers (factory repo) or `owner/repo#n`, so app PRs can live in other repos.
 - Reads the factory's status comment (`<!-- factory:meta {...} -->`, bot authors only) for linked PRs: `spec_pr`, `spec_dir`, and `code_prs` (list of numbers, `owner/repo#n` strings or `{repo, number}`; the engine does not write code PRs yet).
+- **Proof (CONTRACTS.md section 22).** The work item page shows the `<!-- factory:proof -->` block of each code PR body as a Proof panel (markdown, same safe renderer; the hidden line keys are dropped). Board cards in `code-review` and `ready-to-release` show a `proof n/m` chip from the status meta `proof` (their status comments are read, at most 30 per load).
 - Untrusted text (issues, comments, specs) goes through `src/markdown.js`, which escapes all HTML first and links only http(s).
 
 ### Run it locally

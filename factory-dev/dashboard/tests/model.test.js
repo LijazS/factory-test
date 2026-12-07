@@ -353,3 +353,50 @@ test('routes: security (with app) and qa; holdoutUrl', () => {
   assert.equal(M.holdoutUrl('javascript:alert(1)'), '');
   assert.equal(M.holdoutUrl(undefined), '');
 });
+
+// ---------- proof (CONTRACTS section 22) ----------
+
+const PROOF_BODY = [
+  'Intro text',
+  '<!-- factory:proof -->',
+  '## Proof',
+  '',
+  '2 of 3 checks passed.',
+  '',
+  '- `repro_check`: **passed**. repro test fails without the fix and passes with it',
+  '- Run: [workflow run](https://github.com/o/f/actions/runs/7)',
+  '- <!-- proof:review -->Factory review: approve, 0 findings',
+  '<!-- /factory:proof -->',
+  '',
+  'Part of #12',
+].join('\n');
+
+test('proofText returns the block without markers and hidden line keys, and nothing around it', () => {
+  const text = M.proofText(PROOF_BODY);
+  assert.ok(text.startsWith('## Proof') && text.endsWith('Factory review: approve, 0 findings'));
+  assert.ok(!text.includes('<!--') && !text.includes('Intro text') && !text.includes('Part of #12'));
+  assert.equal(M.proofText('no block'), '');
+  assert.equal(M.proofText('<!-- factory:proof --> never closed'), '');
+  assert.equal(M.proofText(null), '');
+});
+
+test('proofText output stays safe through the markdown renderer', async () => {
+  const { renderMarkdown } = await import('../src/markdown.js');
+  const html = renderMarkdown(M.proofText(PROOF_BODY.replace('Factory review', '<img src=x onerror=alert(1)> review')));
+  assert.ok(!html.includes('<img'), html);
+  assert.match(html, /<h2>Proof<\/h2>/);
+  assert.match(html, /<strong>passed<\/strong>/);
+  assert.match(html, /<a href="https:\/\/github\.com\/o\/f\/actions\/runs\/7"/);
+});
+
+test('proofChip reads meta.proof and ignores anything malformed', () => {
+  const meta = (proof) => ({ proof });
+  assert.deepEqual(M.proofChip(meta({ pr: 'o/r#1', checks_passed: 3, checks_total: 3 })), { text: 'proof 3/3', kind: 'done' });
+  assert.deepEqual(M.proofChip(meta({ pr: 'o/r#1', checks_passed: 2, checks_total: 3 })), { text: 'proof 2/3', kind: 'bad' });
+  assert.deepEqual(M.proofChip(meta({ checks_passed: 0, checks_total: 0 })), { text: 'proof 0/0', kind: 'plain' });
+  for (const bad of [undefined, null, 'x', {}, { checks_passed: '3', checks_total: 3 }, { checks_passed: 4, checks_total: 3 }, { checks_passed: -1, checks_total: 3 }, { checks_passed: 1.5, checks_total: 3 }]) {
+    assert.equal(M.proofChip(meta(bad)), null, JSON.stringify(bad));
+  }
+  assert.equal(M.proofChip(null), null);
+  assert.equal(M.proofChip({}), null);
+});

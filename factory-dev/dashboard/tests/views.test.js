@@ -164,3 +164,65 @@ test('security view: empty state, and findings render as text with "—" placeho
   assert.match(qa.textContent, /not run/);
   assert.ok(find(qa, (e) => e.tag === 'a' && e.attrs.href === 'https://github.com/acme/holdout'));
 });
+
+// ---------- proof ----------
+
+const { boardView, itemView } = await import('../src/views.js');
+const { readFileSync } = await import('node:fs');
+const labels = JSON.parse(readFileSync(new URL('../labels.json', import.meta.url), 'utf8'));
+const statusComment = (meta) => ({ user: { type: 'Bot' }, body: `<!-- factory:status -->\nReady.\n<!-- factory:meta ${JSON.stringify(meta)} -->` });
+
+test('board: a card shows "proof n/m" when the status meta has proof, and not otherwise', async () => {
+  const issues = [
+    { number: 1, title: 'With proof', labels: [{ name: 'type:feature' }, { name: 'stage:code-review' }] },
+    { number: 2, title: 'Plain', labels: [{ name: 'type:feature' }, { name: 'stage:code-review' }] },
+    { number: 3, title: 'Broken', labels: [{ name: 'type:feature' }, { name: 'stage:ready-to-release' }] },
+    { number: 4, title: 'Early', labels: [{ name: 'type:feature' }, { name: 'stage:intake' }] },
+  ];
+  const asked = [];
+  const metas = { 1: { proof: { pr: 'acme/shop#5', checks_passed: 3, checks_total: 4 } }, 2: {} };
+  const api = { getAll: async (path) => {
+    if (path.includes('/comments')) {
+      const n = Number(/issues\/(\d+)\/comments/.exec(path)[1]);
+      asked.push(n);
+      if (n === 3) throw new Error('boom');
+      return [statusComment(metas[n])];
+    }
+    return issues;
+  } };
+  const view = await boardView({ config, api, labels, filters: {}, rerender() {} });
+  const cards = {};
+  walk(view, (e) => { if (e.tag === 'a' && e.className === 'item') cards[e.attrs.href] = e.textContent; });
+  assert.match(cards['#/item/1'], /proof 3\/4/);
+  assert.doesNotMatch(cards['#/item/2'], /proof/);
+  assert.doesNotMatch(cards['#/item/3'], /proof/);
+  assert.doesNotMatch(cards['#/item/4'], /proof/);
+  assert.deepEqual(asked.sort(), [1, 2, 3], 'only items in code-review and ready-to-release are read');
+  const chip = find(view, (e) => e.tag === 'span' && e.textContent === 'proof 3/4');
+  assert.match(chip.className, /\bbad\b/);
+});
+
+test('work item page shows the proof block from the code PR body through the safe renderer', async () => {
+  const body = 'Intro\n<!-- factory:proof -->\n## Proof\n\n- `repro_check`: **passed**. <img src=x onerror=alert(1)>\n- <!-- proof:review -->Factory review: approve\n<!-- /factory:proof -->\nPart of #7';
+  const api = {
+    getAll: async (path) => (path.includes('/comments') ? [statusComment({ prs: ['acme/shop#5'] })] : []),
+    get: async (path) => {
+      if (path.endsWith('/issues/7')) return { number: 7, title: 'Coupons', state: 'open', html_url: 'https://github.com/acme/factory/issues/7', labels: [{ name: 'type:feature' }, { name: 'stage:code-review' }], user: { login: 'ann' }, body: 'req' };
+      if (path.includes('check-runs')) return { check_runs: [] };
+      return { number: 5, title: 'Coupons PR', state: 'open', html_url: 'https://github.com/acme/shop/pull/5', head: { sha: 'abc' }, body };
+    },
+  };
+  const view = await itemView({ config, api, labels, filters: {}, rerender() {} }, 7);
+  const panelOf = find(view, (e) => e.tag === 'h2' && e.textContent === 'Proof');
+  assert.ok(panelOf, 'a Proof panel exists');
+  const md = find(panelOf.parent.parent, (e) => e.className === 'md');
+  assert.match(md.innerHTML, /<h2>Proof<\/h2>/);
+  assert.match(md.innerHTML, /<strong>passed<\/strong>/);
+  assert.match(md.innerHTML, /Factory review: approve/);
+  assert.ok(!md.innerHTML.includes('<img') && !md.innerHTML.includes('proof:review') && !md.innerHTML.includes('Part of #7'));
+
+  // no block in the PR body: no panel
+  const plain = { ...api, get: async (path) => { const v = await api.get(path); return v.head ? { ...v, body: 'just text' } : v; } };
+  const none = await itemView({ config, api: plain, labels, filters: {}, rerender() {} }, 7);
+  assert.equal(find(none, (e) => e.tag === 'h2' && e.textContent === 'Proof'), null);
+});

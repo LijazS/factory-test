@@ -249,6 +249,29 @@ export function parseSlices(text) {
   };
 }
 
+// ---------- Proof (CONTRACTS section 22) ----------
+
+const PROOF_START = '<!-- factory:proof -->';
+const PROOF_END = '<!-- /factory:proof -->';
+
+// PR body -> the markdown between the proof markers, without the markers and without hidden comments
+// (the line keys). '' when the body has no complete block. The result still goes through the safe renderer.
+export function proofText(body) {
+  const text = String(body || '');
+  const start = text.indexOf(PROOF_START);
+  const end = start === -1 ? -1 : text.indexOf(PROOF_END, start);
+  if (end === -1) return '';
+  return text.slice(start + PROOF_START.length, end).replace(/<!--[\s\S]*?-->/g, '').trim();
+}
+
+// Status meta -> {text: 'proof 3/4', kind} for the board chip, or null when meta.proof is missing or malformed.
+export function proofChip(meta) {
+  const p = meta && typeof meta.proof === 'object' && meta.proof !== null ? meta.proof : null;
+  if (!p || !Number.isInteger(p.checks_passed) || !Number.isInteger(p.checks_total) || p.checks_passed < 0 || p.checks_total < p.checks_passed) return null;
+  const kind = p.checks_total === 0 ? 'plain' : p.checks_passed === p.checks_total ? 'done' : 'bad';
+  return { text: `proof ${p.checks_passed}/${p.checks_total}`, kind };
+}
+
 // ---------- Phase 3: writes, runs and activity ----------
 
 export const refKey = (ref) => `${ref.repo}#${ref.number}`;
