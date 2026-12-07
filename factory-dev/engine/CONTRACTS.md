@@ -166,3 +166,20 @@ Agent bundle, stage `fix`, like `bugfix`. Input adds `finding` (normalised findi
 ## 20. Dashboard v2 part 1
 
 App · Security: findings from `factory-data/findings/index.json` (filter by severity, status, tool, repo; link to issue; SBOM placeholder that says "coming with Trivy image scans"). App · QA: latest `factory/verify` check per open factory PR, link to holdout repo. Reachability and triage columns show "—" until triage exists.
+
+---
+
+# Phase 4b contracts (sensors, proof)
+
+## 21. Sensors (`engine-sensors.yml`, ADR-034)
+
+No webhooks and no server: one scheduled workflow polls what the App can already read. Caller cron: hourly. Each sensor is opt-in per app with `apps[].sensors: [alerts, failed-runs]` (default: none; the template turns on `alerts`). Paused mode: read and log only.
+- **alerts:** for each repo of the app, read open Dependabot alerts and code-scanning alerts (REST), normalise them with `vuln-scan/import_alerts.py` + `main.py`, and hand them to the existing `vuln-scan/sync.js` (same fingerprints, same index, same one-issue-per-finding/package rule). 403/404 → log "App lacks permission for <kind>" once and skip. New issues get `source:sensor`.
+- **failed-runs:** for each repo, list workflow runs on the default branch completed in the last 2 hours (`status=failure`); ignore the factory's own `factory-*`/`engine-*` workflows. One open `type:bug` issue per `repo + workflow file` (hidden meta `{sensor: "failed-runs", repo, workflow, run_id, head_sha}`): new failure → open issue (title `[ci] <workflow> failing on <branch> in <repo>`, body: run link, failing job names, head commit); existing open issue → comment with the new run link only when `head_sha` changed; a later successful run of that workflow → comment "Passing again in <run>" and close as completed when the issue is still in `intake` or `fixing` with no factory PR, else leave it.
+- Every opened issue goes through intake as usual. Intake treats `source:sensor` issues as already complete (skips the missing-fields check) and dispatches fix when the app's `autonomy.mode` is `open-prs` or higher and policies mode isn't paused; in `watch` mode it stops at `intake` with a status message "Waiting for a person to start (watch mode)".
+- Without the App only the factory repo is polled.
+
+## 22. Proof bundle
+
+Every code PR the factory opens carries a `## Proof` section (between `<!-- factory:proof -->` markers, rewritten on each publish) built from `result.json` by `publish`: for each check in the result: name, passed/failed and its one-line summary (checks print a final line `PROOF: <summary>`; the runner stores it as `checks[].summary`); for bugfix: the repro test name failing before and passing after; for sec-fix: tool, fingerprint, "reported before, gone after"; tests command and outcome; links to the run and the receipt. The link job and engine-review/verify append their results to the same block via `link-siblings`-style body edits: review verdict, `factory/verify` conclusion.
+The work item status comment gets `proof: {pr: "owner/repo#n", checks_passed: n, checks_total: n}` in meta; the dashboard work-item page shows the proof block from the PR body (safe markdown) and a pass count chip on the board card.
