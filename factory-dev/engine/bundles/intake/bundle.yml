@@ -44,3 +44,5 @@ tests:
   - tests/ambiguous-app
   - tests/duplicate
   - tests/sensitive-repo
+  - tests/sensor-fix
+  - tests/sensor-watch

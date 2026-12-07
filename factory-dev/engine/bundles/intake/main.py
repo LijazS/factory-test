@@ -28,6 +28,10 @@ FIELD_RULES = [
     ("priority", lambda s: "priority" in s),
 ]
 
+# Autonomy modes, lowest first (factory.schema.json). A sensor issue starts the fix at open-prs or higher.
+STARTS_FIX = ["open-prs", "pass-on-its-own"]
+SENSOR_LABEL = "source:sensor"
+
 REQUIRED_FIELDS = {
     "feature": [
         ("problem", "What problem are we solving, and for whom?"),
@@ -121,7 +125,11 @@ def main():
 
     fields = parse_form(work_item.get("body", ""))
     item_type = pick_type(labels_in)
-    app = pick_app(apps, fields.get("app"))
+    sensor = SENSOR_LABEL in labels_in
+    wanted_app = fields.get("app")
+    if sensor and not wanted_app:  # sensor issues have no form; the sensor labelled the app
+        wanted_app = next((n[4:] for n in labels_in if n.startswith("app:")), None)
+    app = pick_app(apps, wanted_app)
     questions = []
 
     if app is None:
@@ -133,7 +141,8 @@ def main():
             questions.append(f"Looks like a duplicate of #{open_item['number']}")
             break
 
-    for key, question in REQUIRED_FIELDS.get(item_type, []):
+    # A sensor issue is complete as it is: it has no form to fill in.
+    for key, question in ([] if sensor else REQUIRED_FIELDS.get(item_type, [])):
         if not fields.get(key):
             questions.append(question)
 
@@ -162,11 +171,18 @@ def main():
         )
     else:
         result["status"] = "success"
-        result["next"] = NEXT_BY_TYPE[item_type]
-        result["summary"] = (
-            f"Classified #{number} as {item_type} for app {app['name']}, risk tier {tier}. "
-            f"Next stage: {result['next']}."
-        )
+        mode = (app.get("autonomy") or {}).get("mode") or "watch"
+        if sensor:
+            result["outputs"]["source"] = "sensor"
+        if sensor and mode not in STARTS_FIX:
+            # No `next`: the item stays at intake until a person starts it.
+            result["summary"] = f"Waiting for a person to start ({mode} mode)"
+        else:
+            result["next"] = NEXT_BY_TYPE[item_type]
+            result["summary"] = (
+                f"Classified #{number} as {item_type} for app {app['name']}, risk tier {tier}. "
+                f"Next stage: {result['next']}."
+            )
 
     out_dir = os.environ["OUTPUT_DIR"]
     os.makedirs(out_dir, exist_ok=True)

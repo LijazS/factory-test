@@ -92,6 +92,47 @@ class IntakeGoldenTests(unittest.TestCase):
         self.assertEqual(fields["acceptance"], "")
         self.assertEqual(fields["app"], "shop")
 
+    def run_sensor_variant(self, change):
+        """Runs intake on the sensor-fix case after `change(input)` edited a copy of its input."""
+        data = copy.deepcopy(load_json(os.path.join(BUNDLES, "intake", "tests", "sensor-fix", "input.json")))
+        change(data)
+        with tempfile.TemporaryDirectory() as case_dir, tempfile.TemporaryDirectory() as out:
+            dump_json(os.path.join(case_dir, "input.json"), data)
+            return run_intake(case_dir, out)
+
+    def test_sensor_issue_skips_missing_fields(self):
+        # The body has no form fields; a person's bug issue like that still gets questions.
+        result = self.run_sensor_variant(lambda d: None)
+        self.assertEqual(result["status"], "success")
+        self.assertNotIn("questions", result)
+        person = self.run_sensor_variant(lambda d: d["work_item"].update(labels=["type:bug", "app:shop"]))
+        self.assertEqual(person["status"], "needs_human")
+        self.assertIn("steps to reproduce", " ".join(person["questions"]))
+
+    def test_sensor_app_comes_from_the_app_label(self):
+        result = self.run_sensor_variant(lambda d: d["work_item"].update(labels=["type:bug", "source:sensor", "app:billing"]))
+        self.assertEqual(result["outputs"]["app"], "billing")
+        none = self.run_sensor_variant(lambda d: d["work_item"].update(labels=["type:bug", "source:sensor"]))
+        self.assertEqual(none["status"], "needs_human")
+
+    def test_sensor_fix_starts_from_open_prs_up(self):
+        def mode(value):
+            def change(d):
+                d["config"]["apps"][0]["autonomy"] = {"mode": value} if value else {}
+            return change
+        expected = {"watch": None, "propose": None, "open-prs": "fixing", "pass-on-its-own": "fixing", None: None}
+        for value, want in expected.items():
+            with self.subTest(mode=value):
+                result = self.run_sensor_variant(mode(value))
+                self.assertEqual(result["status"], "success")
+                self.assertEqual(result.get("next"), want)
+                if want is None:
+                    self.assertEqual(result["summary"], f"Waiting for a person to start ({value or 'watch'} mode)")
+
+    def test_sensor_vuln_goes_to_fixing_too(self):
+        result = self.run_sensor_variant(lambda d: d["work_item"].update(labels=["type:vuln", "source:sensor", "app:shop"]))
+        self.assertEqual(result["next"], "fixing")
+
     def test_result_schema(self):
         validator = schema_validator("result.schema.json")
         if validator is None:
@@ -119,6 +160,8 @@ class SpecLintTests(unittest.TestCase):
                 # The runner turns a failed check into needs_human.
                 status = "success" if code == 0 else "needs_human"
                 self.assertEqual(status, expected["status"], out)
+                last = out.strip().splitlines()[-1]
+                self.assertTrue(last.startswith("PROOF: ") if code == 0 else last.startswith("PROOF: FAILED, "), out)
 
     def test_bad_case_names_the_section(self):
         code, out = self.lint_case("bad-missing-section")

@@ -1,0 +1,15 @@
+{
+  "status": "success",
+  "summary": "Waiting for a person to start (watch mode)",
+  "labels": [
+    "type:bug",
+    "app:shop",
+    "tier:1"
+  ],
+  "outputs": {
+    "type": "bug",
+    "app": "shop",
+    "tier": 1,
+    "source": "sensor"
+  }
+}

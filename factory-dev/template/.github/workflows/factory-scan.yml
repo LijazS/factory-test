@@ -23,10 +23,12 @@ jobs:
     permissions:
       contents: write
       issues: write
+      actions: write
       security-events: read
     # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
     uses: acme/factory-engine/.github/workflows/scan.yml@v1
     with:
       app: ${{ inputs.app || '' }}
       repo: ${{ inputs.repo || '' }}
+      intake_workflow: factory-intake.yml
     secrets: inherit

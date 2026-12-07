@@ -1,0 +1,15 @@
+{
+  "status": "success",
+  "labels": [
+    "type:bug",
+    "app:shop",
+    "tier:1"
+  ],
+  "next": "fixing",
+  "outputs": {
+    "type": "bug",
+    "app": "shop",
+    "tier": 1,
+    "source": "sensor"
+  }
+}

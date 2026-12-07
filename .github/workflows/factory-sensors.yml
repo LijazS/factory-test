@@ -1,0 +1,23 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-sensors.yml).
+# Polls hourly (at a non-zero minute) and by hand; opt-in per app with apps[].sensors in the config.
+name: factory-sensors
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sensors:
+    permissions:
+      contents: write
+      issues: write
+      actions: write
+      security-events: read
+    uses: ./.github/workflows/engine-sensors.yml
+    with:
+      config: factory-dev/dogfood/factory.yml
+      intake_workflow: factory-intake.yml
+    secrets: inherit

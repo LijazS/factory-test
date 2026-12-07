@@ -18,6 +18,7 @@ apps:
     criticality: low
     autonomy:
       mode: watch
+    sensors: [alerts]              # signals that open work orders for this app (CONTRACTS section 21): alerts (Dependabot, code scanning) and failed-runs (failed runs on the default branch); a sensor issue waits for a person while mode is watch or propose
     # version_url: https://staging.example.com/version   # optional: the reconciler marks an item done when this shows every merged commit (first 7 chars)
     repos:
       - name: OWNER/juice-shop

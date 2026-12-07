@@ -20,7 +20,7 @@ function labelSpec(name) {
   if (Object.prototype.hasOwnProperty.call(labels.overlay.values, name)) {
     return { name, color: labels.overlay.color, description: labels.overlay.values[name] };
   }
-  for (const prefix of ['type', 'stage']) {
+  for (const prefix of ['type', 'stage', 'source']) {
     if (name.startsWith(prefix + ':')) {
       const description = labels[prefix].values[name.slice(prefix.length + 1)];
       if (description === undefined) return null;
@@ -53,14 +53,14 @@ function planLabels(current, stage, type) {
 
 const NEUTRAL_COLOR = 'ededed';
 
-// "a, b,,a" -> ['a', 'b']. Extra labels are free-form (app:*, tier:*) except type:* and stage:*, which must be factory labels.
+// "a, b,,a" -> ['a', 'b']. Extra labels are free-form (app:*, tier:*) except type:*, stage:* and source:*, which must be factory labels.
 function parseExtraLabels(text) {
   const names = [];
   for (const raw of (text || '').split(',')) {
     const name = raw.trim();
     if (!name || names.includes(name)) continue;
     if (name.length > 50 || /[\r\n]/.test(name)) throw new Error(`Invalid label name "${name}"`);
-    if (/^(type|stage):/.test(name) && !labelSpec(name)) throw new Error(`Unknown factory label "${name}"`);
+    if (/^(type|stage|source):/.test(name) && !labelSpec(name)) throw new Error(`Unknown factory label "${name}"`);
     names.push(name);
   }
   return names;
