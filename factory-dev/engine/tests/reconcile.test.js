@@ -385,3 +385,58 @@ test('run: a failed scan dispatch is logged and the item still finishes', async 
   assert.ok(gh.writes().some((w) => w.method === 'PATCH' && w.path === '/repos/acme/factory/issues/2'));
   assert.ok(lines.some((l) => l.includes('Could not dispatch factory-scan.yml')));
 });
+
+// ---- pen-test rerun after release (CONTRACTS.md section 26) ----
+
+const FINGERPRINT = '4be1c07a9d3f5826';
+const rerunDispatches = (gh) => gh.writes().filter((w) => w.method === 'POST' && w.path.endsWith('/actions/workflows/factory-pentest.yml/dispatches'));
+const pentestFixture = (labels = ['type:pentest', 'stage:code-review', 'app:shop'], body = `PoC\n\n<!-- factory:meta {"fingerprint":"${FINGERPRINT}"} -->`) => fakeGitHub({
+  issues: [{ ...rawIssue(3, labels), body }],
+  comments: { 3: [statusComment({ prs: ['acme/web#1'] })] },
+  pulls: { 'acme/web#1': rawPr({ state: 'closed', merged: true, draft: false, merge_commit_sha: 'a1' }) },
+});
+
+test('run: a released type:pentest item dispatches factory-pentest.yml with mode=rerun and its fingerprint', async () => {
+  const gh = pentestFixture();
+  await r.run({ env: env({ GITHUB_REF_NAME: 'main' }), fetchImpl: gh.fetchImpl, now: NOW, log: () => {} });
+  const sent = rerunDispatches(gh);
+  assert.strictEqual(sent.length, 1);
+  assert.strictEqual(sent[0].path, '/repos/acme/factory/actions/workflows/factory-pentest.yml/dispatches');
+  assert.deepStrictEqual(sent[0].body, { ref: 'main', inputs: { mode: 'rerun', finding: FINGERPRINT } });
+  assert.strictEqual(dispatches(gh).length, 1, 'the scan of the changed repo is still dispatched');
+});
+
+test('run: no rerun for paused mode, dry runs, other types or items that are not released', async () => {
+  for (const extra of [{ CONFIG_JSON: JSON.stringify(cfg({ policies: { mode: 'paused' } })) }, { DRY_RUN: 'true' }]) {
+    const gh = pentestFixture();
+    await r.run({ env: env(extra), fetchImpl: gh.fetchImpl, now: NOW, log: () => {} });
+    assert.strictEqual(rerunDispatches(gh).length, 0);
+  }
+  const vuln = pentestFixture(['type:vuln', 'stage:code-review', 'app:shop']);
+  await r.run({ env: env(), fetchImpl: vuln.fetchImpl, now: NOW, log: () => {} });
+  assert.strictEqual(rerunDispatches(vuln).length, 0);
+  const deploying = pentestFixture();
+  await r.run({ env: env({ CONFIG_JSON: JSON.stringify(withVersionUrl(cfg())) }), fetchImpl: deploying.fetchImpl, now: NOW, log: () => {} });
+  assert.strictEqual(rerunDispatches(deploying).length, 0);
+});
+
+test('run: a pen-test item without a fingerprint is released with a warning and no rerun', async () => {
+  const gh = pentestFixture(undefined, 'PoC without meta');
+  const lines = [];
+  const res = await r.run({ env: env(), fetchImpl: gh.fetchImpl, now: NOW, log: (l) => lines.push(l) });
+  assert.strictEqual(res.failures, 0);
+  assert.strictEqual(rerunDispatches(gh).length, 0);
+  assert.ok(lines.some((l) => l.includes('no fingerprint')));
+});
+
+test('run: a failed rerun dispatch is logged and the item still finishes', async () => {
+  const gh = pentestFixture();
+  const fetchImpl = (url, o = {}) => (String(url).includes('factory-pentest.yml/dispatches')
+    ? Promise.resolve({ ok: false, status: 404, text: async () => '{"message":"Not Found"}' })
+    : gh.fetchImpl(url, o));
+  const lines = [];
+  const res = await r.run({ env: env(), fetchImpl, now: NOW, log: (l) => lines.push(l) });
+  assert.strictEqual(res.failures, 0);
+  assert.ok(gh.writes().some((w) => w.method === 'PATCH' && w.path === '/repos/acme/factory/issues/3'));
+  assert.ok(lines.some((l) => l.includes('Could not dispatch factory-pentest.yml')));
+});

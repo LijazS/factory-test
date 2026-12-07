@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const { loadLabels, applyStatus, isStatusComment, parseMeta } = require('../set-status/set_status.js');
+const { PENTEST_WORKFLOW, rerunInputs } = require('./pentest-rerun.js');
 
 // labels.json names the "reviewing" stage code-review and the "done" stage released.
 const STAGE_REVIEW = 'code-review';
@@ -284,6 +285,17 @@ async function dispatchScan(api, factoryRepo, ref, repos, log) {
   }
 }
 
+// A released pen-test item: run the PoC again against staging (CONTRACTS.md section 26). Authorization is checked by the
+// workflow. A failed dispatch is logged and never blocks the item.
+async function dispatchRerun(api, factoryRepo, ref, inputs, log) {
+  try {
+    await api.request('POST', `/repos/${factoryRepo}/actions/workflows/${PENTEST_WORKFLOW}/dispatches`, { ref, inputs });
+    log(`Dispatched ${PENTEST_WORKFLOW} to re-run the PoC ${inputs.finding}`);
+  } catch (e) {
+    log(`::warning::Could not dispatch ${PENTEST_WORKFLOW}: ${e.message}`);
+  }
+}
+
 const READY_MUTATION = 'mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { number } } }';
 
 async function run({ env, fetchImpl = fetch, now = new Date(), log = console.log }) {
@@ -346,7 +358,13 @@ async function run({ env, fetchImpl = fetch, now = new Date(), log = console.log
             message: a.message, meta: a.meta, labels: a.labels, runUrl, core });
           if (a.close) await api.request('PATCH', `/repos/${factoryRepo}/issues/${issue.number}`, { state: 'closed', state_reason: 'completed' });
           recordActivity({ issue: issue.number, event: a.event, stage_from: stage, stage_to: a.stage, detail: a.why });
-          if (a.stage === STAGE_DONE) await dispatchScan(api, factoryRepo, env.GITHUB_REF_NAME || 'main', scanRepos(prs), log);
+          if (a.stage === STAGE_DONE) {
+            const ref = env.GITHUB_REF_NAME || 'main';
+            await dispatchScan(api, factoryRepo, ref, scanRepos(prs), log);
+            const rerun = rerunInputs(labels, raw.body);
+            if (rerun) await dispatchRerun(api, factoryRepo, ref, rerun, log);
+            else if (labels.includes('type:pentest')) log(`::warning::#${issue.number}: no fingerprint in the issue meta, so the PoC is not re-run`);
+          }
         }
         changes++;
       }

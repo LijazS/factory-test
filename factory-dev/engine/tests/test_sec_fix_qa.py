@@ -15,6 +15,7 @@ from test_dev_bugfix import ENGINE, BUNDLES, BUNDLE_SCHEMA, RESULT_SCHEMA, TmpTe
 
 VULN_SCAN = BUNDLES / "vuln-scan" / "main.py"
 RESCAN = BUNDLES / "sec-fix" / "checks" / "rescan_check.py"
+POC_CHECK = BUNDLES / "sec-fix" / "checks" / "poc_check.py"
 HOLDOUT = BUNDLES / "qa" / "checks" / "holdout_check.py"
 
 # A scanner stand-in: writes FAKE_SCAN_HIT to the report path when FAKE_SCAN_FILE (in the cwd) contains FAKE_SCAN_NEEDLE,
@@ -116,11 +117,11 @@ class ManifestTests(unittest.TestCase):
 
     def test_sec_fix_matches_the_contract(self):
         manifest = yaml.safe_load((BUNDLES / "sec-fix" / "bundle.yml").read_text())
-        self.assertEqual(manifest["checks"], ["repo_commands", "slop_guard", "rescan_check"])
+        self.assertEqual(manifest["checks"], ["repo_commands", "slop_guard", "rescan_check", "poc_check"])
         self.assertEqual(manifest["inputs"]["required"], ["work_item", "config", "app", "repo", "finding"])
         self.assertIn(".github/workflows/**", manifest["permissions"]["can_edit"]["deny_paths"])
         text = (BUNDLES / "sec-fix" / "prompt.md").read_text()
-        for words in ("major upgrade needs a spec", "lowest version", "Rotate this secret", "needs_human", "nosemgrep"):
+        for words in ("major upgrade needs a spec", "lowest version", "Rotate this secret", "needs_human", "nosemgrep", "poc_test", "live `target`"):
             self.assertIn(words, text)
         for name in ("repo_commands.py", "slop_guard.py"):
             self.assertEqual((BUNDLES / "bugfix" / "checks" / name).read_text(), (BUNDLES / "sec-fix" / "checks" / name).read_text())
@@ -392,6 +393,88 @@ class SecFixGoldenTests(GoldenBase):
         self.assertIn("## Rotate this secret", result["outputs"]["pr_body"])
         self.assertNotIn("EXAMPLE-NOT-A-REAL-KEY", json.dumps(result))
         self.assertNotIn("EXAMPLE-NOT-A-REAL-KEY", (workspace / "config.py").read_text())
+
+
+    def test_pentest_poc_test_fails_before_and_passes_after(self):
+        self.without_scanners()  # a pen-test finding has no scanner: rescan_check skips and poc_check is the proof
+        result, workspace = self.check_expected("sec-fix", "pentest-good")
+        self.assertEqual(result["next"], "code-review")
+        self.assertIn("PermissionError", (workspace / "app.py").read_text())
+        proofs = {c["name"]: c.get("summary") or c["detail"] for c in result["checks"]}
+        self.assertIn("fails without the fix", proofs["poc_check"])
+        self.assertIn("no local scanner, rescan skipped", proofs["rescan_check"])
+
+    def test_pentest_test_that_passes_without_the_fix_is_refused(self):
+        self.without_scanners()
+        self.check_expected("sec-fix", "pentest-weak-test")
+
+
+class PocCheckTests(TmpTestCase):
+    """poc_check on its own: a git repo with the vulnerable app, then the fix and a test written by hand."""
+
+    FIXED = (BUNDLES / "sec-fix" / "tests" / "pentest-good" / "files" / "app.py").read_text()
+    TEST = (BUNDLES / "sec-fix" / "tests" / "pentest-good" / "files" / "test_poc.py").read_text()
+
+    def setUp(self):
+        super().setUp()
+        self.ws = make_repo(self.tmp / "ws", {"app.py": (BUNDLES / "sec-fix" / "tests" / "pentest-good" / "base" / "app.py").read_text()})
+        write(self.ws, "app.py", self.FIXED)
+        write(self.ws, "test_poc.py", self.TEST)
+
+    def run_check(self, finding=None, poc_test=None, status="success"):
+        finding = finding if finding is not None else dict(case_input("sec-fix", "pentest-good")["finding"])
+        outputs = {} if poc_test is None else {"poc_test": poc_test}
+        (self.tmp / "result.json").write_text(json.dumps({"status": status, "summary": "s", "outputs": outputs}))
+        (self.tmp / "input.json").write_text(json.dumps({"finding": finding}))
+        env = {"WORKSPACE": str(self.ws), "RESULT_PATH": str(self.tmp / "result.json"), "INPUT_JSON": str(self.tmp / "input.json")}
+        return run_script(POC_CHECK, env, self.ws)
+
+    GOOD = {"test_files": ["test_poc.py"], "command": "python3 -m unittest test_poc"}
+
+    def test_passes_and_leaves_the_fix_in_place(self):
+        code, out = self.run_check(poc_test=self.GOOD)
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out.strip().splitlines()[-1], r"^PROOF: PoC test test_poc\.py for finding 4be1c07a9d3f5826 fails without the fix \(exit 1\) and passes with it")
+        self.assertEqual((self.ws / "app.py").read_text(), self.FIXED)
+
+    def test_other_findings_and_unsuccessful_results_are_skipped(self):
+        code, out = self.run_check(finding=dict(case_input("sec-fix", "sca-good")["finding"]))
+        self.assertEqual(code, 0, out)
+        self.assertIn("not a pen-test finding", out)
+        code, out = self.run_check(poc_test=self.GOOD, status="needs_human")
+        self.assertEqual(code, 0, out)
+        self.assertIn("not a success", out)
+
+    def test_missing_test_or_command_fails(self):
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("no PoC test", out)
+        code, out = self.run_check(poc_test={"test_files": ["test_poc.py"]})
+        self.assertEqual(code, 1)
+        self.assertIn("command is missing", out)
+        code, out = self.run_check(poc_test={"test_files": ["nope.py"], "command": "true"})
+        self.assertEqual(code, 1)
+        self.assertIn("does not exist", out)
+
+    def test_test_that_fails_with_the_fix_fails(self):
+        code, out = self.run_check(poc_test=dict(self.GOOD, command="false"))
+        self.assertEqual(code, 1)
+        self.assertIn("does not pass with the fix", out)
+
+    def test_only_test_files_changed_fails(self):
+        subprocess.run(["git", "-C", str(self.ws), "checkout", "--", "app.py"], check=True, capture_output=True)
+        code, out = self.run_check(poc_test=self.GOOD)
+        self.assertEqual(code, 1)
+        self.assertIn("no fix to check", out)
+
+    def test_test_that_names_the_live_target_fails(self):
+        write(self.ws, "test_poc.py", self.TEST + "# GET https://staging.shop.example/api/invoices/1\n")
+        code, out = self.run_check(poc_test=self.GOOD)
+        self.assertEqual(code, 1)
+        self.assertIn("live target", out)
+        finding = dict(case_input("sec-fix", "pentest-good")["finding"], target="http://localhost:8000")
+        code, out = self.run_check(finding=finding, poc_test=self.GOOD)
+        self.assertEqual(code, 0, out)
 
 
 class HoldoutCheckTests(TmpTestCase):

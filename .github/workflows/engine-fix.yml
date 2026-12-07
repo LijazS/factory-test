@@ -1,5 +1,5 @@
 # Engine: fix (reusable). Dev copy; the release pipeline moves it to factory-engine as fix.yml.
-# Runs the bugfix bundle (bug) or the sec-fix bundle (vulnerability or pen-test finding, CONTRACTS.md section 18) with
+# Runs the bugfix bundle (bug) or the sec-fix bundle (vulnerability or pen-test finding, CONTRACTS.md sections 18 and 26) with
 # Claude Code. A bug runs once per repo of the work item's app (a matrix); a vulnerability only in the repo of its
 # finding. Each leg opens one code pull request per repo that has the bug, links them as siblings and moves the item
 # to code-review (gate 2). Mode revise re-runs the bundle on an open factory/ pull request (the factory repo only).
@@ -197,10 +197,30 @@ jobs:
                   core.warning(`Could not read findings/index.json on factory-data: ${e.message}`);
                 }
               }
-              if (entry) {
+              if (labels.includes('type:pentest')) {
+                // The PoC is kept at pentest/<fingerprint>/poc.json on factory-data (CONTRACTS.md section 25): either the
+                // normalised finding with a poc field, or the poc itself ({kind, request|script}).
+                let doc = null;
+                if (issueMeta.fingerprint) {
+                  try {
+                    const raw = await github.rest.repos.getContent({ ...repo, path: `pentest/${issueMeta.fingerprint}/poc.json`, ref: 'factory-data', mediaType: { format: 'raw' } });
+                    doc = JSON.parse(typeof raw.data === 'string' ? raw.data : JSON.stringify(raw.data));
+                  } catch (e) {
+                    core.warning(`Could not read pentest/${issueMeta.fingerprint}/poc.json on factory-data: ${e.message}`);
+                  }
+                }
+                const poc = doc && typeof doc === 'object' ? (doc.poc || (doc.kind ? doc : null)) : null;
+                if (!poc) {
+                  stop = stop || `PoC not found: pentest/${issueMeta.fingerprint || '<fingerprint>'}/poc.json is missing or has no poc on the factory-data branch.`;
+                } else {
+                  // Fix it in the repo the pen test guessed when that is a repo of the app, else in the app's first repo.
+                  const names = ((app && app.repos) || []).map((r) => String(r.name));
+                  const guess = String((doc.poc ? doc.repo_guess : '') || (entry && entry.repo_guess) || '');
+                  const fixRepo = names.find((n) => n.toLowerCase() === guess.toLowerCase()) || names[0] || '';
+                  finding = { title: issueData.title, ...(entry || {}), ...(doc.poc ? doc : {}), fingerprint: issueMeta.fingerprint, tool: 'pentest', poc, repo: fixRepo };
+                }
+              } else if (entry) {
                 finding = { ...entry, fingerprint: issueMeta.fingerprint };
-              } else if (labels.includes('type:pentest')) {
-                finding = { fingerprint: issueMeta.fingerprint || '', tool: 'pentest', repo: issueMeta.repo || '', title: issueData.title, message: String(issueData.body || '').slice(0, 4000) };
               } else {
                 stop = stop || `Cannot find the finding for this vulnerability (fingerprint "${issueMeta.fingerprint || ''}") in the issue meta or factory-data findings/index.json.`;
               }

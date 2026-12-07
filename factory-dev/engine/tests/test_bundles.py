@@ -133,6 +133,21 @@ class IntakeGoldenTests(unittest.TestCase):
         result = self.run_sensor_variant(lambda d: d["work_item"].update(labels=["type:vuln", "source:sensor", "app:shop"]))
         self.assertEqual(result["next"], "fixing")
 
+    def test_pentest_goes_to_fixing_like_vuln(self):
+        labels = lambda d: d["work_item"].update(labels=["type:pentest", "source:sensor", "app:shop"])
+        result = self.run_sensor_variant(labels)
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["outputs"]["type"], "pentest")
+        self.assertEqual(result["next"], "fixing")
+        self.assertIn("type:pentest", result["labels"])
+
+        def watch(d):
+            labels(d)
+            d["config"]["apps"][0]["autonomy"] = {"mode": "watch"}
+        stopped = self.run_sensor_variant(watch)
+        self.assertNotIn("next", stopped)
+        self.assertEqual(stopped["summary"], "Waiting for a person to start (watch mode)")
+
     def test_result_schema(self):
         validator = schema_validator("result.schema.json")
         if validator is None:
