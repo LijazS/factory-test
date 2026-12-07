@@ -1,0 +1,31 @@
+# By hand only (the dashboard's Release button dispatches it). Builds release notes from the ready-to-release items
+# of one app, waits for the approval of the GitHub environment named in apps[].release.environment (default production;
+# create it in Settings, Environments and add required reviewers: that is gate 3), then tags the app repo or runs your deploy workflow.
+name: factory-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App to release (name in factory.yml)
+        type: string
+        required: true
+      issues:
+        description: Only these issues, comma-separated numbers (empty releases every ready-to-release item of the app)
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  release:
+    permissions:
+      contents: write
+      issues: write
+      actions: write
+    # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+    uses: acme/factory-engine/.github/workflows/release.yml@v1
+    with:
+      app: ${{ inputs.app }}
+      issues: ${{ inputs.issues || '' }}
+    secrets: inherit

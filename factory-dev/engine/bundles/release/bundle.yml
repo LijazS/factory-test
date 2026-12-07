@@ -1,0 +1,40 @@
+# release: builds the release notes for the ready-to-release items of one app. Deterministic script, no model by default.
+name: release
+version: 1.0.0
+stage: release
+description: Turns the ready-to-release items of one app (title, type, pull request links, proof chip counts) into release notes in markdown. With bundles.release.summarise true it also leaves a place for a model summary (not built yet, see README).
+
+runtime:
+  agent: script                   # runs main.py
+  model_role: worker              # unused by script bundles
+  max_turns: 1
+  timeout_minutes: 5
+
+agents: []
+skills: []
+
+inputs:
+  required: [app, version, items]
+  optional: [config, run_url]     # config.bundles.release.summarise: true asks for the summary
+
+outputs:
+  produces: [outputs]             # outputs.notes (markdown), outputs.version, outputs.items (issue numbers), outputs.prs
+
+permissions:
+  repos: none
+  can_edit:
+    deny_paths:
+      - "**"                      # never touches the workspace
+  max_files_changed: 0
+  max_lines_changed: 0
+
+tools:
+  shell: none
+  network: none
+
+checks: []
+
+tests:
+  - tests/two-items
+  - tests/no-items
+  - tests/summarise

@@ -1,0 +1,58 @@
+{
+  "app": "shop",
+  "version": "release-20261208-1030",
+  "run_url": "https://example.test/run/5",
+  "items": [
+    {
+      "number": 42,
+      "title": "Add coupons at checkout",
+      "type": "feature",
+      "url": "https://github.com/acme/factory/issues/42",
+      "prs": [
+        {
+          "ref": "acme/shop#17",
+          "url": "https://github.com/acme/shop/pull/17"
+        },
+        {
+          "ref": "acme/api#9",
+          "url": "https://github.com/acme/api/pull/9"
+        }
+      ],
+      "proof": {
+        "checks_passed": 4,
+        "checks_total": 4
+      }
+    },
+    {
+      "number": 51,
+      "title": "Fix rounding of totals <script>",
+      "type": "bug",
+      "url": "https://github.com/acme/factory/issues/51",
+      "prs": [
+        {
+          "ref": "acme/shop#20",
+          "url": "https://github.com/acme/shop/pull/20"
+        }
+      ],
+      "proof": {
+        "checks_passed": 3,
+        "checks_total": 4
+      }
+    },
+    {
+      "number": 47,
+      "title": "Bump lodash",
+      "type": "vuln",
+      "url": "https://github.com/acme/factory/issues/47",
+      "prs": [],
+      "proof": null
+    }
+  ],
+  "config": {
+    "bundles": {
+      "release": {
+        "use": "core/release@1"
+      }
+    }
+  }
+}

@@ -440,3 +440,50 @@ test('run: a failed rerun dispatch is logged and the item still finishes', async
   assert.ok(gh.writes().some((w) => w.method === 'PATCH' && w.path === '/repos/acme/factory/issues/3'));
   assert.ok(lines.some((l) => l.includes('Could not dispatch factory-pentest.yml')));
 });
+
+// ---- gate 3: apps with a release config stop at ready-to-release (CONTRACTS.md section 28) ----
+
+const withRelease = (c) => ({ ...c, apps: [{ ...c.apps[0], release: { method: 'tag' } }] });
+
+test('release config: all merged without version_url goes to ready-to-release and stays open', () => {
+  const prs = [merged('acme/web#1', 'c'.repeat(40))];
+  const [a, ...rest] = r.decide(issue({ stage: 'code-review' }), prs, {}, withRelease(cfg()), NOW);
+  assert.strictEqual(rest.length, 0);
+  assert.strictEqual(a.stage, 'ready-to-release');
+  assert.ok(!a.close);
+  assert.strictEqual(a.event, 'ready_to_release');
+  assert.deepStrictEqual(a.meta.merged_shas, { 'acme/web': 'c'.repeat(40) });
+});
+
+test('release config: staging still comes first, then ready-to-release instead of released', () => {
+  const c = withRelease(withVersionUrl(cfg()));
+  const prs = [merged('acme/web#1', 'a'.repeat(40))];
+  assert.strictEqual(r.decide(issue({ stage: 'code-review' }), prs, {}, c, NOW)[0].stage, 'deploying');
+  const deploying = issue({ stage: 'deploying', meta: { merged_shas: { 'acme/web': 'a'.repeat(40) } }, versionBody: 'build aaaaaaa' });
+  const [a] = r.decide(deploying, prs, {}, c, NOW);
+  assert.strictEqual(a.stage, 'ready-to-release');
+  assert.ok(!a.close);
+  assert.deepStrictEqual(r.decide({ ...deploying, versionBody: 'build 0000000' }, prs, {}, c, NOW), []);
+});
+
+test('release config is per app: another app without it is still released', () => {
+  const c = cfg();
+  c.apps = [{ ...c.apps[0], release: { method: 'tag' } }, { name: 'docs', repos: [{ name: 'acme/docs' }] }];
+  const prs = [merged('acme/docs#1', 'd'.repeat(40))];
+  const [a] = r.decide(issue({ stage: 'code-review', app: 'docs', labels: ['stage:code-review', 'app:docs'] }), prs, {}, c, NOW);
+  assert.strictEqual(a.stage, 'released');
+  assert.strictEqual(a.close, true);
+});
+
+test('release config: a ready-to-release item is left alone by the reconciler', () => {
+  assert.deepStrictEqual(r.decide(issue({ stage: 'ready-to-release' }), [], {}, withRelease(cfg()), NOW), []);
+});
+
+test('run: ready-to-release keeps the issue open and dispatches no scan', async () => {
+  const gh = releasedFixture();
+  await r.run({ env: env({ CONFIG_JSON: JSON.stringify(withRelease(cfg())), GITHUB_REF_NAME: 'main' }), fetchImpl: gh.fetchImpl, now: NOW, log: () => {} });
+  assert.strictEqual(dispatches(gh).length, 0);
+  assert.ok(!gh.writes().some((c) => c.method === 'PATCH' && c.path === '/repos/acme/factory/issues/2'));
+  const labels = gh.writes().find((c) => c.path === '/repos/acme/factory/issues/2/labels');
+  assert.deepStrictEqual(labels.body.labels, ['stage:ready-to-release']);
+});

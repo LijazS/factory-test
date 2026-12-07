@@ -1,0 +1,30 @@
+{
+  "status": "success",
+  "items": [
+    42,
+    47,
+    51
+  ],
+  "prs": [
+    "acme/shop#17",
+    "acme/api#9",
+    "acme/shop#20"
+  ],
+  "contains": [
+    "# shop release-20261208-1030",
+    "3 item(s) shipped.",
+    "## Features",
+    "## Bug fixes",
+    "## Security fixes",
+    "[#42](https://github.com/acme/factory/issues/42)",
+    "[acme/shop#17](https://github.com/acme/shop/pull/17)",
+    "4/4 checks passed",
+    "3/4 checks passed",
+    "no proof recorded",
+    "Release run: https://example.test/run/5"
+  ],
+  "not_contains": [
+    "<script>",
+    "summary was asked"
+  ]
+}
