@@ -186,3 +186,42 @@ Details: each check prints one `PROOF: <summary>` line (repo_commands: build/tes
 After a leg publishes, it calls `record-activity` (event `pr-opened`, `continue-on-error`) with the receipt of §14 built from its `result.json` and the runner's `input.json` (`bundle` holds name, version, runtime and model), under the same run id the proof block prints. With several legs in one run the receipt file is shared and the last leg wins.
 The build and fix `link` job reads `checks_passed` and `checks_total` from each leg file (`pr-<index>.json`) and writes `proof` for the first pull request.
 The work item status comment gets `proof: {pr: "owner/repo#n", checks_passed: n, checks_total: n}` in meta; the dashboard work-item page shows the proof block from the PR body (safe markdown) and a pass count chip on the board card.
+
+---
+
+# Phase 5 contracts (pen-test sandbox)
+
+## 23. Authorization (ADR-035)
+
+File `security/pentest-authorization.md` in the factory repo: YAML front matter, then free text.
+```yaml
+owner: <name or team>
+approved_by: <GitHub team slug that must review, e.g. org/security>
+targets: [https://staging.example.com, https://api.staging.example.com]   # base URLs
+window: {start: 2026-12-10T00:00:00Z, end: 2026-12-24T00:00:00Z}
+techniques: [recon, injection, auth, access-control, ssrf, xss]          # allowed classes
+forbidden: [dos, data-destruction, persistence, social-engineering]       # always added
+emergency_contact: <email or phone>
+```
+`check-authorization` (Python, pure + thin API shell) passes only when: the file parses; now is inside the window; every target is https (or http on a private address), and its host is in `pentest.scope.hosts` from factory.yml; the last commit touching the file on the default branch came from a merged PR with an APPROVED review from a member of `approved_by` (team membership via API; the PR author's own approval doesn't count). Without the App token (team read), it fails closed. Output: the validated authorization JSON. Template file in `factory-dev/template/security/pentest-authorization.md`.
+
+## 24. Egress lock
+
+Action `egress-lock` (bash, Linux runners only): resolves the authorized target hosts plus `pentest.scope.allow_extra` (e.g. the model endpoint `api.anthropic.com`) to IPs, then with `sudo iptables` sets OUTPUT policy DROP except loopback, established, DNS to the runner's resolver, and those IPs on 80/443; adds a LOG rule with prefix `factory-egress-drop:` before the final DROP. A `egress-report` step after the run reads the kernel log for that prefix into `egress-drops.log` (artifact). Any drop → the run's report says "out-of-scope traffic attempted" and the run ends `needs_human`. Self-hosted ephemeral runners should also enforce this at the network layer (runner README).
+
+## 25. `pentest` bundle and `engine-pentest.yml`
+
+- Trigger: `workflow_dispatch` only (inputs: `mode` = full | targeted | rerun, `finding` fingerprint for rerun, `engine` override). Dashboard Start = dispatch; Stop = cancel the run. No schedule by default (`schedules.pentest` documented, caller cron commented out).
+- Job order: check-authorization → (fail = stop, comment on a tracking issue if any) → egress-lock → install engine → run bundle → egress-report → sync findings.
+- Bundle `pentest` (stage verify, runtime script calling an engine adapter): `engines/<name>/run.sh` gets `TARGETS_JSON`, `TECHNIQUES_JSON`, `OUTPUT_DIR`, `MODEL`; writes `OUTPUT_DIR/engine-report.json` in the engine's format and logs to `OUTPUT_DIR/logs/`. Adapters: `strix`, `pentagi` (pinned container images from `engines.json`; not runnable on the build machine), `fake` (tests). `main.py` normalises to findings `{fingerprint, title, severity, vuln_class, target, endpoint, method, poc: {kind: http|script, request|script}, evidence, repo_guess}`; fingerprint = sha256(`pentest|vuln_class|host|method|path-template`)[:16]. Findings without a PoC are dropped (or kept as `unconfirmed` low when `bundles.pentest.keep_unconfirmed` is true). Any finding whose target host isn't authorized is dropped and logged as an engine scope violation (run → needs_human).
+- Sync reuses vuln-scan's `sync.js` rules with `type:pentest` issues (labels `type:pentest`, `source:sensor`), PoC stored in the issue body (requests are redacted of `Authorization`/`Cookie` header values) and as `factory-data/pentest/<fingerprint>/poc.json`; dispatches intake. Pentest findings are never auto-closed by a later full run that misses them (engines are not deterministic); only a `rerun` that fails to exploit closes them.
+- Artifacts: `logs/` (all commands and HTTP traffic), `egress-drops.log`, `engine-report.json`, retained 30 days.
+
+## 26. PoC → regression test, and rerun after deploy
+
+- `sec-fix` with a `type:pentest` finding: the prompt turns the PoC into an automated test in the repo (HTTP-level test against the app run locally, or a unit test of the vulnerable handler); check `poc_check.py` (like `repro_check`) requires the new test to fail without the fix and pass with it.
+- After the fix reaches `released`, reconcile dispatches `factory-pentest.yml` with `mode=rerun` and the fingerprint (authorization still required). Rerun result: not exploitable → close the issue completed with the proof line "PoC re-run against staging: not exploitable"; still exploitable → reopen, `stage:needs-human`, reason "PoC still works after deploy".
+
+## 27. Dashboard v2 part 2
+
+Pen test page: authorization status (parsed file: owner, targets, window, valid now? — validation result from the last run's artifact or a client-side parse with a "server-side check runs at start" note), Start (mode + engine pick, confirm dialog naming the targets), Stop (cancel the in-progress run), recent pentest runs with status and links to artifacts, findings list (`type:pentest` issues).
