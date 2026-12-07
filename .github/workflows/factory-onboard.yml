@@ -1,0 +1,24 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-onboard.yml).
+# By hand: readiness report for one repo named in factory-dev/dogfood/factory.yml.
+name: factory-onboard
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: Repo to check, owner/name (must be in factory.yml)
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  onboard:
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/engine-onboard.yml
+    with:
+      config: factory-dev/dogfood/factory.yml
+      repo: ${{ inputs.repo }}
+    secrets: inherit

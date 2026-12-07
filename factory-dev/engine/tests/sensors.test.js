@@ -379,6 +379,32 @@ test('main: paused mode creates and dispatches nothing', async () => {
   assert.ok(core.lines.some((l) => l.includes('paused')));
 });
 
+test('main: FACTORY_STOP reads like paused mode and writes nothing, even in live mode', async () => {
+  const f = fakeFetch({ failure: [run('ci.yml', 'failure')] });
+  let synced = null;
+  process.env.FACTORY_STOP = '1';
+  let out;
+  try {
+    out = await runMain(sensorConfig('live'), {
+      fetchFn: f.fetchFn,
+      normalise: ({ repo }) => ({ scan: { repo, tools_ok: ['dependabot'], findings: [] }, missing: [] }),
+      sync: async (args) => { synced = args.config.policies.mode; return { opened: 0, closed: 0, failures: 0, created: [] }; },
+    });
+  } finally {
+    delete process.env.FACTORY_STOP;
+  }
+  assert.deepStrictEqual(out.gh.calls, []);
+  assert.ok(f.urls.length > 0, 'it still reads');
+  assert.ok(out.core.lines.some((l) => l.includes('FACTORY_STOP')));
+  assert.strictEqual(synced, 'paused', 'sync.js gets a paused config');
+});
+
+test('isStopped: any non-empty FACTORY_STOP stops the line', () => {
+  assert.ok(s.isStopped({ FACTORY_STOP: 'x' }));
+  assert.ok(!s.isStopped({ FACTORY_STOP: '' }));
+  assert.ok(!s.isStopped({}));
+});
+
 test('main: an app without sensors is never polled', async () => {
   const f = fakeFetch({});
   const { gh } = await runMain({ apps: [{ name: 'shop', repos: [{ name: REPO }] }], policies: { mode: 'live' } }, { fetchFn: f.fetchFn });

@@ -282,13 +282,19 @@ Pen test page: authorization status (parsed file: owner, targets, window, valid 
 
 Creates/updates labels from labels.json; creates `factory-data` branch if missing; enables Pages (workflow build type); sets branch protection/ruleset on the default branch requiring CODEOWNERS review for `specs/**` (best effort, reports what it couldn't set); checks secrets presence (names only); writes a draft `factory.yml` PR when none exists by listing the org repos the App can see (name, language → stack, presence of test scripts) — never commits to main directly. `check` mode only reports. Output: a job summary table "item / status / how to fix".
 
+Implementation (Phase 7 part B): `engine-setup.yml` (inputs `mode`, `config`, `engine_ref`) runs `actions/setup/setup.js` (I/O) with pure plans in `actions/setup/plan.js`. Items and statuses: `ok`, `changed`, `missing` (needs a person or apply mode), `warn` (best effort failed, with how to fix), `failed` (job fails). Artifact `setup-report` holds `setup-report.json` `{version, mode, repo, generated_at, run_url, done, counts, items: [{id, title, status, detail, fix, url?}]}`. The App has no `administration` or `pages` permission, so Pages and the ruleset (`factory-specs`: pull request with code-owner review on the default branch, zero required approvals, so only paths with a CODEOWNERS entry wait) use the optional secret `FACTORY_SETUP_TOKEN` and otherwise end as `warn`. Secret presence comes from `HAS_<NAME>` env booleans for the names in `plan.js` `SECRETS` (the workflow must declare each; a test checks it). The draft `factory.yml` is a draft PR from branch `setup/factory-yml`, one app per repo the App can see (not archived, not the factory, engine or template repos), `policies.mode: shadow`.
+
 ## 36. Stop the line
 
 Repo or org variable `FACTORY_STOP` (any non-empty value) halts the factory: every engine workflow's first job checks `vars.FACTORY_STOP` and exits with a notice, before any token is minted or bundle runs; reconcile and sensors still read but make no changes (like paused). Dashboard shows a red banner when the factory repo variable is set (readable via `GET /repos/{o}/{r}/actions/variables/FACTORY_STOP`, admin only; otherwise the banner is hidden) and a Stop/Resume button that sets/deletes it (confirm).
 
+Implementation (Phase 7 part B): each engine workflow except reconcile and sensors has a `stopped` job (`if: vars.FACTORY_STOP != ''`, a notice) and `if: vars.FACTORY_STOP == ''` on its first job; later jobs `needs` that job, so they are skipped too. Reconcile and sensors pass the variable to their script (`FACTORY_STOP` env; reconcile action input `stop`), which then behaves like paused mode. `tests/test_stop_line.py` fails for any `engine-*.yml` whose first job lacks the guard.
+
 ## 37. Onboard
 
 `onboard` script bundle (dispatch with `repo`): readiness report for one repo: detects stack, test command presence and whether tests pass in CI history (last default-branch runs), secrets-scan with gitleaks (findings → blocks start), branch protection, CODEOWNERS; writes `factory-data/onboarding/<app>.json` and a job summary. No model.
+
+Implementation (Phase 7 part B): `engine-onboard.yml` (inputs `repo` (required, must be in factory.yml), `config`) installs and runs gitleaks with the vuln-scan tooling, `bundles/onboard/onboard.js gather` reads GitHub into `facts.json`, `bundles/onboard/main.py` builds the report, `onboard.js write` merges it into `onboarding/<app>.json` (`{version, app, updated_at, repos: {owner/name: report}}`) and fails the run when the report status is `blocked`. Report status: `ready`, `attention` (warn or unknown checks) or `blocked` (gitleaks findings). Details: `bundles/onboard/README.md`.
 
 ## 38. Dashboard v4 (sign-in and settings)
 

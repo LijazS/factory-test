@@ -1,0 +1,249 @@
+# Engine: onboard (reusable). Dev copy; the release pipeline moves it to factory-engine as onboard.yml.
+# Phase 7 part B: readiness report for one repo (CONTRACTS.md section 37): stack, test command, CI history, branch
+# protection, CODEOWNERS and a gitleaks scan. Leaked secrets block onboarding. Writes factory-data/onboarding/<app>.json
+# and the job summary. No model. Paused mode: reports in the summary, writes nothing.
+# Runs on runners.verify from factory.yml (default ubuntu-latest).
+name: engine-onboard
+
+on:
+  workflow_call:
+    inputs:
+      repo:
+        description: Repo to check, owner/name; it must be named in factory.yml
+        type: string
+        required: true
+      config:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+    secrets:
+      FACTORY_APP_ID:
+        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the factory GitHub App
+        required: false
+
+jobs:
+  # Stop the line (CONTRACTS.md section 36): with FACTORY_STOP set the first job below is skipped, so every later job is too.
+  stopped:
+    if: vars.FACTORY_STOP != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions: {}
+    env:
+      REASON: ${{ vars.FACTORY_STOP }}
+    steps:
+      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+
+  # Finds the repo's app and the runner in factory.yml. Read-only.
+  resolve:
+    runs-on: ubuntu-latest
+    if: vars.FACTORY_STOP == ''
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      ok: ${{ steps.plan.outputs.ok }}
+      app: ${{ steps.plan.outputs.app }}
+      owner: ${{ steps.plan.outputs.owner }}
+      short: ${{ steps.plan.outputs.short }}
+      runs_on: ${{ steps.plan.outputs.runs_on }}
+      paused: ${{ steps.plan.outputs.paused }}
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config }}
+
+      - name: Find the repo
+        id: plan
+        env:
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          INPUT_REPO: ${{ inputs.repo }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+
+          cfg = json.loads(os.environ["CONFIG_JSON"])
+          target = os.environ["INPUT_REPO"].strip()
+          factory = os.environ["GITHUB_REPOSITORY"]
+          app = ""
+          for a in cfg.get("apps") or []:
+              if any(r["name"] == target for r in a.get("repos") or []):
+                  app = a["name"]
+                  break
+          ok = True
+          fail = False   # a bad request fails the run; a missing App only skips it
+          if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", target):
+              print(f"::error::repo must look like owner/name, got '{target}'")
+              ok, fail = False, True
+          elif not app:
+              print(f"::error::{target} is not in any app of factory.yml. Add it first.")
+              ok, fail = False, True
+          elif os.environ["HAS_APP"] != "true" and target != factory:
+              print("::notice::GitHub App not installed: only the factory repo can be onboarded.")
+              ok = False
+          owner, _, short = target.partition("/")
+          runner = (cfg.get("runners") or {}).get("verify") or "ubuntu-latest"
+          # A CodeBuild-hosted runner is addressed as codebuild-<project>-<run id>-<attempt>.
+          if isinstance(runner, str) and runner.startswith("codebuild-"):
+              runner += "-" + os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
+          paused = ((cfg.get("policies") or {}).get("mode") or "shadow") == "paused"
+          out = {
+              "ok": "true" if ok else "false",
+              "app": app,
+              "owner": owner,
+              "short": short,
+              "runs_on": json.dumps(runner, separators=(",", ":")),
+              "paused": "true" if paused else "false",
+          }
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              for k, v in out.items():
+                  f.write(f"{k}={v}\n")
+          if fail:
+              raise SystemExit(1)
+          PY
+
+  onboard:
+    needs: resolve
+    if: needs.resolve.outputs.ok == 'true'
+    runs-on: ${{ fromJSON(needs.resolve.outputs.runs_on) }}
+    timeout-minutes: 30
+    permissions:
+      contents: write          # factory-data branch (onboarding/)
+      actions: read            # CI history, when only GITHUB_TOKEN is available
+    concurrency:
+      group: factory-onboard-${{ inputs.repo }}
+      cancel-in-progress: false
+    env:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      TARGET: ${{ inputs.repo }}
+      APP: ${{ needs.resolve.outputs.app }}
+    steps:
+      - name: Work out the token scope
+        id: scope
+        run: echo "repositories=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      # ADR-031: one token that only reads the repo, one that writes the factory repo (factory-data).
+      - name: Create the read token
+        id: read-app
+        if: env.FACTORY_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.FACTORY_APP_ID }}
+          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ needs.resolve.outputs.owner }}
+          repositories: ${{ needs.resolve.outputs.short }}
+          permission-contents: read
+          permission-actions: read
+
+      - name: Create the write token
+        id: write-app
+        if: env.FACTORY_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ env.FACTORY_APP_ID }}
+          private-key: ${{ env.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-contents: write
+
+      - name: Pick the tokens
+        id: token
+        env:
+          READ_APP: ${{ steps.read-app.outputs.token }}
+          WRITE_APP: ${{ steps.write-app.outputs.token }}
+          FALLBACK: ${{ github.token }}
+        run: |
+          echo "read=${READ_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+          echo "write=${WRITE_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+
+      # The factory repo: engine code and the bundle runner workspace.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check out the repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.repo }}
+          token: ${{ steps.token.outputs.read }}
+          path: targets/${{ inputs.repo }}
+          persist-credentials: false
+
+      # Keeps the target checkout out of the workspace diff the bundle runner checks.
+      - name: Ignore the target checkouts
+        run: echo "targets/" >> .git/info/exclude
+
+      - name: Install gitleaks
+        run: python3 factory-dev/engine/bundles/vuln-scan/install_tools.py "$RUNNER_TEMP/factory-bin" gitleaks
+
+      # Never fails the job; a scan that did not finish leaves gitleaks.failed.
+      - name: Scan for secrets
+        run: bash factory-dev/engine/bundles/vuln-scan/scan.sh "$GITHUB_WORKSPACE/targets/$TARGET" "$RUNNER_TEMP/onboard/sarif" gitleaks
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Gather the facts
+        uses: actions/github-script@v7
+        env:
+          FACTS_PATH: ${{ runner.temp }}/onboard/facts.json
+        with:
+          github-token: ${{ steps.token.outputs.read }}
+          script: |
+            const path = require('path');
+            const onboard = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/bundles/onboard/onboard.js'));
+            await onboard.mainGather({ github, context, core });
+
+      - name: Build bundle input
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+
+          base = os.path.join(os.environ["RUNNER_TEMP"], "onboard")
+          data = {
+              "repo": os.environ["TARGET"],
+              "app": os.environ["APP"],
+              "facts_path": os.path.join(base, "facts.json"),
+              "sarif_dir": os.path.join(base, "sarif"),
+              "root": os.path.join(os.environ["GITHUB_WORKSPACE"], "targets", os.environ["TARGET"]),
+              "run_url": os.environ["RUN_URL"],
+          }
+          with open(os.path.join(base, "input.json"), "w", encoding="utf-8") as f:
+              json.dump(data, f)
+          PY
+
+      - name: Run onboard bundle
+        id: bundle
+        uses: ./factory-dev/engine/actions/bundle-runner
+        with:
+          bundle: core/onboard@1
+          input-json: ${{ runner.temp }}/onboard/input.json
+
+      # Writes the report to factory-data and the job summary; a blocked repo fails the run.
+      - name: Write the report
+        if: steps.bundle.outputs.result_path != ''
+        uses: actions/github-script@v7
+        env:
+          RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
+          PAUSED: ${{ needs.resolve.outputs.paused }}
+        with:
+          github-token: ${{ steps.token.outputs.write }}
+          script: |
+            const path = require('path');
+            process.env.OUTPUT_DIR = path.dirname(process.env.RESULT_PATH);
+            const onboard = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/bundles/onboard/onboard.js'));
+            await onboard.mainWrite({ github, context, core });

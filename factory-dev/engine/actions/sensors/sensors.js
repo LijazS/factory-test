@@ -315,10 +315,18 @@ async function runAlerts({ github, repo, config, targets, readToken, runUrl, tmp
 
 // ---------- entry points ----------
 
+// FACTORY_STOP (any non-empty value) stops the line: the workflow passes it in as an env var.
+function isStopped(env) {
+  return String((env && env.FACTORY_STOP) || '').trim() !== '';
+}
+
 async function main({ github, context, core, deps = {} }) {
   try {
     const env = process.env;
-    const config = JSON.parse(env.CONFIG_JSON || '{}');
+    const stopped = isStopped(env);
+    // The stopped line reads like paused mode (CONTRACTS.md section 36); sync.js sees the same paused config.
+    const parsed = JSON.parse(env.CONFIG_JSON || '{}');
+    const config = stopped ? { ...parsed, policies: { ...(parsed.policies || {}), mode: 'paused' } } : parsed;
     const repo = context.repo;
     const factory = `${repo.owner}/${repo.repo}`;
     const paused = ((config.policies && config.policies.mode) || 'shadow') === 'paused';
@@ -326,7 +334,8 @@ async function main({ github, context, core, deps = {} }) {
     for (const s of plan.skipped) core.info(`Sensors skip ${s.repo}: ${s.why}.`);
     const readToken = env.READ_TOKEN || env.GITHUB_TOKEN || '';
     const runUrl = `${context.serverUrl}/${factory}/actions/runs/${context.runId}`;
-    if (paused) core.info('Mode is paused: sensors read and log only.');
+    if (stopped) core.info('FACTORY_STOP is set: sensors read and log only.');
+    else if (paused) core.info('Mode is paused: sensors read and log only.');
     else if (plan.alerts.length || plan.failedRuns.length) await ensureLabel(github, repo, SENSOR_LABEL);
 
     const alerts = await runAlerts({ github, repo, config, targets: plan.alerts, readToken, runUrl, tmp: path.join(env.RUNNER_TEMP || '/tmp', 'sensors'), core, deps });
@@ -360,5 +369,5 @@ if (require.main === module) {
 
 module.exports = {
   SENSOR_LABEL, WINDOW_MS, STARTS_FIX, planTargets, runnerFor, workflowFile, planFailedRuns, canClose, failedRunTitle, failedRunBody,
-  failedRunMeta, replaceMeta, normaliseAlerts, runFailedRuns, runAlerts, dispatchIntake, resolve, main,
+  failedRunMeta, replaceMeta, normaliseAlerts, runFailedRuns, runAlerts, dispatchIntake, resolve, isStopped, main,
 };

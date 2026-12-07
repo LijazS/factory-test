@@ -1,0 +1,27 @@
+# Run once after creating the factory repo, and again whenever something changes: Actions, factory-setup, Run workflow.
+# apply creates what is missing (labels, the factory-data branch, Pages, a review rule for specs/, a draft factory.yml in a
+# pull request); check only reports. The report is in the job summary and the artifact setup-report.
+name: factory-setup
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: apply creates what is missing, check only reports
+        type: choice
+        options: [apply, check]
+        default: apply
+
+permissions: {}
+
+jobs:
+  setup:
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+    uses: acme/factory-engine/.github/workflows/setup.yml@v1
+    with:
+      mode: ${{ inputs.mode }}
+    secrets: inherit

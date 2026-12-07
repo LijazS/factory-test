@@ -243,6 +243,28 @@ test('run: paused mode reads but writes nothing', async () => {
   assert.strictEqual(res.failures, 0);
 });
 
+test('isStopped: any non-empty FACTORY_STOP stops the line', () => {
+  assert.ok(r.isStopped({ FACTORY_STOP: '1' }));
+  assert.ok(r.isStopped({ FACTORY_STOP: 'incident 42' }));
+  assert.ok(!r.isStopped({ FACTORY_STOP: '' }));
+  assert.ok(!r.isStopped({ FACTORY_STOP: '  ' }));
+  assert.ok(!r.isStopped({}));
+});
+
+test('run: FACTORY_STOP reads but writes nothing, even in live mode', async () => {
+  const gh = fakeGitHub({
+    issues: [rawIssue(1, ['stage:building', 'app:shop'])],
+    comments: { 1: [statusComment({ prs: ['acme/web#1'] })] },
+    pulls: { 'acme/web#1': rawPr({ state: 'closed' }) },
+  });
+  const lines = [];
+  const res = await r.run({ env: env({ FACTORY_STOP: '1', CONFIG_JSON: JSON.stringify(cfg({ policies: { mode: 'live' } })) }), fetchImpl: gh.fetchImpl, now: NOW, log: (l) => lines.push(l) });
+  assert.strictEqual(gh.writes().length, 0);
+  assert.ok(lines.some((l) => l.includes('FACTORY_STOP')));
+  assert.ok(lines.some((l) => l.includes('would') && l.includes('PR closed without merge')));
+  assert.strictEqual(res.failures, 0);
+});
+
 test('run: dry_run writes nothing', async () => {
   const gh = fakeGitHub({
     issues: [rawIssue(1, ['stage:building'])],

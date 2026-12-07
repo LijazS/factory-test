@@ -70,3 +70,4 @@ jobs:
           token: ${{ steps.app.outputs.token || github.token }}
           dry_run: ${{ inputs.dry_run }}
           activity: ${{ inputs.activity }}
+          stop: ${{ vars.FACTORY_STOP }}

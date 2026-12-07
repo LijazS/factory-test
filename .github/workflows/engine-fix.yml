@@ -55,10 +55,22 @@ on:
         required: false
 
 jobs:
+  # Stop the line (CONTRACTS.md section 36): with FACTORY_STOP set the first job below is skipped, so every later job is too.
+  stopped:
+    if: vars.FACTORY_STOP != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions: {}
+    env:
+      REASON: ${{ vars.FACTORY_STOP }}
+    steps:
+      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+
   # Works out the issue, the pull request branch, the app and its repos before anything is fixed, so each
   # fix leg can use the issue number in its concurrency group. Read-only.
   resolve:
     runs-on: ubuntu-latest
+    if: vars.FACTORY_STOP == ''
     timeout-minutes: 5
     permissions:
       contents: read
