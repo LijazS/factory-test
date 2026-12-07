@@ -1,0 +1,45 @@
+# investigate: read-only incident analysis. Looks at an issue plus recent releases, merged factory PRs and failed runs,
+# and suggests up to 3 runbooks by name. Never runs anything (CONTRACTS.md section 29).
+name: investigate
+version: 1.0.0
+stage: verify
+description: Analyses an incident issue against recent releases, merged factory pull requests and failed workflow runs and returns an analysis with evidence and up to 3 runbook names from ops.runbooks. Never edits files and never runs a runbook; people start runbooks (engine-ops, with approval).
+
+runtime:
+  agent: claude-code              # the workflow may override runtime and model from factory.yml models.investigate
+  model_role: planner
+  max_turns: 30
+  timeout_minutes: 20
+
+prompt: prompt.md                 # {{work_item}}, {{runbooks}}, {{releases}}, {{merged_prs}}, {{failed_runs}}
+
+agents: []
+skills: []
+
+inputs:
+  required: [work_item, runbooks, releases, merged_prs, failed_runs]
+  optional: [config, run_url, runtime, model]
+
+outputs:
+  produces: [outputs]             # outputs.analysis, outputs.evidence, outputs.runbooks
+
+permissions:
+  repos: none
+  can_edit:
+    deny_paths:
+      - "**"                      # read-only: any change to the workspace fails the run
+  max_files_changed: 0
+  max_lines_changed: 0
+
+tools:
+  shell: allowlist                # read-only commands (git log, grep, cat)
+  network: model-only
+
+checks:
+  - investigate_lint
+
+tests:
+  - tests/good
+  - tests/no-runbook-fits
+  - tests/unknown-runbook
+  - tests/too-many

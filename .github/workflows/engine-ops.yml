@@ -1,0 +1,205 @@
+# Engine: ops (reusable). Dev copy; the release pipeline moves it to factory-engine as ops.yml.
+# Runs one runbook from factory.yml `ops.runbooks` (CONTRACTS.md section 29): validates the name, waits for the approval
+# of the runbook's GitHub environment (default production-ops), then dispatches the client's workflow with the inputs
+# written in factory.yml and nothing else, comments on the issue and records activity. This is the only way the
+# factory touches production; there are no free-form inputs.
+name: engine-ops
+
+on:
+  workflow_call:
+    inputs:
+      runbook:
+        description: Runbook name from ops.runbooks in factory.yml
+        type: string
+        required: true
+      reason:
+        description: Why it runs (shown to the approvers, written to the issue and the activity log)
+        type: string
+        required: true
+      issue:
+        description: Issue number the run belongs to (empty runs without an issue comment and activity record)
+        type: string
+        default: ''
+      config_path:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+    secrets:
+      FACTORY_APP_ID:
+        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the factory GitHub App
+        required: false
+
+jobs:
+  # No environment here: this only checks the name against the config. A bad name never reaches an approver.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      valid: ${{ steps.runbook.outputs.valid }}
+      repo: ${{ steps.runbook.outputs.repo }}
+      workflow: ${{ steps.runbook.outputs.workflow }}
+      environment: ${{ steps.runbook.outputs.environment }}
+      inputs: ${{ steps.runbook.outputs.inputs }}
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Get the status token
+        id: app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config_path }}
+
+      - name: Validate the runbook
+        id: runbook
+        uses: ./factory-dev/engine/actions/runbook
+        with:
+          config-json: ${{ steps.config.outputs.config_json }}
+          runbook: ${{ inputs.runbook }}
+
+      - name: Say why nothing was done
+        if: steps.runbook.outputs.valid != 'true' && inputs.issue != ''
+        uses: actions/github-script@v7
+        env:
+          ERROR: ${{ steps.runbook.outputs.error }}
+          ISSUE: ${{ inputs.issue }}
+        with:
+          github-token: ${{ steps.app.outputs.token || github.token }}
+          script: |
+            if (!/^[1-9][0-9]*$/.test(process.env.ISSUE)) throw new Error(`issue must be a positive integer, got "${process.env.ISSUE}"`);
+            await github.rest.issues.createComment({ ...context.repo, issue_number: Number(process.env.ISSUE), body: `Ops: nothing was run. ${process.env.ERROR}` });
+
+      - name: Stop on an invalid runbook
+        if: steps.runbook.outputs.valid != 'true'
+        env:
+          ERROR: ${{ steps.runbook.outputs.error }}
+        run: |
+          echo "::error::$ERROR"
+          exit 1
+
+  # Waits on the runbook's environment: its required reviewers approve the run.
+  run:
+    needs: plan
+    if: needs.plan.outputs.valid == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ needs.plan.outputs.environment }}
+    permissions:
+      contents: write        # activity log branch (factory-data)
+      issues: write          # the comment on the issue
+      actions: write         # dispatch, when the runbook lives in this repo
+    concurrency:
+      group: factory-ops-${{ inputs.runbook }}
+      cancel-in-progress: false
+    env:
+      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      REPO: ${{ needs.plan.outputs.repo }}
+    steps:
+      - name: Split the runbook repo
+        id: repo
+        run: |
+          {
+            echo "owner=${REPO%%/*}"
+            echo "name=${REPO#*/}"
+          } >> "$GITHUB_OUTPUT"
+
+      # ADR-031: one token writes the factory repo, a second one can only start workflows in the runbook's repo.
+      - name: Get the factory token
+        id: factory-app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-issues: write
+
+      - name: Get the runbook token
+        id: ops-app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ steps.repo.outputs.owner }}
+          repositories: ${{ steps.repo.outputs.name }}
+          permission-actions: write
+
+      # Only the inputs written in factory.yml are sent. reason and issue never reach the client's workflow.
+      - name: Dispatch the runbook workflow
+        uses: actions/github-script@v7
+        env:
+          WORKFLOW: ${{ needs.plan.outputs.workflow }}
+          WORKFLOW_INPUTS: ${{ needs.plan.outputs.inputs }}
+          TOKEN_IS_APP: ${{ steps.ops-app.outputs.token != '' }}
+        with:
+          github-token: ${{ steps.ops-app.outputs.token || github.token }}
+          script: |
+            const { REPO, WORKFLOW, WORKFLOW_INPUTS, TOKEN_IS_APP } = process.env;
+            const [owner, repo] = REPO.split('/');
+            if (REPO !== `${context.repo.owner}/${context.repo.repo}` && TOKEN_IS_APP !== 'true') {
+              throw new Error(`GitHub App not installed. Running a runbook in ${REPO} needs the factory GitHub App (secrets FACTORY_APP_ID and FACTORY_APP_PRIVATE_KEY).`);
+            }
+            const { data } = await github.rest.repos.get({ owner, repo });
+            await github.rest.actions.createWorkflowDispatch({ owner, repo, workflow_id: WORKFLOW, ref: data.default_branch, inputs: JSON.parse(WORKFLOW_INPUTS) });
+            core.info(`Dispatched ${WORKFLOW} in ${REPO} on ${data.default_branch}`);
+
+      - name: Comment on the issue
+        id: note
+        if: inputs.issue != ''
+        uses: actions/github-script@v7
+        env:
+          RUNBOOK: ${{ inputs.runbook }}
+          REASON: ${{ inputs.reason }}
+          ISSUE: ${{ inputs.issue }}
+          WORKFLOW: ${{ needs.plan.outputs.workflow }}
+          ENVIRONMENT: ${{ needs.plan.outputs.environment }}
+        with:
+          github-token: ${{ steps.factory-app.outputs.token || github.token }}
+          script: |
+            const { RUNBOOK, ISSUE, REPO, WORKFLOW, ENVIRONMENT } = process.env;
+            if (!/^[1-9][0-9]*$/.test(ISSUE)) throw new Error(`issue must be a positive integer, got "${ISSUE}"`);
+            const reason = process.env.REASON.replace(/\s+/g, ' ').trim().slice(0, 300);
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            await github.rest.issues.createComment({ ...context.repo, issue_number: Number(ISSUE),
+              body: `Ops: runbook \`${RUNBOOK}\` was approved (environment \`${ENVIRONMENT}\`) and started: \`${WORKFLOW}\` in ${REPO}. Asked by ${context.actor}. Reason: ${reason}. [Run](${runUrl})` });
+            core.setOutput('detail', JSON.stringify({ runbook: RUNBOOK, reason, repo: REPO, workflow: WORKFLOW, environment: ENVIRONMENT }));
+
+      - uses: actions/checkout@v4
+        if: inputs.issue != ''
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Record activity
+        if: inputs.issue != ''
+        uses: ./factory-dev/engine/actions/record-activity
+        with:
+          event: ops-run
+          issue: ${{ inputs.issue }}
+          detail: ${{ steps.note.outputs.detail }}
+          repo: ${{ github.repository }}
+          token: ${{ steps.factory-app.outputs.token || github.token }}

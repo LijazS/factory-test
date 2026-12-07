@@ -1,0 +1,48 @@
+name: Validate runbook
+description: Check that a runbook exists in ops.runbooks of factory.yml and expose its repo, workflow, environment (default production-ops) and configured inputs. Never dispatches anything.
+
+inputs:
+  config-json:
+    description: The whole factory.yml as JSON (the load-config output config_json).
+    required: true
+  runbook:
+    description: Runbook name.
+    required: true
+
+outputs:
+  valid:
+    description: 'true when the runbook exists and is well formed.'
+    value: ${{ steps.check.outputs.valid }}
+  error:
+    description: Why the runbook is not valid (empty when valid).
+    value: ${{ steps.check.outputs.error }}
+  repo:
+    description: Repository that holds the runbook workflow (owner/name).
+    value: ${{ steps.check.outputs.repo }}
+  workflow:
+    description: Workflow file name to dispatch.
+    value: ${{ steps.check.outputs.workflow }}
+  environment:
+    description: GitHub environment whose reviewers approve the run (default production-ops).
+    value: ${{ steps.check.outputs.environment }}
+  description:
+    description: The runbook's description.
+    value: ${{ steps.check.outputs.description }}
+  inputs:
+    description: The configured workflow inputs as a JSON object of strings. No other inputs are ever sent.
+    value: ${{ steps.check.outputs.inputs }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check
+      id: check
+      uses: actions/github-script@v7
+      env:
+        # GITHUB_ACTION_PATH inside this step would point at github-script, so pass this action's path explicitly.
+        ACTION_PATH: ${{ github.action_path }}
+        CONFIG_JSON: ${{ inputs.config-json }}
+        RUNBOOK: ${{ inputs.runbook }}
+      with:
+        script: |
+          require(process.env.ACTION_PATH + '/runbook.js').main({ core });

@@ -1,0 +1,39 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-investigate.yml).
+# Started by a "/factory investigate" comment on an issue, by the label "incident" (a separate trigger from intake, which
+# only runs when an issue is opened), or by hand. Posts an analysis comment with up to 3 suggested runbooks; runs nothing.
+name: factory-investigate
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Incident issue to investigate
+        type: string
+        required: true
+  issue_comment:
+    types: [created]
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  investigate:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' &&
+      !github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/factory investigate')) ||
+      (github.event_name == 'issues' && github.event.label.name == 'incident')
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: read
+      actions: read
+    uses: ./.github/workflows/engine-investigate.yml
+    with:
+      issue_number: ${{ inputs.issue_number || github.event.issue.number }}
+      # Dispatch already needs write access; a comment can come from anyone, so the engine checks the commenter.
+      requested_by: ${{ github.event_name == 'issue_comment' && github.actor || '' }}
+      config_path: factory-dev/dogfood/factory.yml
+    secrets: inherit
