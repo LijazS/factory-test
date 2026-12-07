@@ -81,7 +81,7 @@ apps:
       version_url: /health/version         # must return the deployed commit SHA per service
     release:
       method: tag                          # tag | dispatch
-      tag_format: "v{date}.{n}"
+                                           # tags are release-YYYYMMDD-HHMM (CONTRACTS section 28)
     pentest:
       enabled: true
       scope:
