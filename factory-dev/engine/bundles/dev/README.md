@@ -20,7 +20,7 @@ Subagents: `slice-implementer`, `test-writer`, `self-reviewer`. Skills: `vertica
 ## Checks
 
 - `checks/repo_commands.py`: runs the non-empty `repo.build`, `repo.test`, `repo.lint` with `bash -c` in the workspace (20 minutes each) and fails if any fails. It passes with a note when the repo has none.
-- `checks/slop_guard.py`: runs `../../slop-guard/rules.py` (the slop-guard bundle's rules) and passes its exit code through. Passes with the note "slop-guard not installed" when that file is missing. Note: a client override of this bundle under `<workspace>/bundles/dev` looks for `<workspace>/bundles/slop-guard`.
+- `checks/slop_guard.py`: runs `../../slop-guard/rules.py` (the slop-guard bundle's rules) and passes its exit code through. Passes with the note "slop-guard not installed" when that file is missing. Note: a client override of this bundle (in `OVERRIDES_PATH`) looks for a sibling `slop-guard` override.
 
 ## Limits
 

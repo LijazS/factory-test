@@ -298,6 +298,7 @@ class GoldenBase(FakeScannerCase):
         engine = self.tmp / "engine"
         shutil.copytree(BUNDLES / bundle, engine / "bundles" / bundle)
         shutil.copytree(BUNDLES / "vuln-scan", engine / "bundles" / "vuln-scan", ignore=shutil.ignore_patterns("__pycache__"))  # rescan_check imports its normaliser
+        os.symlink(BUNDLES / "slop-guard", engine / "bundles" / "slop-guard")  # the real slop-guard; a missing one fails the check
         shutil.copytree(ENGINE / "runtime", engine / "runtime")
         with open(engine / "runtime" / "fake" / "run.sh", "a") as f:
             f.write('\nif [ -n "${FACTORY_FAKE_OUT_FILES:-}" ] && [ -d "$FACTORY_FAKE_OUT_FILES" ]; then\n'

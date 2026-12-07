@@ -32,7 +32,7 @@ bundles/<name>/
 ## 3. Resolution
 
 `bundles.<stage>.use: core/<name>@<major>` in factory.yml, or the default `core/<stage-bundle>@1`.
-1. `<workspace>/bundles/<name>/bundle.yml` (client override) if its major version matches.
+1. `$OVERRIDES_PATH/<name>/bundle.yml` (client override) if its major version matches. `OVERRIDES_PATH` is a copy of the factory repo `bundles/` staged from the default branch next to the engine, before any PR-branch checkout; the workspace is never searched, and an empty `OVERRIDES_PATH` means no overrides (#47).
 2. `<engine>/bundles/<name>/` (engine copy).
 Anything else fails with a clear error.
 

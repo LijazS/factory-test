@@ -105,6 +105,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/engine"
           cp -R "$GITHUB_WORKSPACE/factory-dev/engine/." "$RUNNER_TEMP/engine/"
+          # Client bundle overrides come only from this copy of the default branch, never from the workspace.
+          mkdir -p "$RUNNER_TEMP/overrides"
+          if [ -d "$GITHUB_WORKSPACE/bundles" ]; then
+            cp -R "$GITHUB_WORKSPACE/bundles/." "$RUNNER_TEMP/overrides/"
+          fi
 
       - name: Check permission
         if: inputs.requested_by != ''
@@ -185,6 +190,7 @@ jobs:
           INPUT_PATH: ${{ runner.temp }}/spec-input.json
           WORKSPACE: ${{ github.workspace }}
           ENGINE_PATH: ${{ runner.temp }}/engine   # the staged, trusted engine copy, never the workspace
+          OVERRIDES_PATH: ${{ runner.temp }}/overrides   # staged from the default branch, never the workspace
         run: |
           pip install --quiet pyyaml jsonschema
           python3 "$RUNNER_TEMP/engine/actions/bundle-runner/runner.py"

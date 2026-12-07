@@ -191,10 +191,10 @@ class SlopGuardWrapperTests(TmpTestCase):
             write(self.tmp / "bundles" / "slop-guard", "rules.py", rules)
         return checks / "slop_guard.py"
 
-    def test_missing_rules_passes_with_note(self):
+    def test_missing_rules_fails(self):
         code, out = run_script(self.tree(), {"WORKSPACE": str(self.tmp)}, self.tmp)
-        self.assertEqual(code, 0)
-        self.assertIn("slop-guard not installed", out)
+        self.assertEqual(code, 1)
+        self.assertIn("slop-guard not found", out)
 
     def test_rules_exit_code_and_env_are_passed_through(self):
         rules = ("import os, sys\nprint('ws=' + os.environ['WORKSPACE'], 'base=' + os.environ.get('BASE_SHA', ''))\n"
@@ -387,6 +387,7 @@ class GoldenCaseTests(TmpTestCase):
         engine = self.tmp / "engine"
         shutil.copytree(BUNDLES / bundle, engine / "bundles" / bundle)
         os.symlink(ENGINE / "runtime", engine / "runtime")
+        os.symlink(BUNDLES / "slop-guard", engine / "bundles" / "slop-guard")  # the real slop-guard; a missing one fails the check
         manifest_path = engine / "bundles" / bundle / "bundle.yml"
         manifest = yaml.safe_load(manifest_path.read_text())
         manifest["runtime"]["agent"] = "fake"
@@ -449,6 +450,7 @@ class GoldenCaseTests(TmpTestCase):
         input_path.write_text(json.dumps(data))
         shutil.copytree(BUNDLES / "dev", self.tmp / "engine" / "bundles" / "dev")
         os.symlink(ENGINE / "runtime", self.tmp / "engine" / "runtime")
+        os.symlink(BUNDLES / "slop-guard", self.tmp / "engine" / "bundles" / "slop-guard")
         manifest_path = self.tmp / "engine" / "bundles" / "dev" / "bundle.yml"
         manifest = yaml.safe_load(manifest_path.read_text())
         manifest["runtime"]["agent"] = "fake"
@@ -479,6 +481,7 @@ class GoldenCaseTests(TmpTestCase):
         (tmp_case / "input.json").write_text(json.dumps(data))
         shutil.copytree(BUNDLES / "bugfix", self.tmp / "engine" / "bundles" / "bugfix")
         os.symlink(ENGINE / "runtime", self.tmp / "engine" / "runtime")
+        os.symlink(BUNDLES / "slop-guard", self.tmp / "engine" / "bundles" / "slop-guard")
         manifest_path = self.tmp / "engine" / "bundles" / "bugfix" / "bundle.yml"
         manifest = yaml.safe_load(manifest_path.read_text())
         manifest["runtime"]["agent"] = "fake"

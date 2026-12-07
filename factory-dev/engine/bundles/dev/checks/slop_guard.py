@@ -17,8 +17,9 @@ RULES = (Path(_ENGINE) / "bundles" / "slop-guard" / "rules.py") if _ENGINE and (
 
 def main():
     if not RULES.is_file():
-        print("slop-guard not installed")
-        return 0
+        print("slop-guard not found (set ENGINE_PATH); refusing to pass without it")
+        print("PROOF: slop-guard missing, check failed")
+        return 1
     return subprocess.run([sys.executable, str(RULES)]).returncode
 
 
