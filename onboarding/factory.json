@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "app": "factory",
+  "updated_at": "2026-12-08T18:16:24.907Z",
+  "repos": {
+    "LijazS/factory-test": {
+      "version": 1,
+      "repo": "LijazS/factory-test",
+      "app": "factory",
+      "generated_at": "2026-12-08T18:16:24Z",
+      "run_url": "https://github.com/LijazS/factory-test/actions/runs/48128096381",
+      "status": "blocked",
+      "default_branch": "main",
+      "stack": {
+        "stack": "javascript",
+        "build": "",
+        "test": "",
+        "lint": ""
+      },
+      "checks": [
+        {
+          "id": "secrets",
+          "title": "Secrets scan",
+          "status": "blocked",
+          "detail": "4 possible secret(s) found; values are not stored",
+          "fix": "Rotate each secret, remove it from the code and the history, then run onboard again."
+        },
+        {
+          "id": "stack",
+          "title": "Stack",
+          "status": "ok",
+          "detail": "javascript",
+          "fix": ""
+        },
+        {
+          "id": "tests",
+          "title": "Test command",
+          "status": "warn",
+          "detail": "no test command found",
+          "fix": "Add tests and a test command: the factory proves every change with them."
+        },
+        {
+          "id": "ci",
+          "title": "CI history",
+          "status": "ok",
+          "detail": "1 of the last 1 runs passed",
+          "fix": ""
+        },
+        {
+          "id": "protection",
+          "title": "Branch protection",
+          "status": "warn",
+          "detail": "the default branch is not protected",
+          "fix": "Add a ruleset that requires a pull request and the CI checks."
+        },
+        {
+          "id": "codeowners",
+          "title": "CODEOWNERS",
+          "status": "warn",
+          "detail": "no CODEOWNERS file",
+          "fix": "Add .github/CODEOWNERS so reviews reach the right people."
+        }
+      ],
+      "secret_findings": [
+        {
+          "fingerprint": "d8dff24f85a56bcc",
+          "rule_id": "generic-api-key",
+          "path": "factory-dev/engine/tests/reconcile.test.js",
+          "line": 127,
+          "severity": "medium"
+        },
+        {
+          "fingerprint": "bd28474857d6cdfd",
+          "rule_id": "generic-api-key",
+          "path": "factory-dev/engine/tests/reconcile.test.js",
+          "line": 136,
+          "severity": "medium"
+        },
+        {
+          "fingerprint": "17c43e2de1bc2cf0",
+          "rule_id": "curl-auth-header",
+          "path": "factory-dev/engine/tests/test_pentest.py",
+          "line": 535,
+          "severity": "medium"
+        },
+        {
+          "fingerprint": "fdc6b7c58ff3392a",
+          "rule_id": "generic-api-key",
+          "path": "factory-dev/engine/tests/test_slop_guard.py",
+          "line": 266,
+          "severity": "medium"
+        }
+      ]
+    }
+  }
+}
