@@ -1,42 +1,59 @@
-# Test the factory on a personal GitHub account
+# End-to-end test on your GitHub account with your Claude subscription
 
-A first end-to-end test on a free personal account, using a Claude subscription instead of an API key. About an hour of setup, then you watch it work.
+This guide takes the factory from a fresh push to every lane tested once, on **your own GitHub account** (`lijaz-s`), in the **private** repo `lijaz-s/factory-ui-eg`, using your **Claude subscription** instead of an API key. The factory builds itself (the dogfood config, `factory-dev/dogfood/factory.yml`).
 
-**What you test:** the factory building itself (the dogfood setup in `factory-dev/dogfood/factory.yml`). One feature request goes issue → spec PR → code PR, and the scheduled jobs run.
-**What you skip for now:** Jira, Slack, pen testing, releases and runbooks, the custom dashboard domain.
+Work through the parts in order. Each part says what to do, what you should see, and what to write down. When something goes red, tell Claude "check" and it will read the run.
 
 ---
 
-## 0. What you need
+## Part 0 — Before you start
 
-| Item | Where it comes from | Cost |
+### 0.1 Company and account checks (do these first)
+
+- **Ask before you use a personal subscription on company code.** This account is your company GitHub account. Your Claude subscription token will read this repo's code and issues. Confirm your company allows that, and that the repo holds no client or confidential data.
+- **Know your GitHub plan.** Settings → Billing and plans. Some features need GitHub Pro (or a Team/Enterprise org) on **private** repos:
+
+| Feature | Free plan, private repo | Pro / Team / Enterprise |
 |---|---|---|
-| GitHub personal account | You have it (`lijaz-s`) | Free |
-| Public repo `lijaz-s/factory-ui-eg` | Already pushed | Free Actions minutes on public repos |
-| Your own GitHub App | You create it in step 2 | Free |
-| Claude subscription token | `claude setup-token` (Pro, Max, Team or Enterprise) | Uses your plan's limits |
+| Actions | 2,000 minutes/month | More minutes |
+| GitHub Pages (dashboard) | Not available | Available |
+| Environments with required reviewers (release gate, pen-test environment) | Not available | Available |
+| Rulesets (specs branch rule) | Not available | Available |
 
-Things to know first:
-- **Public means visible.** Issues, specs, PRs and the factory's comments are readable by anyone. Don't put secrets or private code in test issues.
-- **Shadow mode is on** (`policies.mode: shadow`): every PR the factory opens is a draft, and nothing merges unless you merge it.
-- **The subscription token is for your own testing.** It is tied to your account; clients use an API key.
-- **Expect fixes.** None of the workflows have run on GitHub yet, so the first runs will find mistakes. That is the point of this test.
+If you're on Free, the guide marks the parts to skip, or you can make the repo public for the test.
+
+- **If your account is managed by your company (an "Enterprise Managed User", name ends in `_shortcode`),** you may not be allowed to create GitHub Apps. Then ask your GitHub admin to create the App in the company org, or test on a non-company account.
+
+### 0.2 What you need on your PC
+
+- Git, and the repo pushed (`git push origin main`).
+- Claude Code, logged in with your Claude subscription (`claude` works in a terminal).
+- Optional: `gh` (read-only use, for watching runs: `gh run list`, `gh run view --log-failed`).
+
+### 0.3 Keep it safe while testing
+
+- `policies.mode: shadow` stays on: every PR the factory opens is a **draft**, nothing merges unless you merge it.
+- The stop switch is ready (Part 9): one variable halts everything.
+- Budget: Actions minutes on a private repo are limited, and each agent run uses your Claude plan's limits. Test one item at a time.
 
 ---
 
-## 1. Repo settings
+## Part 1 — Repo settings
 
-1. **Make the repo public:** Settings → General → Danger zone → Change visibility → Public.
-2. **Allow Actions:** Settings → Actions → General.
+1. **Actions:** Settings → Actions → General.
    - Actions permissions: *Allow all actions and reusable workflows*.
-   - Workflow permissions: *Read and write permissions*.
-   - Tick *Allow GitHub Actions to create and approve pull requests*.
-3. **Pages:** Settings → Pages → Build and deployment → Source: *GitHub Actions*.
-4. **Issue forms:** copy `factory-dev/template/.github/ISSUE_TEMPLATE/` to `.github/ISSUE_TEMPLATE/` in the repo root, commit and push. Intake reads the `### ...` sections these forms produce.
+   - Workflow permissions: *Read repository contents*, and tick *Allow GitHub Actions to create and approve pull requests*.
+2. **Pages** (Pro only on private repos): Settings → Pages → Source: *GitHub Actions*.
+3. **Issue forms:** copy `factory-dev/template/.github/ISSUE_TEMPLATE/` to `.github/ISSUE_TEMPLATE/` at the repo root, commit, push. Intake reads the `### ...` sections the forms produce.
+4. **CODEOWNERS** (optional for this test): the template's `factory-dev/template/.github/CODEOWNERS` is for client repos. Skip it here.
 
-## 2. Create your GitHub App
+**Check:** the Actions tab lists the workflows and the CI runs on your last push are green.
 
-Settings (your profile, not the repo) → Developer settings → GitHub Apps → **New GitHub App**.
+---
+
+## Part 2 — Create your GitHub App
+
+Your profile → Settings → Developer settings → GitHub Apps → **New GitHub App**.
 
 | Field | Value |
 |---|---|
@@ -45,7 +62,7 @@ Settings (your profile, not the repo) → Developer settings → GitHub Apps →
 | Webhook | **Untick Active** (the factory doesn't use webhooks) |
 | Where can it be installed | Only on this account |
 
-**Repository permissions** (from `factory-dev/github-app/permissions.md`):
+**Repository permissions** (full list with reasons: `factory-dev/github-app/permissions.md`):
 
 | Permission | Access |
 |---|---|
@@ -58,84 +75,143 @@ Settings (your profile, not the repo) → Developer settings → GitHub Apps →
 | Pull requests | Read and write |
 | Variables | Read and write |
 | Workflows | Read and write |
-| Code scanning alerts (security events) | Read-only |
+| Code scanning alerts | Read-only |
 | Dependabot alerts | Read-only |
 
 Then:
-1. Click **Create GitHub App**. Note the **App ID** at the top.
-2. Scroll down → **Generate a private key**. A `.pem` file downloads. Keep it safe.
-3. Left menu → **Install App** → install on your account → *Only select repositories* → `factory-ui-eg`.
+1. **Create GitHub App.** Note the **App ID**.
+2. **Generate a private key.** A `.pem` file downloads. Keep it out of the repo.
+3. **Install App** → your account → *Only select repositories* → `factory-ui-eg` (add `factory-holdout` later in Part 6).
 
-## 3. Get the Claude subscription token
+---
 
-On your PC, in a terminal where Claude Code is installed and you're logged in:
+## Part 3 — Claude subscription token and secrets
 
-```
-claude setup-token
-```
-
-Copy the token it prints (starts with `sk-ant-oat01-`).
-
-## 4. Add the secrets
-
-Repo → Settings → Secrets and variables → Actions → **New repository secret**:
+1. On your PC: `claude setup-token`. Copy the token (starts with `sk-ant-oat01-`).
+2. Repo → Settings → Secrets and variables → Actions → **New repository secret**:
 
 | Name | Value |
 |---|---|
-| `FACTORY_APP_ID` | The App ID from step 2 |
-| `FACTORY_APP_PRIVATE_KEY` | The whole contents of the `.pem` file, including the BEGIN/END lines |
-| `CLAUDE_CODE_OAUTH_TOKEN` | The token from step 3 |
+| `FACTORY_APP_ID` | App ID from Part 2 |
+| `FACTORY_APP_PRIVATE_KEY` | Whole `.pem` file, including the BEGIN/END lines |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Token from step 1 |
 
-Leave `ANTHROPIC_API_KEY` unset. The engine uses whichever of the two is present.
+Leave `ANTHROPIC_API_KEY` unset; the engine uses whichever is present.
 
-## 5. Run setup
+---
 
-Actions tab → **factory-setup** → Run workflow → mode `check` first.
-- Open the run's summary: a table of items with ok / warn / fail and how to fix each.
-- Expected warnings: the dashboard on a `github.io` address, and the specs branch rule (needs `FACTORY_SETUP_TOKEN` or a manual step). Both are fine for this test.
+## Part 4 — Setup (lane: setup)
 
-Then run it again with mode **`apply`**. It creates the labels, the `factory-data` branch and turns on Pages.
+Actions → **factory-setup** → Run workflow:
+1. mode **check**. Open the run summary: a table of ok / warn / fail with fixes.
+   - Expected warnings: dashboard on a `github.io` address (fine), specs ruleset (needs `FACTORY_SETUP_TOKEN` or a manual step; skip for the test), Pages (on Free).
+   - Must be ok: the three secrets, the App token.
+2. mode **apply**. Creates labels, the `factory-data` branch, and turns on Pages (Pro).
 
-## 6. Smoke tests that need no model
+**Check:** Issues → Labels shows `stage:*`, `type:*`, `source:*`; Code → branches shows `factory-data`.
 
-Run each from the Actions tab (Run workflow) and check it goes green:
+---
 
-| Workflow | Input | What you should see |
-|---|---|---|
-| factory-reconcile | dry_run: true | Logs "would ..." lines or nothing to do; no changes |
-| factory-scan | (none) | Scanners install and run; findings (if any) in `factory-data/findings/index.json` and `type:vuln` issues for high/critical |
-| factory-report | (none) | A pinned issue "Factory weekly report" with a comment |
-| factory-pages | (none) | Dashboard deployed; the URL is in the run summary |
+## Part 5 — Lanes that need no model (fast, cheap)
 
-The scheduled ones (reconcile every 10 minutes, sensors hourly, scan nightly) also start running by themselves after the push.
+Run each from Actions → Run workflow. All should go green.
 
-## 7. The real test: one feature, end to end
+| # | Workflow | Input | What you should see |
+|---|---|---|---|
+| 5.1 | factory-reconcile | dry_run: true | Logs "would ..." lines or nothing to do; nothing changes |
+| 5.2 | factory-sensors | (none) | Reads recent default-branch runs; opens a `[ci] ... failing` issue only if a non-factory workflow failed in the last 2 hours |
+| 5.3 | factory-scan | (none) | Scanners install (watch for a version or checksum error: ISSUES #27), run, write `findings/index.json` on `factory-data`; high/critical findings become `type:vuln` issues |
+| 5.4 | factory-report | (none) | A pinned issue "Factory weekly report" with one comment of metrics (most say "can't compute yet") |
+| 5.5 | factory-evidence | from/to: today | An artifact `evidence-....zip` with a `manifest.json` |
+| 5.6 | factory-onboard | repo: `lijaz-s/factory-ui-eg` | Readiness report in the summary and in `factory-data/onboarding/` |
+| 5.7 | factory-pages (Pro) | (none) | Dashboard deployed; URL in the summary |
 
-1. **Open an issue** with the Feature form. Keep it small and safe, for example:
+**Write down:** any red run, and the step that failed.
+
+---
+
+## Part 6 — Prepare for the agent lanes
+
+1. **Hidden-test repo (optional, for the verify lane):** create a private repo `lijaz-s/factory-holdout`, add a file `factory/factory-ui-eg/run.sh`:
+   ```bash
+   #!/usr/bin/env bash
+   # Hidden check: the dashboard README must mention how to run its tests.
+   grep -q "node --test" "$APP_DIR/factory-dev/dashboard/README.md" || { echo "FAIL: dashboard_readme_mentions_tests"; exit 1; }
+   ```
+   Commit it. Install your App on this repo too (App settings → Install → add repository).
+2. In `factory-dev/dogfood/factory.yml` add:
+   ```yaml
+   verify:
+     holdout_repo: lijaz-s/factory-holdout
+   ```
+   Commit and push.
+
+---
+
+## Part 7 — Feature, end to end (lanes: intake → spec → build → review → verify → reconcile)
+
+1. **Open an issue** with the **Feature** form:
    - App: `factory`
    - Problem: "The dashboard README doesn't say how to run its tests locally."
-   - How will we know it works: "factory-dev/dashboard/README.md has a 'Run the tests' section with the node --test command."
-2. **Intake** (factory-intake run): the issue gets `type:feature`, `stage:...` labels and one status comment from your App.
-3. **Spec** (factory-spec run, dispatched by intake): a **draft** spec PR on branch `spec/<n>-...` with files under `specs/`.
-   - Read it. Comment `/factory spec` on the issue to regenerate if it's poor.
-   - Mark it *Ready for review*, then merge it.
-4. **Build** (factory-build run, starts when the spec PR merges): a **draft** code PR on branch `factory/<n>-...`.
-   - The PR body has a **Proof** section (checks, tests).
-   - **Review** (factory-review) adds a COMMENT review from the second model.
-   - **Verify** (factory-verify) posts the `factory/verify` check as *neutral* ("no hidden tests") because you have no holdout repo yet.
-5. **You decide:** comment `/factory revise <what to change>` on the PR to get a revision, or mark it ready and merge it.
-6. **Reconcile** (within 10 minutes of the merge): the item moves to `released` and the issue closes, because the dogfood app has no `version_url` and no release gate.
+   - How will we know it works: "factory-dev/dashboard/README.md has a 'Run the tests' section with the `node --test` command."
+2. **Intake** (factory-intake run, seconds): the issue gets `type:feature` and a stage label, and one status comment from your App.
+3. **Spec** (factory-spec, a few minutes): a **draft** PR on `spec/<n>-...` adding files under `specs/`.
+   - Read the spec. To regenerate: comment `/factory spec` on the issue.
+   - Mark the PR *Ready for review*, then **merge** it.
+4. **Build** (factory-build, starts on the spec merge): a **draft** code PR on `factory/<n>-...`.
+   - PR body has a **Proof** section (checks, tests, slop-guard).
+   - **Review** (factory-review) adds a COMMENT review. It never approves.
+   - **Verify** (factory-verify) posts the `factory/verify` check: *success* if the README now mentions `node --test`, *failure* otherwise, *neutral* if you skipped Part 6.
+5. **Revise once:** comment on the PR `/factory revise Add one sentence saying the tests need Node 22.` A new commit appears on the same PR.
+6. **Merge** the code PR (mark ready first).
+7. **Reconcile** (within 10 minutes): the issue moves to `stage:released` and closes (the dogfood app has no staging or release gate).
 
-Optional second test: open a **Bug** issue (for example a deliberately wrong statement in a README). The fix flow has to show a test that fails before the fix and passes after; if it can't reproduce, it stops and asks you.
+**Write down:** how long each step took, and whether the spec and code needed edits.
 
-## 8. Try the safety switches
+---
 
-- **Stop the line:** Settings → Secrets and variables → Actions → Variables → add `FACTORY_STOP` = `testing`. Re-run any factory workflow: it ends with a notice and does nothing. Delete the variable to resume.
-- **Pause:** set `policies.mode: paused` in `factory-dev/dogfood/factory.yml`: the factory reads but writes nothing.
+## Part 8 — Bug fix (lane: fix, bugfix bundle)
 
-## 9. Dashboard
+1. Make a small, real bug on purpose in a non-protected file, for example in `factory-dev/dashboard/src/model.js` change a constant used by a test, commit and push. (`never_edit` protects `.github/`, engine actions, bundles and scripts.)
+2. Open a **Bug** issue describing the wrong behaviour and how to reproduce it.
+3. **Expect:** intake routes it to fixing; factory-fix opens a draft PR whose Proof shows a test that **fails before the fix and passes after**. If it can't reproduce, it stops with `stage:needs-human` and says what it tried.
+4. Merge or close it.
 
-Open the Pages URL from step 6. Sign in by pasting a **fine-grained personal access token** (Settings → Developer settings → Personal access tokens → Fine-grained, only this repo, read access to Actions/Contents/Issues/Pull requests/Metadata; add write if you want to use the buttons). The "Sign in with GitHub" button needs the sign-in helper deployed, which you can skip for now.
+---
+
+## Part 9 — Safety switches (lane: stop the line)
+
+1. Settings → Secrets and variables → Actions → **Variables** → New: `FACTORY_STOP` = `testing`.
+2. Re-run any factory workflow (for example factory-reconcile). **Expect:** it ends with a notice "The factory is stopped" and does nothing.
+3. Delete the variable. Re-run: works again.
+4. Paused mode: set `policies.mode: paused` in the dogfood config, push, run factory-sensors: it reads and logs only. Set it back to `shadow`.
+
+---
+
+## Part 10 — Sensors and security fixes (lanes: sensors, sec-fix)
+
+1. **Failed-run sensor:** create a tiny workflow `.github/workflows/demo-fail.yml` that runs `exit 1` on push, push it, then run factory-sensors. **Expect:** a `[ci] demo-fail failing on main ...` issue with `source:sensor`. Because the dogfood app is `open-prs`, intake then starts a fix. Fix it yourself (delete the workflow); the sensor comments "passing again" and closes the issue if no factory PR exists.
+2. **Security fix (optional):** if Part 5.3 opened a `type:vuln` issue, watch factory-fix pick the **sec-fix** bundle: the Proof must show the scanner no longer reports the finding.
+
+---
+
+## Part 11 — Dashboard
+
+Pro only (Pages on a private repo). Open the Pages URL. Sign in by pasting a **fine-grained personal access token** (only this repo; read access to Actions, Contents, Issues, Pull requests, Metadata; add write if you want to use the buttons). Check: Board, a work item with its Proof panel, Security, QA, Runs, Activity, Settings, Engine, and the Stop/Resume button.
+
+---
+
+## Part 12 — Optional lanes (need more setup; do later)
+
+| Lane | Needs | How to try |
+|---|---|---|
+| Release gate | Pro (environments on a private repo) | Add `release: {method: tag, environment: production}` to the dogfood app; create environment `production` with you as required reviewer; finish a feature; Deployments page → Release; approve |
+| Runbooks | Pro (environment `production-ops`) | Add an `ops.runbooks` entry pointing at a harmless workflow; run factory-ops with a reason; approve |
+| Investigate | Model | Add label `incident` to an issue, or comment `/factory investigate` |
+| QA (hidden-test drafts) | Holdout repo from Part 6 | On a merged spec's issue, comment `/factory qa` |
+| Jira | Jira Automation | Skip for now |
+| Pen test | Juice Shop staging, merged authorization file, PentAGI pins (ISSUES #32), runner | Do on a dedicated test setup, never on real systems |
+| Release + upgrades | Tag `v0.1.0` | `release-engine` builds tarballs; `sync-engine` is for client repos |
 
 ---
 
@@ -143,18 +219,18 @@ Open the Pages URL from step 6. Sign in by pasting a **fine-grained personal acc
 
 | Symptom | Likely cause | What to do |
 |---|---|---|
-| Workflow won't start: "workflow is not valid" | A YAML or expression mistake (the workflows were never linted) | Open the run, read the error line, fix or tell Claude the message |
-| "Resource not accessible by integration" (403) | A permission missing on the App or the job | Check the App permissions table above; accept new permissions on the installation page |
-| Token step fails | App not installed on the repo, or the private key pasted incompletely | Reinstall the App; paste the whole `.pem` again |
-| Claude step: "Could not resolve authentication credentials" | Token missing, expired or not passed through | Re-run `claude setup-token` and update the secret |
-| Intake asks questions instead of moving on | Issue body missing the form sections | Use the Feature form from step 1.4 |
-| Nothing happens after merging the spec PR | Spec PR didn't touch `specs/**`, or was merged as draft | Check the PR's files; run factory-build by hand with the issue number |
-| Every run stops immediately | `FACTORY_STOP` is set | Delete the variable |
-
-Write down each problem you hit in `build/ISSUES.md` (one row each). That list becomes the fix plan for the next session.
+| "Resource not accessible by integration" (403) | App permission missing, or the new permission not accepted on the installation | Check Part 2; App → Install → accept permissions |
+| Token step fails | App not installed on the repo, or `.pem` pasted incompletely | Reinstall; paste the whole key again |
+| Claude step: "Could not resolve authentication credentials" | Token expired or not passed | `claude setup-token` again; update the secret |
+| Claude step: usage or rate limit | Your plan's limits | Wait for the reset; test one item at a time |
+| Intake asks questions | Issue body missing form sections | Use the Feature/Bug form (Part 1.3) |
+| Nothing after merging the spec PR | Spec PR didn't change `specs/**`, or merged while draft | Run factory-build by hand with the issue number |
+| Every run stops at once | `FACTORY_STOP` is set | Delete the variable |
+| Actions minutes ran out | Private repo on Free | Wait for the monthly reset, or make the repo public for the test |
 
 ## After the test
 
-- Delete or revoke the `CLAUDE_CODE_OAUTH_TOKEN` secret when you're done if you won't keep testing.
-- The cost check (`budgets.per_run_usd`) may read zero with a subscription token, because usage isn't billed per run.
-- The pass mark for each phase's real exit test is in `software-factory/docs/PLAN.md`; this guide only proves the loop works.
+- Record each problem as a row in `build/ISSUES.md`; that becomes the fix list.
+- Delete the `CLAUDE_CODE_OAUTH_TOKEN` secret when you stop testing.
+- The budget check (`budgets.per_run_usd`) may read zero with a subscription token, because usage isn't billed per run.
+- Each phase's real pass mark is in `software-factory/docs/PLAN.md`; this guide proves the loops work once.
