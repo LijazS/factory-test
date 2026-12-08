@@ -226,8 +226,10 @@ jobs:
           if [ -f "holdout/${APP}/${REPO_NAME}/run.sh" ]; then
             echo "state=found" >> "$GITHUB_OUTPUT"
           else
-            echo "state=no_tests" >> "$GITHUB_OUTPUT"
-            echo "message=The holdout repo has no ${APP}/${REPO_NAME}/run.sh, so there are no hidden tests for this repo." >> "$GITHUB_OUTPUT"
+            {
+              echo "state=no_tests"
+              echo "message=The holdout repo has no ${APP}/${REPO_NAME}/run.sh, so there are no hidden tests for this repo."
+            } >> "$GITHUB_OUTPUT"
           fi
 
       - name: Check out the pull request head

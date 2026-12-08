@@ -34,7 +34,7 @@
   "repo": {
     "name": "acme/shop",
     "build": "",
-    "test": "python3 -m unittest discover",
+    "test": "python3 -c \"import calc\"",
     "lint": "python3 -c \"import ast; ast.parse(open('calc.py').read())\""
   },
   "mode": "build"

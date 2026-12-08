@@ -152,9 +152,11 @@ jobs:
           PAGES_APP: ${{ steps.pages-app.outputs.token }}
           FALLBACK: ${{ github.token }}
         run: |
-          echo "factory=${FACTORY_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
-          echo "read=${READ_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
-          echo "pages=${PAGES_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
+          {
+            echo "factory=${FACTORY_APP:-$FALLBACK}"
+            echo "read=${READ_APP:-$FALLBACK}"
+            echo "pages=${PAGES_APP:-$FALLBACK}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Run setup
         uses: actions/github-script@v7

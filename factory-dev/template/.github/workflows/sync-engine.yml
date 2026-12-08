@@ -59,8 +59,10 @@ jobs:
             echo "::notice::sync-engine skipped. Set the variable FACTORY_UPSTREAM (or pass the upstream input) and the App secrets FACTORY_APP_ID and FACTORY_APP_PRIVATE_KEY (or, as a fallback, the secret ENGINE_SYNC_TOKEN)."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-            echo "token=${APP_TOKEN:-$PAT_TOKEN}" >> "$GITHUB_OUTPUT"
+            {
+              echo "ready=true"
+              echo "token=${APP_TOKEN:-$PAT_TOKEN}"
+            } >> "$GITHUB_OUTPUT"
           fi
 
       # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
