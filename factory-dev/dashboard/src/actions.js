@@ -95,9 +95,9 @@ export function prButtons(ctx, entry, kind) {
     }),
     button('Merge', {
       title: `Merge ${label}?`,
-      body: kind === 'spec' ? 'Merging the spec pull request approves the spec (gate 1) and starts the build.' : 'Merging an app pull request is gate 2. Branch protection and required checks still apply.',
+      body: kind === 'spec' ? 'Marks the spec pull request ready if it is a draft, then merges it. This approves the spec (gate 1) and starts the build.' : 'Marks the pull request ready if it is a draft, then merges it (gate 2). Branch protection and required checks still apply.',
       confirmLabel: 'Merge',
-      run: () => ctx.api.mergePr(repo, number),
+      run: async () => { await ctx.api.markReady(repo, number); return ctx.api.mergePr(repo, number); }, // drafts are marked ready first
       onDone: done(`Merged ${label}.`),
     }),
   ];

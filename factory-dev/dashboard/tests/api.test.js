@@ -248,3 +248,14 @@ test('fileSha and defaultBranch read the sha and the default branch', async () =
   assert.equal(r.calls[0].url, 'https://api.github.com/repos/o/f/contents/specs/x/spec.md?ref=factory%2F1-x');
   assert.equal(await api.defaultBranch('o/f'), 'trunk');
 });
+
+test('markReady marks a draft ready through GraphQL and skips a non-draft', async () => {
+  const calls = [];
+  const replies = [{ draft: true, node_id: 'PR_1' }, { data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } }, { draft: false, node_id: 'PR_2' }];
+  const fetchImpl = async (url, init) => { calls.push([init.method, url]); const body = replies.shift(); return { ok: true, status: 200, headers: new Map(), text: async () => JSON.stringify(body) }; };
+  const api = createApi({ token: 't', fetchImpl }); // slop-guard: allow hard-coded-secrets
+  assert.equal(await api.markReady('o/f', 2), true);
+  assert.equal(await api.markReady('o/f', 3), false);
+  assert.deepEqual(calls.map((c) => c[0]), ['GET', 'POST', 'GET']);
+  assert.ok(calls[1][1].endsWith('/graphql'));
+});

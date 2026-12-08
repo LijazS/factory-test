@@ -162,6 +162,17 @@ export function createApi({ token, fetchImpl, base = API_BASE } = {}) {
     if (!REVIEW_EVENTS.includes(event)) throw new GitHubError(0, `Not a review event: ${event}`);
     return send('POST', `${checkRepo(repo)}/pulls/${checkNumber(number)}/reviews`, body ? { event, body } : { event });
   };
+  // A draft PR can't be merged. Mark it ready first (GraphQL; the REST API has no endpoint for it). No-op when not a draft.
+  api.markReady = async (repo, number) => {
+    const pr = await send('GET', `${checkRepo(repo)}/pulls/${checkNumber(number)}`);
+    if (!pr || !pr.draft) return false;
+    const res = await send('POST', '/graphql', {
+      query: 'mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }',
+      variables: { id: pr.node_id },
+    });
+    if (res && Array.isArray(res.errors) && res.errors.length) throw new GitHubError(200, `GitHub said: ${String(res.errors[0].message || 'could not mark the pull request ready')}`);
+    return true;
+  };
   api.mergePr = async (repo, number, { method } = {}) => send('PUT', `${checkRepo(repo)}/pulls/${checkNumber(number)}/merge`, method ? { merge_method: method } : {});
   // sha is the blob sha of the file now on the branch (see fileSha).
   api.updateFile = async (repo, path, { branch, sha, content, message }) =>
