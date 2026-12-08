@@ -61,7 +61,7 @@ jobs:
     env:
       HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
@@ -69,7 +69,7 @@ jobs:
       - name: Get the status token
         id: app
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -92,7 +92,7 @@ jobs:
 
       - name: Say why nothing was done
         if: steps.runbook.outputs.valid != 'true' && inputs.issue != ''
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           ERROR: ${{ steps.runbook.outputs.error }}
           ISSUE: ${{ inputs.issue }}
@@ -140,7 +140,7 @@ jobs:
       - name: Get the factory token
         id: factory-app
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -152,7 +152,7 @@ jobs:
       - name: Get the runbook token
         id: ops-app
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -162,7 +162,7 @@ jobs:
 
       # Only the inputs written in factory.yml are sent. reason and issue never reach the client's workflow.
       - name: Dispatch the runbook workflow
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           WORKFLOW: ${{ needs.plan.outputs.workflow }}
           WORKFLOW_INPUTS: ${{ needs.plan.outputs.inputs }}
@@ -182,7 +182,7 @@ jobs:
       - name: Comment on the issue
         id: note
         if: inputs.issue != ''
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           RUNBOOK: ${{ inputs.runbook }}
           REASON: ${{ inputs.reason }}
@@ -200,7 +200,7 @@ jobs:
               body: `Ops: runbook \`${RUNBOOK}\` was approved (environment \`${ENVIRONMENT}\`) and started: \`${WORKFLOW}\` in ${REPO}. Asked by ${context.actor}. Reason: ${reason}. [Run](${runUrl})` });
             core.setOutput('detail', JSON.stringify({ runbook: RUNBOOK, reason, repo: REPO, workflow: WORKFLOW, environment: ENVIRONMENT }));
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: inputs.issue != ''
         with:
           ref: ${{ github.event.repository.default_branch }}

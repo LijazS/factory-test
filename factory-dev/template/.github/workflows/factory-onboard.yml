@@ -22,4 +22,6 @@ jobs:
     uses: acme/factory-engine/.github/workflows/onboard.yml@v1
     with:
       repo: ${{ inputs.repo }}
-    secrets: inherit
+    secrets:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}

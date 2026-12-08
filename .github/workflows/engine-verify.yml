@@ -61,7 +61,7 @@ jobs:
       runner: ${{ steps.pick.outputs.runner }}
     steps:
       - name: Check out the engine
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
@@ -111,7 +111,7 @@ jobs:
     steps:
       # The engine comes from the default branch, never from the pull request.
       - name: Check out the engine
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
@@ -125,7 +125,7 @@ jobs:
       # The app and repo folder in the holdout repo (<app>/<repo-name>/), and whether the holdout repo can be reached.
       - name: Plan
         id: plan
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           INPUT_REPO: ${{ inputs.repo }}
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
@@ -171,7 +171,7 @@ jobs:
       - name: Get the target token
         id: target-token
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -183,7 +183,7 @@ jobs:
       - name: Get the holdout token
         id: holdout-token
         if: env.HAS_APP == 'true' && steps.plan.outputs.state == 'proceed'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -193,7 +193,7 @@ jobs:
 
       - name: Resolve the pull request
         id: pr
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           PR_NUMBER: ${{ inputs.pr }}
           TARGET_REPO: ${{ steps.plan.outputs.target }}
@@ -209,7 +209,7 @@ jobs:
         id: holdout
         if: steps.plan.outputs.state == 'proceed'
         continue-on-error: true
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ steps.plan.outputs.holdout }}
           token: ${{ steps.holdout-token.outputs.token || github.token }}
@@ -236,7 +236,7 @@ jobs:
         id: app
         if: steps.find.outputs.state == 'found'
         continue-on-error: true
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ steps.plan.outputs.target }}
           ref: refs/pull/${{ inputs.pr }}/head
@@ -254,7 +254,7 @@ jobs:
 
       - name: Upload the inputs
         if: steps.pack.outputs.packed == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: factory-verify-inputs-${{ inputs.pr }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/verify-inputs.tar
@@ -274,7 +274,7 @@ jobs:
       cancel-in-progress: true
     steps:
       - name: Download the inputs
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: factory-verify-inputs-${{ inputs.pr }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/verify-in
@@ -313,7 +313,7 @@ jobs:
 
       - name: Upload the result
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: factory-verify-result-${{ inputs.pr }}-${{ github.run_attempt }}
           path: |
@@ -339,7 +339,7 @@ jobs:
       HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     steps:
       - name: Check out the engine
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
@@ -357,7 +357,7 @@ jobs:
       - name: Download the result
         if: needs.test.result != 'skipped'
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: factory-verify-result-${{ inputs.pr }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/verify-out
@@ -374,7 +374,7 @@ jobs:
       - name: Get the check run token
         id: report-token
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -384,7 +384,7 @@ jobs:
           permission-checks: write
 
       - name: Report the check run
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           TARGET_REPO: ${{ needs.prepare.outputs.target }}
           PR_NUMBER: ${{ inputs.pr }}

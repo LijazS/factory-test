@@ -74,7 +74,7 @@ jobs:
       HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     steps:
       # The factory repo holds the spec the agent reads.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
@@ -95,7 +95,7 @@ jobs:
       - name: Get the status token
         id: status-token
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -105,7 +105,7 @@ jobs:
 
       - name: Plan
         id: plan
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           ISSUE_NUMBER: ${{ inputs.issue_number }}
           ASKED: ${{ inputs.review_comments }}
@@ -164,7 +164,7 @@ jobs:
 
       - name: Say why nothing was done
         if: steps.plan.outputs.proceed == 'false'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           MESSAGE: ${{ steps.plan.outputs.message }}
           ISSUE_NUMBER: ${{ inputs.issue_number }}
@@ -176,7 +176,7 @@ jobs:
       # The input travels as a one-day artifact. The agent job reads it; the publish job reads it again for the checks.
       - name: Upload the bundle input
         if: steps.plan.outputs.proceed == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: factory-qa-input-${{ inputs.issue_number }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/qa-input.json
@@ -198,7 +198,7 @@ jobs:
       cancel-in-progress: false
     steps:
       # The factory repo holds the spec the agent reads.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
@@ -216,13 +216,13 @@ jobs:
           fi
 
       - name: Download the bundle input
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: factory-qa-input-${{ inputs.issue_number }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plan
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
 
@@ -256,7 +256,7 @@ jobs:
 
       - name: Upload the agent result
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: factory-qa-agent-${{ inputs.issue_number }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-artifact
@@ -265,7 +265,7 @@ jobs:
 
       - name: Upload run files
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: factory-qa-${{ inputs.issue_number }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/factory-run
@@ -286,7 +286,7 @@ jobs:
       group: factory-qa-${{ inputs.issue_number }}-publish
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
@@ -301,7 +301,7 @@ jobs:
           fi
 
       - name: Download the bundle input
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: factory-qa-input-${{ inputs.issue_number }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plan
@@ -309,7 +309,7 @@ jobs:
       # Missing is fine: the check below turns it into a needs_human result.
       - name: Download the agent result
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: factory-qa-agent-${{ inputs.issue_number }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-in
@@ -329,7 +329,7 @@ jobs:
       # Status token: comments on the issue in the factory repo, nothing else.
       - name: Get the status token
         id: status-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -341,7 +341,7 @@ jobs:
       - name: Get the holdout token
         id: holdout-token
         if: steps.verify.outputs.status == 'success'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -352,7 +352,7 @@ jobs:
 
       - name: Check out the holdout repo
         if: steps.verify.outputs.status == 'success'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ needs.plan.outputs.holdout }}
           token: ${{ steps.holdout-token.outputs.token }}
@@ -373,7 +373,7 @@ jobs:
       - name: Open the holdout pull request
         id: publish
         if: steps.verify.outputs.status == 'success'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           RESULT: ${{ steps.verify.outputs.result_path }}
           KIND: code-pr
@@ -391,7 +391,7 @@ jobs:
 
       - name: Tell the issue how it went
         if: always()
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           RESULT_PATH: ${{ steps.verify.outputs.result_path }}
           BUNDLE_STATUS: ${{ steps.verify.outputs.status }}

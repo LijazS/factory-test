@@ -9,7 +9,7 @@ on:
         description: Issue number whose merged spec the hidden tests are written for
         type: string
         required: true
-  issue_comment:
+  issue_comment:  # zizmor: ignore[dangerous-triggers] -- /factory commands; the engine checks the commenter has write access and runs no PR code
     types: [created]
 
 permissions: {}
@@ -31,4 +31,8 @@ jobs:
       requested_by: ${{ github.event_name == 'issue_comment' && github.actor || '' }}
       config_path: factory-dev/dogfood/factory.yml
       review_comments: ${{ github.event_name == 'issue_comment' && github.event.comment.body || '' }}
-    secrets: inherit
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}

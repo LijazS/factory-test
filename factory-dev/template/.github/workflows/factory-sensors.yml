@@ -18,4 +18,6 @@ jobs:
       security-events: read
     # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
     uses: acme/factory-engine/.github/workflows/sensors.yml@v1
-    secrets: inherit
+    secrets:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}

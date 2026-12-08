@@ -85,7 +85,7 @@ jobs:
       - name: Create the App token
         id: app-token
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -102,7 +102,7 @@ jobs:
         run: echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
 
       # Checkout comes first because the local actions below live in the checked-out tree.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
@@ -125,7 +125,7 @@ jobs:
           config-path: ${{ inputs.config_path }}
 
       - name: Set status
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           ISSUE: ${{ inputs.issue_number }}
           STAGE: spec-drafting
@@ -140,7 +140,7 @@ jobs:
 
       - name: Build bundle input
         id: input
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           ISSUE_NUMBER: ${{ inputs.issue_number }}
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
@@ -176,7 +176,7 @@ jobs:
 
       # The input travels as a one-day artifact. The agent job reads it; the publish job reads it again for the checks.
       - name: Upload the bundle input
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: factory-spec-input-${{ inputs.issue_number }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/spec-input.json
@@ -186,7 +186,7 @@ jobs:
       # The run is already marked "drafting". A crash here would leave it so; say it, with a person to look.
       - name: Report a crashed run
         if: failure() && steps.config.outcome == 'success'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           ISSUE: ${{ inputs.issue_number }}
           STAGE: spec-drafting
@@ -214,7 +214,7 @@ jobs:
       cancel-in-progress: false
     steps:
       # Read-only checkout of the factory repo (the agent reads the repo and existing specs).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
@@ -231,12 +231,12 @@ jobs:
           fi
 
       - name: Download the bundle input
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: factory-spec-input-${{ inputs.issue_number }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plan
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
 
@@ -271,7 +271,7 @@ jobs:
 
       - name: Upload the agent result
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: factory-spec-agent-${{ inputs.issue_number }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-artifact
@@ -280,7 +280,7 @@ jobs:
 
       - name: Upload run files
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: factory-spec-${{ inputs.issue_number }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/factory-run
@@ -304,7 +304,7 @@ jobs:
       group: factory-item-${{ inputs.issue_number }}-publish
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
@@ -324,7 +324,7 @@ jobs:
           config-path: ${{ inputs.config_path }}
 
       - name: Download the bundle input
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: factory-spec-input-${{ inputs.issue_number }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plan
@@ -332,7 +332,7 @@ jobs:
       # Missing is fine: the check below turns it into a needs_human result.
       - name: Download the agent result
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: factory-spec-agent-${{ inputs.issue_number }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-in
@@ -358,7 +358,7 @@ jobs:
       - name: Create the App token
         id: app-token
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -379,7 +379,7 @@ jobs:
       - name: Open the spec pull request
         id: publish
         if: steps.verify.outputs.status == 'success'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           RESULT: ${{ steps.verify.outputs.result_path }}
           WORKSPACE: ${{ steps.verify.outputs.files_root }}
@@ -394,7 +394,7 @@ jobs:
 
       - name: Decide status
         id: decide
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           RESULT_PATH: ${{ steps.verify.outputs.result_path }}
           BUNDLE_STATUS: ${{ steps.verify.outputs.status }}
@@ -422,7 +422,7 @@ jobs:
             }
 
       - name: Set final status
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           ISSUE: ${{ inputs.issue_number }}
           STAGE: ${{ steps.decide.outputs.stage }}
@@ -440,7 +440,7 @@ jobs:
       # The checks report problems through the result. This covers a crash (for example the pull request could not be opened).
       - name: Report a crashed run
         if: failure()
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           ISSUE: ${{ inputs.issue_number }}
           STAGE: spec-drafting

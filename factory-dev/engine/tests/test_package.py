@@ -22,7 +22,7 @@ jobs:
   intake:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Load config
         uses: ./factory-dev/engine/actions/load-config   # local action
@@ -47,7 +47,7 @@ jobs:
     if: vars.FACTORY_STOP == ''
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Plan
         run: node factory-dev/engine/actions/sensors/sensors.js plan
   agent:
@@ -55,7 +55,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: pentest   # secrets live here
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Stage the engine
         run: cp -R factory-dev/engine/. "$RUNNER_TEMP/engine/"
   other:

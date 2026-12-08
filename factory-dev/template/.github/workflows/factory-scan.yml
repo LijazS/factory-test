@@ -31,4 +31,6 @@ jobs:
       app: ${{ inputs.app || '' }}
       repo: ${{ inputs.repo || '' }}
       intake_workflow: factory-intake.yml
-    secrets: inherit
+    secrets:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}

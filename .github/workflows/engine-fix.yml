@@ -96,7 +96,7 @@ jobs:
       kind: ${{ steps.resolve.outputs.kind }}
       finding: ${{ steps.resolve.outputs.finding }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
@@ -109,7 +109,7 @@ jobs:
 
       - name: Resolve the work item
         id: resolve
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           ISSUE_NUMBER: ${{ inputs.issue_number }}
           PR_NUMBER: ${{ inputs.pr_number }}
@@ -306,7 +306,7 @@ jobs:
     env:
       HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.resolve.outputs.base }}
           persist-credentials: false
@@ -324,7 +324,7 @@ jobs:
       - name: Create the App token
         id: app-token
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -386,7 +386,7 @@ jobs:
       - name: Create a read-only App token for this repo
         id: app-token
         if: steps.scope.outputs.fetch == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -396,7 +396,7 @@ jobs:
 
       - name: Check out the target repo
         if: steps.scope.outputs.fetch == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ matrix.target.name }}
           token: ${{ steps.app-token.outputs.token }}
@@ -409,7 +409,7 @@ jobs:
 
       - name: Upload the checkout
         if: steps.scope.outputs.fetch == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: factory-target-${{ github.run_attempt }}-${{ matrix.target.index }}
           path: ${{ runner.temp }}/target.tar
@@ -456,7 +456,7 @@ jobs:
 
       # Checkout comes first because the local actions below live in the checked-out tree.
       # Always the default branch here; a revise run switches to the pull request branch after the permission check.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.resolve.outputs.base }}
           fetch-depth: 0
@@ -495,7 +495,7 @@ jobs:
 
       - name: Prepare bundle input
         id: prepare
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           ISSUE_NUMBER: ${{ needs.resolve.outputs.issue }}
           MODE: ${{ inputs.mode }}
@@ -599,7 +599,7 @@ jobs:
       # A repo other than this one: the fetch job checked it out with a read-only token; its checkout is the workspace of the bundle.
       - name: Download the target repo
         if: steps.prepare.outputs.proceed == 'true' && steps.scope.outputs.current != 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: factory-target-${{ github.run_attempt }}-${{ matrix.target.index }}
           path: ${{ runner.temp }}/target-tar
@@ -623,7 +623,7 @@ jobs:
 
       - name: Set up Node
         if: steps.prepare.outputs.proceed == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
 
@@ -703,7 +703,7 @@ jobs:
 
       - name: Upload the agent output
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: factory-agent-${{ github.run_attempt }}-${{ matrix.target.index }}
           path: ${{ runner.temp }}/leg-out
@@ -713,7 +713,7 @@ jobs:
       # For people reading a failed run. No later job reads this artifact.
       - name: Upload run files
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: factory-fix-${{ needs.resolve.outputs.issue }}-${{ github.run_attempt }}-${{ matrix.target.index }}
           path: ${{ runner.temp }}/factory-run
@@ -761,7 +761,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       # The engine comes from the default branch of this repo, never from the agent job.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.resolve.outputs.base }}
           persist-credentials: false
@@ -792,7 +792,7 @@ jobs:
       - name: Create the App token
         id: app-token
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -813,7 +813,7 @@ jobs:
       - name: Download the agent output
         id: download
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: factory-agent-${{ github.run_attempt }}-${{ matrix.target.index }}
           path: ${{ runner.temp }}/agent-leg
@@ -834,7 +834,7 @@ jobs:
       # A clean copy of the repo: the tip of the default branch (the pull request branch for a revise).
       - name: Check out a clean copy of the target repo
         if: steps.inspect.outputs.apply == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ matrix.target.name }}
           ref: ${{ steps.scope.outputs.ref }}
@@ -869,7 +869,7 @@ jobs:
       - name: Open or update the pull request
         id: publish
         if: steps.apply.outputs.status == 'success'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           RESULT: ${{ steps.apply.outputs.result_path }}
           KIND: code-pr
@@ -891,7 +891,7 @@ jobs:
       - name: Write the leg result
         id: leg
         if: steps.inspect.outputs.state == 'done' && steps.inspect.outputs.absent != 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           RESULT_PATH: ${{ steps.apply.outputs.result_path || steps.inspect.outputs.result_path }}
           BUNDLE_STATUS: ${{ steps.apply.outputs.status || steps.inspect.outputs.status }}
@@ -965,7 +965,7 @@ jobs:
       - name: Record the receipt
         if: steps.leg.outputs.receipt != ''
         continue-on-error: true
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           EVENT: pr-opened
           ISSUE: ${{ needs.resolve.outputs.issue }}
@@ -982,7 +982,7 @@ jobs:
 
       - name: Report a bundle that did not finish
         if: steps.leg.outputs.blocked == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           ISSUE: ${{ needs.resolve.outputs.issue }}
           STAGE: fixing
@@ -999,7 +999,7 @@ jobs:
       # The publish step fails with a plain reason in the run log (no changes, branch moved ...).
       - name: Report a publish failure
         if: failure() && steps.publish.outcome == 'failure'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           ISSUE: ${{ needs.resolve.outputs.issue }}
           STAGE: fixing
@@ -1016,7 +1016,7 @@ jobs:
       # The leg ended before the agent ran (for example the spec is not merged yet): say why, and leave "blocked" for the link job.
       - name: Report a clean stop
         if: steps.inspect.outputs.state == 'stopped' && steps.inspect.outputs.stop_message != ''
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           ISSUE: ${{ needs.resolve.outputs.issue }}
           STAGE: ${{ steps.inspect.outputs.stop_stage }}
@@ -1041,7 +1041,7 @@ jobs:
       # steps.config succeeds only after the permission check passed, so strangers cannot trigger it.
       - name: Report a crashed run
         if: (failure() && steps.config.outcome == 'success' && steps.publish.outcome != 'failure') || steps.inspect.outputs.state == 'crashed' || steps.inspect.outputs.state == 'missing'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           ISSUE: ${{ needs.resolve.outputs.issue }}
           STAGE: fixing
@@ -1066,7 +1066,7 @@ jobs:
 
       - name: Upload the leg result
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: factory-pr-${{ github.run_attempt }}-${{ matrix.target.index }}
           path: ${{ runner.temp }}/leg
@@ -1097,7 +1097,7 @@ jobs:
       - name: Create the App token
         id: app-token
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -1113,7 +1113,7 @@ jobs:
           FALLBACK_TOKEN: ${{ github.token }}
         run: echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.resolve.outputs.base }}
           persist-credentials: false
@@ -1121,7 +1121,7 @@ jobs:
       # No leg file at all (every leg had no slices) is fine: the download finds nothing.
       - name: Download the leg results
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: factory-pr-${{ github.run_attempt }}-*
           path: ${{ runner.temp }}/legs
@@ -1129,7 +1129,7 @@ jobs:
 
       - name: Link the pull requests
         id: link
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           LEGS_DIR: ${{ runner.temp }}/legs
           BUILD_RESULT: ${{ needs.publish.result }}

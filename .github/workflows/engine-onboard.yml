@@ -53,7 +53,7 @@ jobs:
     env:
       HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
@@ -136,7 +136,7 @@ jobs:
       - name: Create the read token
         id: read-app
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -148,7 +148,7 @@ jobs:
       - name: Create the write token
         id: write-app
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -169,12 +169,12 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       # The factory repo: engine code and the bundle runner workspace.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
       - name: Check out the repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ inputs.repo }}
           token: ${{ steps.token.outputs.read }}
@@ -192,12 +192,12 @@ jobs:
       - name: Scan for secrets
         run: bash factory-dev/engine/bundles/vuln-scan/scan.sh "$GITHUB_WORKSPACE/targets/$TARGET" "$RUNNER_TEMP/onboard/sarif" gitleaks
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '20'
 
       - name: Gather the facts
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           FACTS_PATH: ${{ runner.temp }}/onboard/facts.json
         with:
@@ -237,7 +237,7 @@ jobs:
       # Writes the report to factory-data and the job summary; a blocked repo fails the run.
       - name: Write the report
         if: steps.bundle.outputs.result_path != ''
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
           PAUSED: ${{ needs.resolve.outputs.paused }}

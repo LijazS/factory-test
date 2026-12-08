@@ -48,8 +48,12 @@ class SetupWorkflowTests(unittest.TestCase):
         template = yaml.safe_load((ROOT / "factory-dev" / "template" / ".github" / "workflows" / "factory-setup.yml").read_text(encoding="utf-8"))
         self.assertEqual(template["jobs"]["setup"]["uses"], "acme/factory-engine/.github/workflows/setup.yml@v1")
         self.assertEqual(template[True]["workflow_dispatch"]["inputs"]["mode"]["default"], "apply")
+        engine = yaml.safe_load((ROOT / ".github" / "workflows" / "engine-setup.yml").read_text(encoding="utf-8"))
+        declared = set(engine[True]["workflow_call"]["secrets"])
         for caller in (dogfood, template):
-            self.assertEqual(caller["jobs"]["setup"]["secrets"], "inherit")
+            passed = caller["jobs"]["setup"]["secrets"]
+            self.assertIsInstance(passed, dict)  # explicit secrets, not "inherit" (zizmor secrets-inherit)
+            self.assertEqual(set(passed), declared)
 
     def test_draft_factory_yml_validates_against_the_schema(self):
         schema = json.loads((ENGINE / "schemas" / "factory.schema.json").read_text(encoding="utf-8"))
