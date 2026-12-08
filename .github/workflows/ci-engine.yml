@@ -1,6 +1,7 @@
 name: ci-engine
 
 on:
+  workflow_dispatch:        # run by hand, e.g. on a freshly pushed copy of the repo
   pull_request:
     paths:
       - 'factory-dev/engine/**'
