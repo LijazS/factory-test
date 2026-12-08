@@ -44,7 +44,8 @@ If this is empty or null, there are no comments. In `revise` mode address every 
 6. Never delete, skip, disable or weaken an existing test to make something pass. Fix the code.
 7. Keep the change small: touch only what the slices need. Follow the existing style and patterns of the repo. No new dependencies unless a slice calls for them.
 8. Build only the slices whose `repo:` matches the repo named above (`name`, ignoring case). A slice without `repo:` counts as yours when the app has one repo or this is the app's first repo. Never change another repo, and list only the slices you built in `slices_done`. If you cannot find a slice for this repo, return `needs_human` and say so.
-9. If you are blocked (the spec is unclear, a command cannot pass, a slice is impossible as written), stop and return `needs_human` with specific questions. Say which slices are done.
+9. The spec's `## Must not change` section is a hard rule: reuse what it names and leave alone what it protects. If a slice cannot be done without breaking it, stop and return `needs_human`.
+10. If you are blocked (the spec is unclear, a command cannot pass, a slice is impossible as written), stop and return `needs_human` with specific questions. Say which slices are done.
 
 ## Result
 

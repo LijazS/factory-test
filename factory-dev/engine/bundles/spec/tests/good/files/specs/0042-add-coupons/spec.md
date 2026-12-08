@@ -6,15 +6,24 @@ Shoppers have discount codes from marketing emails but cannot use them. Support 
 
 ## Acceptance criteria
 
-1. A shopper can enter a valid coupon code at checkout and the order total drops by the coupon amount.
-2. An expired or unknown code is rejected with a clear message and the total does not change.
-3. A coupon can be used once per order.
-4. The checkout page shows the code field and the discount line.
+1. WHEN a shopper enters a valid coupon code at checkout, the system SHALL lower the order total by the coupon amount.
+   Example: total 50.00, code SAVE5 (5.00 off) -> total 45.00.
+2. IF the code is expired or unknown, THEN the system SHALL reject it with a clear message and leave the total unchanged.
+   Example: code OLD10 (expired) -> message "Coupon not valid", total stays 50.00.
+3. WHEN a second coupon is applied to the same order, the system SHALL refuse it.
+   Example: SAVE5 already applied, then SAVE7 -> rejected, total stays 45.00.
+4. WHERE the order has a coupon, the checkout page SHALL show the code field and the discount line.
+   Example: SAVE5 applied -> a line "Coupon SAVE5: -5.00" is visible.
 
 ## Out of scope
 
 - Creating coupons (admins use the existing tool).
 - Stacking several coupons.
+
+## Must not change
+
+- Reuse the existing admin coupon tool; do not add a second way to create coupons.
+- Do not change the existing `orders` table columns.
 
 ## Affected apps & repos
 

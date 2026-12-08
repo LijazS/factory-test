@@ -243,6 +243,64 @@ class SpecLintTests(unittest.TestCase):
         code, out = self.modified_good(to_tier1)
         self.assertEqual(code, 0, out)
 
+    def test_criterion_needs_shall_and_example(self):
+        def edit(spec_dir, _):
+            path = os.path.join(spec_dir, "spec.md")
+            text = read_text(path).replace("SHALL lower", "lowers").replace("   Example: SAVE5 applied -> a line", "   Seen: a line")
+            write_text(path, text)
+        code, out = self.modified_good(edit)
+        self.assertEqual(code, 1)
+        self.assertIn("Criterion 1 must say", out)
+        self.assertIn("Criterion 4 needs one concrete example", out)
+
+    def test_missing_must_not_change_fails(self):
+        def edit(spec_dir, _):
+            path = os.path.join(spec_dir, "spec.md")
+            write_text(path, read_text(path).replace("## Must not change", "## Notes"))
+        code, out = self.modified_good(edit)
+        self.assertEqual(code, 1)
+        self.assertIn("Must not change", out)
+
+    def test_tier1_caps(self):
+        def edit(spec_dir, input_path):
+            data = load_json(input_path)
+            data["work_item"]["labels"] = ["type:feature", "tier:1"]
+            dump_json(input_path, data)
+            path = os.path.join(spec_dir, "spec.md")
+            text = read_text(path)
+            extra = "".join(f"{n}. WHEN x{n}, the system SHALL y.\n   Example: a -> b.\n" for n in (5, 6))
+            text = text.replace("\n## Out of scope", extra + "\n## Out of scope")
+            text = text.replace("Sequence:", "As a shopper, I want a code.\n" + "\n".join(f"line {i}" for i in range(10)) + "\nSequence:")
+            write_text(path, text)
+        code, out = self.modified_good(edit)
+        self.assertEqual(code, 1)
+        self.assertIn("6 acceptance criteria", out)
+        self.assertIn("Tier 1 Design has", out)
+        self.assertIn("user stories", out)
+
+    def test_criterion_must_be_covered_and_in_test_plan(self):
+        def edit(spec_dir, _):
+            path = os.path.join(spec_dir, "slices.json")
+            slices = load_json(path)
+            slices[2]["acceptance"] = []
+            dump_json(path, slices)
+            spec = os.path.join(spec_dir, "spec.md")
+            write_text(spec, read_text(spec).replace("(criteria 1 and 4)", "(criterion 1)"))
+        code, out = self.modified_good(edit)
+        self.assertEqual(code, 1)
+        self.assertIn("Criterion 4 is not covered by any slice", out)
+        self.assertIn("Test plan does not mention criterion 4", out)
+
+    def test_depends_on_must_be_earlier(self):
+        def edit(spec_dir, _):
+            path = os.path.join(spec_dir, "slices.json")
+            slices = load_json(path)
+            slices[0]["depends_on"] = [2]
+            dump_json(path, slices)
+        code, out = self.modified_good(edit)
+        self.assertEqual(code, 1)
+        self.assertIn("must be an earlier slice", out)
+
     def test_needs_human_result_is_skipped(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "result.json")

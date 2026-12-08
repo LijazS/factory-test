@@ -14,6 +14,7 @@ SECTIONS = [
     ("Problem & users", "problem"),
     ("Acceptance criteria", "acceptance"),
     ("Out of scope", "out of scope"),
+    ("Must not change", "must not change"),
     ("Affected apps & repos", "affected"),
     ("Design", "design"),
     ("Slices", "slices"),
@@ -45,11 +46,81 @@ def is_tier2(result, input_data):
     return "tier:2" in labels
 
 
+TIER1_MAX_CRITERIA = 5
+TIER1_MAX_DESIGN_LINES = 10
+
+
+def split_criteria(body):
+    """Return {number: text} for the numbered items; text includes the lines under the item."""
+    items, number = {}, None
+    for line in body.splitlines():
+        m = re.match(r"\s*(\d+)[.)]\s+\S", line)
+        if m:
+            number = int(m.group(1))
+            items[number] = line
+        elif number is not None:
+            items[number] += "\n" + line
+    return items
+
+
+def numbers_in(text):
+    """All whole numbers in text; 'N to M' and 'N-M' count every number between."""
+    found = set()
+    for a, b in re.findall(r"(\d+)\s*(?:to|-|\u2013)\s*(\d+)", text):
+        found.update(range(int(a), int(b) + 1))
+    found.update(int(n) for n in re.findall(r"\d+", text))
+    return found
+
+
+def check_criteria_form(items):
+    problems = []
+    for n, text in items.items():
+        if not re.search(r"\bshall\b", text, re.IGNORECASE):
+            problems.append(f"Criterion {n} must say what the system SHALL do (WHEN ... the system SHALL ...)")
+        if not re.search(r"\bexample\s*:", text, re.IGNORECASE):
+            problems.append(f"Criterion {n} needs one concrete example on a line starting 'Example:' (input, then expected result)")
+    return problems
+
+
+def check_tier1(items, sections):
+    problems = []
+    if len(items) > TIER1_MAX_CRITERIA:
+        problems.append(f"Tier 1 spec has {len(items)} acceptance criteria; the most allowed is {TIER1_MAX_CRITERIA}. Keep the ones that would catch a wrong build")
+    for heading, body in sections:
+        if "design" in heading:
+            lines = [x for x in body.splitlines() if x.strip()]
+            if len(lines) > TIER1_MAX_DESIGN_LINES:
+                problems.append(f"Tier 1 Design has {len(lines)} lines; the most allowed is {TIER1_MAX_DESIGN_LINES}")
+        if re.search(r"\bas an? [^.\n]{1,60}, i (want|need|can)\b", body, re.IGNORECASE):
+            problems.append("Tier 1 spec must not use user stories ('As a ..., I want ...'); state the problem in plain words")
+    return problems
+
+
+def check_coverage(slices, items, sections):
+    """Every criterion is covered by a slice and named in the Test plan."""
+    problems = []
+    if isinstance(slices, list):
+        covered = set()
+        for s in slices:
+            if isinstance(s, dict) and isinstance(s.get("acceptance"), list):
+                covered.update(n for n in s["acceptance"] if isinstance(n, int))
+        for n in items:
+            if n not in covered:
+                problems.append(f"Criterion {n} is not covered by any slice in slices.json")
+    plan = "\n".join(body for heading, body in sections if "test plan" in heading)
+    mentioned = numbers_in(plan)
+    for n in items:
+        if n not in mentioned:
+            problems.append(f"Test plan does not mention criterion {n} (write e.g. 'criterion {n}')")
+    return problems
+
+
 def check_slices(slices, criteria):
     problems = []
     if not isinstance(slices, list) or not slices:
         return ["slices.json must be a non-empty list"]
     ids = [s.get("id") for s in slices if isinstance(s, dict)]
+    earlier = set()
     for i, s in enumerate(slices, 1):
         where = f"slices.json item {i}"
         if not isinstance(s, dict):
@@ -75,6 +146,9 @@ def check_slices(slices, criteria):
                     problems.append(f"{where}: depends_on {n} is not a slice id")
                 elif n == s.get("id"):
                     problems.append(f"{where}: a slice cannot depend on itself")
+                elif n not in earlier:
+                    problems.append(f"{where}: depends_on {n} must be an earlier slice in the list")
+        earlier.add(s.get("id"))
     int_ids = [n for n in ids if isinstance(n, int)]
     if len(set(int_ids)) != len(int_ids):
         problems.append("slices.json: ids must be unique")
@@ -102,14 +176,18 @@ def lint(result, workspace, input_data):
         if not any(keyword in heading for heading, _ in sections):
             problems.append(f"spec.md is missing the section '## {name}'")
 
-    criteria = []
+    items = {}
     for heading, body in sections:
         if "acceptance" in heading:
-            criteria = [int(n) for n in re.findall(r"^\s*(\d+)[.)]\s+\S", body, re.MULTILINE)]
-            if not criteria:
+            items = split_criteria(body)
+            if not items:
                 problems.append("Acceptance criteria must be a numbered list (1. 2. ...)")
             break
+    criteria = list(items)
+    problems += check_criteria_form(items)
 
+    if not is_tier2(result, input_data):
+        problems += check_tier1(items, sections)
     if is_tier2(result, input_data):
         lower = text.lower()
         if not re.search(r"\bcontracts?\b", lower):
@@ -127,6 +205,7 @@ def lint(result, workspace, input_data):
             problems.append(f"slices.json is not valid JSON: {e}")
         else:
             problems += check_slices(slices, criteria)
+            problems += check_coverage(slices, items, sections)
     return problems
 
 
