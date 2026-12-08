@@ -60,3 +60,13 @@ After all three: Opus review → commit → owner pushes → re-test lanes (feat
 ## Round 2 (next)
 Owner: push; add repo variable FACTORY_BOT_LOGIN = lijazs-factory[bot]; then re-test: feature build (#1/#14 via /factory build), bug lane (#3 via a new bug), dashboard New request, sensors close, activity on factory-data.
 Known leftovers: activity lines warn in intake/spec/build/fix (their status tokens lack contents:write); evidence artifact is a zip inside a zip; FACTORY_BOT_LOGIN should be written/checked by setup.
+
+## Round 3 build (started 2026-12-09 01:40 IST) — plan: build/PLAN-NEXT.md
+Owner said "start the work"; default shell `open` for dev/bugfix/sec-fix accepted.
+| Batch | Scope | Status |
+|---|---|---|
+| Fixer A | A1–A5 open shell + network lock (runner.py, egress-lock, engine workflows, schema) | running |
+| Fixer B-spec | B1–B6, B9 spec bundle + spec_lint (+1 line in dev/bugfix prompts) | running |
+| Fixer B-build | B7, B8, B10 slice loop, test-first proof, token budget (dev/bugfix, runner, publish) | waits for A |
+| Then | B11 spec review (tier 2), C1–C2 evals/report, Opus review, owner push, round-2 testers | pending |
+Resume: check `git log --oneline -10`; re-launch any batch whose commit is missing.
