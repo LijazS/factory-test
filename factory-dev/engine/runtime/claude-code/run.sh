@@ -38,14 +38,33 @@ if [ ! -f "$settings_file" ]; then
   exit 1
 fi
 
+# OUTPUT_DIR (where result.json goes) and the input file live outside the workspace, in the runner's temp folder.
+# In headless mode the CLI only reads and writes inside the working directory unless a folder is added with
+# --add-dir; without it the agent cannot write result.json and the run ends needs_human.
 args=(--max-turns "$MAX_TURNS" --output-format json --permission-mode acceptEdits
-      --setting-sources user,project --settings "$settings_file" --strict-mcp-config)
+      --setting-sources user,project --settings "$settings_file" --strict-mcp-config
+      --add-dir "$OUTPUT_DIR")
+input_dir="$(dirname "${INPUT_JSON:-$OUTPUT_DIR/x}")"
+[ "$input_dir" != "$OUTPUT_DIR" ] && args+=(--add-dir "$input_dir")
 if [ -n "${MODEL:-}" ]; then
   args+=(--model "$MODEL")
 fi
 
 timeout "${TIMEOUT_MINUTES}m" claude -p "$(cat "$PROMPT_FILE")" "${args[@]}" > "$OUTPUT_DIR/claude.json"
 code=$?
+
+# One diagnostic line from the CLI's own summary (never the prompt or any secret): how it ended and its last words.
+python3 - "$OUTPUT_DIR/claude.json" >&2 <<'PY' || true
+import json, sys
+try:
+    cli = json.load(open(sys.argv[1]))
+    if isinstance(cli, list):
+        cli = cli[-1] if cli else {}
+    text = str(cli.get("result", ""))[:400].replace("\n", " ")
+    print(f"claude: subtype={cli.get('subtype')} is_error={cli.get('is_error')} turns={cli.get('num_turns')} result={text!r}")
+except Exception as exc:
+    print(f"claude: no readable summary ({type(exc).__name__})")
+PY
 
 if [ "$code" -eq 124 ]; then
   fallback_result "The agent timed out after ${TIMEOUT_MINUTES} minutes without writing result.json."
