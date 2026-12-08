@@ -54,7 +54,7 @@ permissions:                     # what the runner may publish on the bundle's b
 
 tools:
   mcp: [github-readonly]         # names from mcp.json
-  shell: allowlist               # commands from factory.yml build/test/lint only
+  shell: allowlist               # none | allowlist (read-only + factory.yml build/test/lint) | open (any Bash; dev, bugfix, sec-fix)
   network: model-only            # model-only | staging | internet
 
 checks:                          # deterministic gates after the agent finishes
@@ -181,7 +181,7 @@ When `factory.yml` says `bundles.build: { use: core/dev@1 }`:
 | Inputs | Approved spec + slices, target repos checkout, repo build/test/lint commands |
 | Does | For each slice in dependency order: write tests from acceptance criteria → implement → run build/test/lint → fix until green or budget hit; one branch per repo; draft PR until all repos are green, then ready-for-review |
 | Outputs | One PR per affected repo, each linking the work item and spec, with a "What changed / How it was tested / Slices covered" description |
-| Tools | Shell (allowlisted build/test/lint commands), code search MCP, GitHub read-only |
+| Tools | Shell (`shell: open`, any command; network locked to the model, GitHub and the stack's registries, more via `network.allow_extra`), code search MCP, GitHub read-only |
 | Guardrails | Deny edits to CI files, secrets, lockfiles outside dependency updates; max diff per policy; no new dependencies without listing them in the PR description; must not delete or skip existing tests |
 | Done when | All slices implemented, all checks green, `slop-guard` passes |
 

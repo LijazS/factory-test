@@ -8,11 +8,16 @@
 # How: a chain FACTORY_EGRESS, jumped to first from OUTPUT (the runner's own traffic) and from DOCKER-USER (container
 # traffic). Engine containers must run with --network host or on a docker bridge; both are covered.
 # IPv6: all outbound dropped except loopback.
-# Env: AUTHORIZATION_FILE (path), CONFIG_JSON, ALLOW_RUNNER_CONTROL. Needs Linux, sudo, iptables, python3.
+# Agent mode (AGENT_INPUT_FILE set, the bundle input JSON): allows the model endpoint, the repo stack's registries, GitHub, the
+# Actions hosts and network.allow_extra (hosts.py agent-hosts). A host that does not resolve is skipped with a warning, and
+# the run is never failed by drops: egress-report lists them.
+# Env: AUTHORIZATION_FILE (path), CONFIG_JSON, ALLOW_RUNNER_CONTROL, or AGENT_INPUT_FILE. Needs Linux, sudo, iptables, python3.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-auth="${AUTHORIZATION_FILE:?AUTHORIZATION_FILE is not set}"
+agent="${AGENT_INPUT_FILE:-}"
+if [ -z "$agent" ]; then : "${AUTHORIZATION_FILE:?AUTHORIZATION_FILE or AGENT_INPUT_FILE is not set}"; fi
+auth="${AUTHORIZATION_FILE:-}"
 chain=FACTORY_EGRESS
 log_prefix="factory-egress-drop: "
 
@@ -20,8 +25,13 @@ log_prefix="factory-egress-drop: "
 command -v iptables >/dev/null || { echo "::error::iptables is not installed"; exit 1; }
 sudo -n true || { echo "::error::egress-lock needs passwordless sudo"; exit 1; }
 
-hosts="$(python3 "$here/hosts.py" hosts "$auth")"
-ports="$(python3 "$here/hosts.py" ports "$auth")"
+if [ -n "$agent" ]; then
+  hosts="$(python3 "$here/hosts.py" agent-hosts "$agent")"
+  ports="80,443"
+else
+  hosts="$(python3 "$here/hosts.py" hosts "$auth")"
+  ports="$(python3 "$here/hosts.py" ports "$auth")"
+fi
 
 # Resolve every host to IPv4 addresses now, before the lock. A host that does not resolve is an error.
 # The answers are also pinned in /etc/hosts, because the lock lets no DNS through afterwards.
@@ -40,7 +50,10 @@ while read -r host; do
     found="$(getent ahostsv4 "$host" | awk '{print $1}' | sort -u || true)"
     for ip in $found; do pins="$pins$ip $host $hosts_marker"$'\n'; done
   fi
-  [ -n "$found" ] || { echo "::error::cannot resolve $host"; exit 1; }
+  if [ -z "$found" ]; then
+    if [ -n "$agent" ]; then echo "::warning::cannot resolve $host; skipped"; continue; fi
+    echo "::error::cannot resolve $host"; exit 1
+  fi
   echo "allow $host -> $(echo "$found" | tr '\n' ' ')"
   ips="$ips $found"
 done <<< "$hosts"
@@ -49,6 +62,7 @@ if [ -n "$pins" ]; then printf '%s' "$pins" | sudo tee -a /etc/hosts >/dev/null;
 # The pins must now answer without DNS, or a later lookup would fail with the lock on.
 while read -r host; do
   [[ "$host" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && continue
+  [ -n "$agent" ] && ! getent ahostsv4 "$host" >/dev/null && continue   # skipped above
   getent hosts "$host" >/dev/null || { echo "::error::$host does not resolve from /etc/hosts"; exit 1; }
 done <<< "$hosts"
 

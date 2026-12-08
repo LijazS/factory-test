@@ -3,11 +3,14 @@ description: Lock outbound traffic to the authorized pen-test targets, pentest.s
 
 inputs:
   authorization-file:
-    description: Path to the validated authorization JSON (check-authorization output authorization_path).
-    required: true
+    description: Pen test mode. Path to the validated authorization JSON (check-authorization output authorization_path). Not used in agent mode.
+    default: ""
   config-json:
-    description: The factory.yml as JSON (for pentest.scope.allow_extra).
-    required: true
+    description: Pen test mode. The factory.yml as JSON (for pentest.scope.allow_extra).
+    default: "{}"
+  agent-input-file:
+    description: Agent mode (dev, bugfix, sec-fix run any Bash). Path to the bundle input JSON; allows the model endpoint, the repo stack's registries, GitHub, the Actions hosts and network.allow_extra. Drops are logged, never fatal.
+    default: ""
   allow-runner-control:
     description: Also allow the GitHub Actions service hosts (not github.com), so the runner keeps streaming logs. Set false on an ephemeral runner whose network layer already allows them.
     default: "true"
@@ -21,4 +24,5 @@ runs:
         AUTHORIZATION_FILE: ${{ inputs.authorization-file }}
         CONFIG_JSON: ${{ inputs.config-json }}
         ALLOW_RUNNER_CONTROL: ${{ inputs.allow-runner-control }}
+        AGENT_INPUT_FILE: ${{ inputs.agent-input-file }}
       run: bash "$GITHUB_ACTION_PATH/egress-lock.sh"

@@ -667,6 +667,20 @@ jobs:
           PY
           echo "optional=1" >> "$GITHUB_OUTPUT"
 
+      # The agent runs any Bash, so the network is locked to the model, GitHub, the repo stack's registries and
+      # network.allow_extra. Drops are logged and listed in the run summary; they never fail the run.
+      - name: Install runner dependencies
+        if: steps.prepare.outputs.proceed == 'true'
+        run: pip install --quiet pyyaml jsonschema
+
+      - name: Lock egress
+        id: lock
+        if: steps.prepare.outputs.proceed == 'true' && runner.os == 'Linux'
+        continue-on-error: true
+        uses: ./factory-dev/engine/actions/egress-lock
+        with:
+          agent-input-file: ${{ runner.temp }}/fix-input.json
+
       - name: Run fix bundle
         id: bundle
         if: steps.prepare.outputs.proceed == 'true'
@@ -683,8 +697,14 @@ jobs:
           ENGINE_PATH: ${{ runner.temp }}/engine   # the staged, trusted engine copy, never the workspace
           OVERRIDES_PATH: ${{ runner.temp }}/overrides   # staged from the default branch, never the workspace
         run: |
-          pip install --quiet pyyaml jsonschema
           python3 "$RUNNER_TEMP/engine/actions/bundle-runner/runner.py"
+
+      # Read the drops, list them in the run summary and take the lock off before the artifacts are uploaded.
+      - name: Report egress and unlock
+        if: always() && steps.lock.outcome != 'skipped'
+        env:
+          OUTPUT_DIR: ${{ runner.temp }}/factory-run/egress
+        run: bash "$RUNNER_TEMP/engine/actions/egress-report/egress-report.sh"
 
       # Packs leg.json, result.json and changes.patch (git diff --binary against the starting commit) and nothing else.
       # Runs also when the bundle crashed, so the publish job can tell a crash from a clean stop.

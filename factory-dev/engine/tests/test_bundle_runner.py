@@ -376,20 +376,33 @@ class AllowedToolsTest(unittest.TestCase):
     def bundle(self, name):
         return runner.load_manifest(ENGINE / "bundles" / name)
 
-    def test_dev_and_bugfix_may_run_the_repo_test_command_and_read_only_git(self):
+    def test_open_shell_gives_plain_bash(self):
         for name in ("dev", "bugfix", "sec-fix"):
             tools = runner.allowed_tools(self.bundle(name), self.REPO_INPUT)
-            for rule in ("Read", "Edit", "Write", "Bash(git status:*)", "Bash(git diff:*)", "Bash(npm run build:*)",
-                         "Bash(node --test tests/ && python3 -m unittest:*)", "Bash(node --test tests/:*)",
-                         "Bash(python3 -m unittest:*)", "Bash(npm test:*)", "Bash(pytest:*)"):
-                self.assertIn(rule, tools, f"{name}: {rule}")
+            self.assertIn("Bash", tools, name)
+            self.assertIn("Edit", tools, name)
+            self.assertFalse([t for t in tools if t.startswith("Bash(")], name)   # no prefix list
 
-    def test_arbitrary_commands_and_git_writes_are_not_allowed(self):
-        tools = runner.allowed_tools(self.bundle("dev"), self.REPO_INPUT)
+    def test_allowlist_still_works_with_repo_commands(self):
+        man = manifest(tools={"shell": "allowlist", "shell_allow": ["pytest"]})
+        tools = runner.allowed_tools(man, self.REPO_INPUT)
+        for rule in ("Read", "Edit", "Write", "Bash(git status:*)", "Bash(git diff:*)", "Bash(npm run build:*)",
+                     "Bash(node --test tests/ && python3 -m unittest:*)", "Bash(node --test tests/:*)",
+                     "Bash(python3 -m unittest:*)", "Bash(pytest:*)"):
+            self.assertIn(rule, tools, rule)
         joined = "\n".join(tools)
         for bad in ("curl", "wget", "rm", "git push", "git commit", "Bash(:*)", "Bash(bash"):
             self.assertNotIn(bad, joined)
         self.assertNotIn("Bash", tools)
+
+    def test_read_only_bundles_never_get_open_bash(self):
+        for name in ("spec", "review", "investigate", "qa", "intake", "report", "slop-guard", "onboard", "release", "vuln-scan"):
+            tools = runner.allowed_tools(self.bundle(name), self.REPO_INPUT)
+            self.assertNotIn("Bash", tools, name)   # at most prefix rules (read-only git and search, the repo's own commands)
+            self.assertNotIn("Bash(curl:*)", tools, name)
+
+    def test_schema_accepts_open(self):
+        self.assertEqual(list(Draft7Validator(BUNDLE_SCHEMA).iter_errors(manifest(tools={"shell": "open"}))), [])
 
     def test_shell_none_gets_no_bash(self):
         for name in ("intake", "report", "slop-guard"):

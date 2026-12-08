@@ -34,6 +34,21 @@ hosts_tmp="$(mktemp)"
 if grep -v '# factory-egress$' /etc/hosts > "$hosts_tmp"; then sudo cp "$hosts_tmp" /etc/hosts; fi
 rm -f "$hosts_tmp"
 
+# Name the dropped destinations in the run summary (the lock is already off, so a reverse lookup works), so a person can allow
+# them with network.allow_extra in factory.yml. Best effort; the run is never failed here.
+if [ "$drops" -gt 0 ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+  {
+    echo "### Network drops: $drops packet(s)"
+    echo
+    echo "The egress lock dropped traffic to these destinations. If the work needs one, add it under \`network.allow_extra\` in factory.yml."
+    echo
+    grep -o 'DST=[0-9a-fA-F.:]*' "$log" | cut -d= -f2 | sort | uniq -c | sort -rn | head -20 | while read -r n ip; do
+      name="$(getent hosts "$ip" 2>/dev/null | awk '{print $2; exit}')"
+      echo "- ${name:-unknown host} ($ip), $n packet(s)"
+    done
+  } >> "$GITHUB_STEP_SUMMARY"
+fi
+
 echo "Egress drops: $drops (see egress-drops.log)"
 if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "drops=$drops" >> "$GITHUB_OUTPUT"; fi
 exit 0

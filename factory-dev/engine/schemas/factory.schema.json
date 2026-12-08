@@ -144,6 +144,17 @@
       },
       "additionalProperties": false
     },
+    "network": {
+      "type": "object",
+      "properties": {
+        "allow_extra": {
+          "description": "Extra hosts the agent jobs that run Bash may reach (private registry, docs site), on top of the model endpoint, the stack's package registries and GitHub.",
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
     "pentest": {
       "type": "object",
       "description": "Pen-test scope (CONTRACTS \u00a723-25).",

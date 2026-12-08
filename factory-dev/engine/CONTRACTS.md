@@ -27,7 +27,7 @@ bundles/<name>/
 `prompt` (agent bundles), `agents` [], `skills` [],
 `inputs` {`required` [], `optional` []}, `outputs` {`produces` []},
 `permissions` {`repos`: none|factory|target, `can_edit` {`deny_paths` []}, `max_files_changed`, `max_lines_changed`},
-`tools` {`shell`: none|allowlist, `shell_allow` [] (extra command prefixes), `network`}, `checks` [], `tests` [].
+`tools` {`shell`: none|allowlist|open, `shell_allow` [] (extra command prefixes), `network`}, `checks` [], `tests` [].
 
 ## 3. Resolution
 
@@ -49,7 +49,7 @@ Stage-specific keys are added by the stage workflow (for example `review_comment
 `engine/runtime/<agent>/run.sh`, called with env:
 `BUNDLE_DIR`, `WORKSPACE`, `INPUT_JSON`, `OUTPUT_DIR`, `PROMPT_FILE`, `MAX_TURNS`, `TIMEOUT_MINUTES`, `MODEL` (may be empty).
 The adapter must leave `$OUTPUT_DIR/result.json`. Exit code is informational; the runner decides from the result.
-- `claude-code`: Claude Code headless (`claude -p`), with max turns and a wall-clock timeout. Needs a model credential in env (ANTHROPIC_API_KEY, or Bedrock via OIDC). The runner passes `ALLOWED_TOOLS` (one rule per line) and the adapter adds one `--allowedTools` per rule, because headless mode denies every tool not allowed up front. The list is file tools (Read, Edit, Write, Glob, Grep, Task, Skill) always; `Bash(<prefix>:*)` rules only when `tools.shell` is `allowlist`: read-only git and shell (`git status|diff|log|show`, `ls`, `cat`, `head`, `tail`, `wc`, `grep`), the repo's build/test/lint command strings from `input.repo` (whole, and each part of an `a && b` line) and the bundle's `tools.shell_allow`. `shell: none` gets no Bash. Without `ALLOWED_TOOLS` the adapter passes no flag.
+- `claude-code`: Claude Code headless (`claude -p`), with max turns and a wall-clock timeout. Needs a model credential in env (ANTHROPIC_API_KEY, or Bedrock via OIDC). The runner passes `ALLOWED_TOOLS` (one rule per line) and the adapter adds one `--allowedTools` per rule, because headless mode denies every tool not allowed up front. The list is file tools (Read, Edit, Write, Glob, Grep, Task, Skill) always; `Bash(<prefix>:*)` rules only when `tools.shell` is `allowlist`: read-only git and shell (`git status|diff|log|show`, `ls`, `cat`, `head`, `tail`, `wc`, `grep`), the repo's build/test/lint command strings from `input.repo` (whole, and each part of an `a && b` line) and the bundle's `tools.shell_allow`. `tools.shell: open` adds plain `Bash` (any command): only dev, bugfix and sec-fix use it, and their agent jobs run behind the egress lock (§24, agent mode: model endpoint, the stack's package registries, GitHub, `network.allow_extra`; drops are listed in the run summary and never fail the run). `shell: none` gets no Bash. Without `ALLOWED_TOOLS` the adapter passes no flag.
 - `script`: runs `python3 "$BUNDLE_DIR/main.py"` (deterministic bundles such as intake).
 - `fake`: copies `$FACTORY_FAKE_RESULT` to the output and, if `$FACTORY_FAKE_FILES` is a folder, copies it into the workspace. For tests and dry runs only.
 
@@ -224,6 +224,8 @@ emergency_contact: <email or phone>
 ## 24. Egress lock
 
 Action `egress-lock` (bash, Linux runners only): resolves the authorized target hosts plus `pentest.scope.allow_extra` (e.g. the model endpoint `api.anthropic.com`) to IPs, pins the answers in `/etc/hosts` (lines marked `# factory-egress`, removed by `egress-report`), then with `sudo iptables` sets OUTPUT policy DROP except loopback, established and those IPs on 80/443. **No DNS is allowed** (port 53 is never opened, also not to an allowed address), so DNS cannot be used as a tunnel; names the run did not pin cannot resolve, and an attempt counts as a drop. Engine containers need `--network host` to see the pins (the PentAGI adapter also drops all capabilities; the Strix adapter mounts the Docker socket because Strix needs it for its sandbox, which is root on the runner, so **for Strix the lock is best effort**: see §25, the pentest job is built to survive a taken-over engine); adds a LOG rule with prefix `factory-egress-drop:` before the final DROP. A `egress-report` step after the run reads the kernel log for that prefix into `egress-drops.log` (artifact). Any drop → the run's report says "out-of-scope traffic attempted" and the run ends `needs_human`. `egress-report` also writes the count alone to `egress-drops.count`; it is uploaded and the sync job (§25) fails the run when it is not 0 or cannot be read. Self-hosted ephemeral runners should also enforce this at the network layer (runner README).
+
+**Agent mode.** The agent jobs of `engine-build` and `engine-fix` (bundles with `tools.shell: open`) run `egress-lock` with `agent-input-file` (the bundle input JSON) instead of an authorization: hosts = `api.anthropic.com` (plus `models.host` when `models.provider` is bedrock or vertex), github.com, api.github.com, objects.githubusercontent.com, the Actions service hosts, `registries_for(repo.stack)` in `hosts.py` (node, python, java, go, rust, ruby, dotnet; an unknown stack gets all) and `network.allow_extra` from factory.yml. A host that does not resolve is skipped with a warning; drops are logged and listed by `egress-report` in the run summary but never fail the run (agents probe).
 
 ## 25. `pentest` bundle and `engine-pentest.yml`
 

@@ -41,12 +41,7 @@ permissions:
   max_lines_changed: 800
 
 tools:
-  shell: allowlist                # the repo's build, test and lint commands, plus read-only git and search
-  shell_allow:                    # extra command prefixes, on top of the repo's own commands
-    - python3 -m unittest
-    - pytest
-    - node --test
-    - npm test
+  shell: open                     # any Bash, no prefix list; the agent job has no write token and a locked network (egress-lock)
   network: model-only
 
 checks:

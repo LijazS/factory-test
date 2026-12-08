@@ -2,6 +2,7 @@
 """Which hosts the egress lock lets through (CONTRACTS.md section 24). Pure functions plus a tiny CLI.
 
 Usage: hosts.py hosts <authorization.json>     one host per line (needs CONFIG_JSON for allow_extra)
+       hosts.py agent-hosts <bundle-input.json> one host per line for an agent job that runs Bash (model, registries, GitHub)
        hosts.py ports <authorization.json>     comma-separated ports: 80,443 and any explicit target port
 Env: CONFIG_JSON (factory.yml as JSON), ALLOW_RUNNER_CONTROL (true/false, default true).
 Standard library only.
@@ -24,6 +25,25 @@ RUNNER_CONTROL_HOSTS = [
     "broker.actions.githubusercontent.com",
     "vstoken.actions.githubusercontent.com",
 ]
+# Agent jobs (dev, bugfix, sec-fix run any Bash): the model endpoint, the repo's package registries, and GitHub. github.com is
+# allowed here because the agent job holds no token, and git and the Actions toolkit need it. Wildcards are not possible (the
+# lock works on resolved IPs), so only exact names are listed. A host that is missing shows up in the drops: add it with
+# network.allow_extra in factory.yml.
+AGENT_HOSTS = ["api.anthropic.com", "github.com", "api.github.com", "objects.githubusercontent.com"]
+REGISTRIES = {
+    "node": ["registry.npmjs.org", "registry.yarnpkg.com"],
+    "python": ["pypi.org", "files.pythonhosted.org"],
+    "java": ["repo.maven.apache.org", "repo1.maven.org", "plugins.gradle.org", "services.gradle.org"],
+    "go": ["proxy.golang.org", "sum.golang.org"],
+    "rust": ["crates.io", "static.crates.io", "index.crates.io"],
+    "ruby": ["rubygems.org"],
+    "dotnet": ["api.nuget.org"],
+}
+STACK_ALIASES = {
+    "nodejs": "node", "javascript": "node", "typescript": "node", "js": "node", "ts": "node",
+    "py": "python", "kotlin": "java", "gradle": "java", "maven": "java", "golang": "go",
+    "csharp": "dotnet", "c#": "dotnet", ".net": "dotnet", "cargo": "rust",
+}
 DEFAULT_PORTS = [80, 443]
 # DNS is never allowed while locked (it is a tunnel): the lock writes the resolved hosts to /etc/hosts first, then drops port 53.
 NEVER_PORTS = {53}
@@ -45,6 +65,27 @@ def egress_hosts(authorization, config, runner_control=True):
     return sorted(hosts)
 
 
+def registries_for(stack):
+    """Package registry hosts for a repo stack (node, python, java, go, rust, ruby, dotnet). An unknown or empty stack gets all of them."""
+    key = str(stack or "").strip().lower()
+    key = STACK_ALIASES.get(key, key)
+    if key in REGISTRIES:
+        return list(REGISTRIES[key])
+    return sorted({h for hosts in REGISTRIES.values() for h in hosts})
+
+
+def agent_hosts(input_obj):
+    """Hosts for an agent job: model endpoint, GitHub, the repo stack's registries, models.host for bedrock/vertex, network.allow_extra."""
+    config = (input_obj or {}).get("config") or {}
+    hosts = set(AGENT_HOSTS) | set(RUNNER_CONTROL_HOSTS) | set(registries_for(((input_obj or {}).get("repo") or {}).get("stack")))
+    models = config.get("models") or {}
+    if str(models.get("provider") or "").lower() in ("bedrock", "vertex"):
+        hosts.add(host_of(models.get("host") or ""))   # the provider's endpoint, when the config names it
+    hosts |= {host_of(h) for h in (config.get("network") or {}).get("allow_extra") or []}
+    hosts.discard("")
+    return sorted(hosts)
+
+
 def egress_ports(authorization):
     """80 and 443, plus any explicit port in an authorized target URL (never 53: no DNS, not even to an allowed address)."""
     ports = set(DEFAULT_PORTS)
@@ -59,10 +100,13 @@ def egress_ports(authorization):
 
 
 def main(argv):
-    if len(argv) != 3 or argv[1] not in ("hosts", "ports"):
+    if len(argv) != 3 or argv[1] not in ("hosts", "ports", "agent-hosts"):
         raise SystemExit(__doc__)
     with open(argv[2], encoding="utf-8") as handle:
         authorization = json.load(handle)
+    if argv[1] == "agent-hosts":
+        print("\n".join(agent_hosts(authorization)))
+        return 0
     if argv[1] == "ports":
         print(",".join(str(p) for p in egress_ports(authorization)))
         return 0

@@ -292,10 +292,13 @@ def repo_command_prefixes(input_obj):
 
 
 def allowed_tools(manifest, input_obj):
-    """Return the tool rules the agent may use: file tools always, Bash only when tools.shell is `allowlist`."""
+    """Return the tool rules the agent may use: file tools always; Bash only when tools.shell is `allowlist` (prefix rules)
+    or `open` (plain `Bash`, any command: only for bundles whose agent job has a locked network)."""
     tools = list(FILE_TOOLS)
     declared = manifest.get("tools") or {}
-    if declared.get("shell") == "allowlist":
+    if declared.get("shell") == "open":
+        tools.append("Bash")
+    elif declared.get("shell") == "allowlist":
         prefixes = list(READ_ONLY_SHELL) + repo_command_prefixes(input_obj) + list(declared.get("shell_allow") or [])
         tools += [f"Bash({prefix}:*)" for prefix in dict.fromkeys(prefixes)]
     return tools

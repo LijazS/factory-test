@@ -54,7 +54,7 @@
     "tools": {
       "type": "object",
       "properties": {
-        "shell": { "type": "string" },
+        "shell": { "description": "none, allowlist (read-only commands, the repo's own commands and shell_allow) or open (any Bash; for bundles whose agent job runs with the egress lock).", "type": "string" },
         "shell_allow": {
           "description": "Extra command prefixes the agent may run when shell is allowlist (for example 'python3 -m unittest'). The repo's own build, test and lint commands and read-only git are always allowed.",
           "type": "array",

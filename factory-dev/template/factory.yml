@@ -51,6 +51,9 @@ runners:
 #     use: core/release@1
 #     summarise: false             # true asks for a model summary in the release notes (not built yet: the notes only say so)
 
+# network:                         # agent jobs that run any Bash (dev, bugfix, sec-fix) reach only the model, GitHub and the repo stack's registries
+#   allow_extra: [npm.example.com]   # more hosts they may reach (private registry, docs site); drops are listed in the run summary
+
 # pentest:                         # pen tests (CONTRACTS.md sections 23 to 25): run only with a merged security/pentest-authorization.md
 #   approved_by: OWNER/security      # required: the GitHub team (org/slug) that must approve the authorization file; only this file names it
 #   scope:
