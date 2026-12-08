@@ -28,6 +28,9 @@ on:
       ANTHROPIC_API_KEY:
         description: Model key for the claude-code runtime
         required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        description: Optional. Claude subscription token from `claude setup-token`, used instead of ANTHROPIC_API_KEY (personal testing)
+        required: false
       FACTORY_APP_ID:
         description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
         required: false
@@ -215,6 +218,7 @@ jobs:
         env:
           # The claude-code adapter reads the key from the environment.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           BUNDLE: ${{ needs.plan.outputs.bundle }}
           INPUT_PATH: ${{ runner.temp }}/plan/investigate-input.json
           MODEL: ${{ needs.plan.outputs.model }}

@@ -31,6 +31,9 @@ on:
       ANTHROPIC_API_KEY:
         description: Model key for the qa bundle
         required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        description: Optional. Claude subscription token from `claude setup-token`, used instead of ANTHROPIC_API_KEY (personal testing)
+        required: false
       FACTORY_APP_ID:
         description: Id of the client's factory GitHub App. Required to write the holdout repo.
         required: false
@@ -231,6 +234,7 @@ jobs:
         # Runs the staged engine copy, not the workspace copy. Only the allowlisted environment reaches the agent and the checks.
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           BUNDLE: core/qa@1
           INPUT_PATH: ${{ runner.temp }}/plan/qa-input.json
           WORKSPACE: ${{ github.workspace }}

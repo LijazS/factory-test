@@ -29,6 +29,9 @@ on:
       ANTHROPIC_API_KEY:
         description: Model key. Only its presence is checked; the value is never read here
         required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        description: Optional. Claude subscription token from `claude setup-token`, used instead of ANTHROPIC_API_KEY (personal testing)
+        required: false
       FACTORY_AWS_ROLE_ARN:
         description: Bedrock role for OIDC. Only its presence is checked
         required: false
@@ -83,6 +86,7 @@ jobs:
       HAS_FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID != '' }}
       HAS_FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY != '' }}
       HAS_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+      HAS_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
       HAS_FACTORY_AWS_ROLE_ARN: ${{ secrets.FACTORY_AWS_ROLE_ARN != '' }}
       HAS_FACTORY_APP_CLIENT_ID: ${{ secrets.FACTORY_APP_CLIENT_ID != '' }}
       HAS_FACTORY_APP_CLIENT_SECRET: ${{ secrets.FACTORY_APP_CLIENT_SECRET != '' }}
