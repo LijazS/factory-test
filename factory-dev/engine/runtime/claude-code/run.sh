@@ -78,7 +78,7 @@ else
   fallback_result "The agent finished (exit code $code) without writing result.json."
 fi
 
-# Copy cost, tokens and duration from the CLI's JSON into result.metrics (only the fields that exist).
+# Copy cost, tokens, turns and duration from the CLI's JSON into result.metrics (only the fields that exist).
 add_metrics() {
   [ -f "$OUTPUT_DIR/claude.json" ] && [ -f "$OUTPUT_DIR/result.json" ] || return 0
   python3 - "$OUTPUT_DIR/claude.json" "$OUTPUT_DIR/result.json" <<'PY' || true
@@ -96,6 +96,9 @@ found = {
     "cost_usd": cli.get("total_cost_usd"),
     "input_tokens": usage.get("input_tokens"),
     "output_tokens": usage.get("output_tokens"),
+    "cache_read_tokens": usage.get("cache_read_input_tokens"),
+    "cache_creation_tokens": usage.get("cache_creation_input_tokens"),
+    "turns": cli.get("num_turns"),
     "duration_s": cli["duration_ms"] / 1000 if isinstance(cli.get("duration_ms"), (int, float)) else None,
 }
 found = {k: v for k, v in found.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}

@@ -16,6 +16,7 @@ agents:
   - agents/slice-implementer.md
   - agents/test-writer.md
   - agents/self-reviewer.md
+  - agents/code-explorer.md       # runs on models.explore (default haiku): the runner sets its model
 
 skills:
   - skills/vertical-slices
@@ -27,7 +28,7 @@ inputs:
   optional: [review_comments]
 
 outputs:
-  produces: [outputs, questions]  # outputs.slug, outputs.pr_body, outputs.slices_done
+  produces: [outputs, questions]  # outputs.slug, outputs.pr_body, outputs.slices_done, outputs.tests
 
 permissions:
   repos: target
@@ -47,6 +48,7 @@ tools:
 checks:
   - repo_commands
   - slop_guard
+  - test_proof                    # the new tests fail on the base and pass with the change (outputs.tests)
 
 tests:
   - tests/good

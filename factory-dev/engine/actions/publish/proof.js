@@ -22,6 +22,19 @@ function checksOf(result) {
   });
 }
 
+// result.outputs.tests.criteria -> [{criterion, tests, passed}]. passed is the outcome of the test_proof check, which runs the
+// recorded tests on the base (they must fail) and on the head (they must pass); a result without the check counts as not passed.
+function criteriaOf(result) {
+  const tests = result && result.outputs && result.outputs.tests;
+  const list = tests && Array.isArray(tests.criteria) ? tests.criteria : [];
+  const check = checksOf(result).find((c) => c.name === 'test_proof');
+  return list.filter((e) => e && typeof e.criterion === 'string' && Array.isArray(e.tests)).slice(0, 30).map((e) => ({
+    criterion: clean(e.criterion, 160),
+    tests: e.tests.filter((t) => typeof t === 'string').slice(0, 5).map((t) => clean(t, 80)).filter(Boolean),
+    passed: !!check && check.passed,
+  }));
+}
+
 // {passed, total} for the status meta and the board chip.
 function countChecks(result) {
   const checks = checksOf(result);
@@ -39,6 +52,12 @@ function proofBlock({ result, runUrl, receipt, receiptUrl }) {
   lines.push(checks.length ? `${passed} of ${checks.length} checks passed.` : 'No automated checks were recorded for this change.');
   lines.push('');
   for (const c of checks) lines.push(`- \`${c.name}\`: **${c.passed ? 'passed' : 'FAILED'}**${c.summary ? `. ${c.summary}` : ''}`);
+  const criteria = criteriaOf(result);
+  if (criteria.length) {
+    lines.push('', 'Criteria and the tests that prove them (fail on the base, pass on the head):', '');
+    for (const e of criteria) lines.push(`- ${e.criterion} -> ${e.tests.map((t) => `\`${t}\``).join(', ') || 'no test named'}: **${e.passed ? 'passed' : 'FAILED'}**`);
+    lines.push('');
+  }
   if (runUrl) lines.push(`- Run: [workflow run](${runUrl})`);
   if (receipt) lines.push(`- Receipt: ${receiptUrl ? `[${receipt}](${receiptUrl})` : `\`${receipt}\``} (branch factory-data)`);
   lines.push(END);
@@ -96,4 +115,4 @@ async function appendToPr({ github, owner, repo, pull_number, key, line }) {
   return false;
 }
 
-module.exports = { START, END, clean, checksOf, countChecks, receiptPath, proofBlock, withProof, appendProofLine, extractProof, appendToPr };
+module.exports = { START, END, clean, checksOf, criteriaOf, countChecks, receiptPath, proofBlock, withProof, appendProofLine, extractProof, appendToPr };

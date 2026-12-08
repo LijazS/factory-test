@@ -185,10 +185,45 @@ def _inside(base, rel):
     return path
 
 
-def prepare_run(manifest, input_obj, bundle_dir, run_dir, model=""):
+MAP_MAX_BYTES = 6000
+MAP_DEPTH = 3
+CONTEXT_FILES = ("AGENTS.md", "CLAUDE.md")
+CONTEXT_MAX_BYTES = 2000
+
+
+def repo_map(workspace):
+    """A short map of the workspace for the agent: the tracked folders to depth 3 with file counts (at most
+    MAP_MAX_BYTES), then the first CONTEXT_MAX_BYTES of the repo's AGENTS.md / CLAUDE.md when present."""
+    proc = subprocess.run(["git", "-C", str(workspace), "ls-files", "-z"], capture_output=True, text=True)
+    files = [f for f in proc.stdout.split("\0") if f] if proc.returncode == 0 else []
+    counts, top = {}, []
+    for path in files:
+        parts = path.split("/")
+        if len(parts) == 1:
+            top.append(path)
+        for depth in range(1, min(len(parts), MAP_DEPTH + 1)):
+            key = "/".join(parts[:depth]) + "/"
+            counts[key] = counts.get(key, 0) + 1
+    lines = [f"# Repo map ({len(files)} tracked files, folders to depth {MAP_DEPTH})", ""]
+    lines += [f"{'  ' * (key.count('/') - 1)}{key} ({n})" for key, n in sorted(counts.items())]
+    lines += ["", "Top-level files: " + (", ".join(sorted(top)[:40]) or "none")]
+    text = "\n".join(lines)
+    if len(text.encode("utf-8")) > MAP_MAX_BYTES:
+        text = text.encode("utf-8")[:MAP_MAX_BYTES].decode("utf-8", "ignore").rsplit("\n", 1)[0] + "\n... (map cut at 6 KB)"
+    for name in CONTEXT_FILES:
+        try:
+            note = (Path(workspace) / name).read_text(encoding="utf-8", errors="replace")[:CONTEXT_MAX_BYTES]
+        except OSError:
+            continue
+        text += f"\n\n# {name} of the repo (first {CONTEXT_MAX_BYTES} characters)\n\n{note}"
+    return text + "\n"
+
+
+def prepare_run(manifest, input_obj, bundle_dir, run_dir, model="", workspace=None):
     """Create a fresh run dir with input.json, rendered prompt.md and out/. Return the paths.
 
-    input.json `bundle` also names the runtime adapter and model, so a workflow can write the receipt (CONTRACTS section 14)."""
+    input.json `bundle` also names the runtime adapter and model, so a workflow can write the receipt (CONTRACTS section 14).
+    A prompt that uses {{repo_map}} gets the path of repo-map.md in the run dir (made from `workspace`)."""
     run_dir = Path(os.path.abspath(run_dir))
     if run_dir.exists():
         shutil.rmtree(run_dir)
@@ -199,16 +234,21 @@ def prepare_run(manifest, input_obj, bundle_dir, run_dir, model=""):
     full_input["stage"] = manifest["stage"]
     full_input["bundle"] = {"name": manifest["name"], "version": manifest["version"],
                             "runtime": manifest["runtime"]["agent"], "model": model or ""}
-    input_file = run_dir / "input.json"
-    input_file.write_text(json.dumps(full_input, indent=2), encoding="utf-8")
-
-    prompt = ""
+    template = ""
     if manifest.get("prompt"):
         template_path = _inside(bundle_dir, manifest["prompt"])
         try:
             template = template_path.read_text(encoding="utf-8")
         except OSError as exc:
             raise FactoryError(f"Cannot read prompt {manifest['prompt']}: {exc}")
+    if workspace and "{{repo_map}}" in template:
+        (run_dir / "repo-map.md").write_text(repo_map(workspace), encoding="utf-8")
+        full_input["repo_map"] = str(run_dir / "repo-map.md")
+    input_file = run_dir / "input.json"
+    input_file.write_text(json.dumps(full_input, indent=2), encoding="utf-8")
+
+    prompt = ""
+    if manifest.get("prompt"):
         prompt = render_prompt(template, full_input) + PROMPT_FOOTER.format(out_dir=out_dir, result_file=out_dir / "result.json")
     prompt_file = run_dir / "prompt.md"
     prompt_file.write_text(prompt, encoding="utf-8")
@@ -245,8 +285,29 @@ def wipe_project_agent_config(workspace):
     return removed
 
 
-def copy_agents_and_skills(manifest, bundle_dir, workspace):
-    """Copy listed agents and skills into <workspace>/.claude/. Return the copied relative paths."""
+MODEL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
+
+
+def explorer_model(input_obj):
+    """The model for subagents whose file name contains `explorer`: factory.yml models.explore, default haiku."""
+    models = (input_obj.get("config") or {}).get("models") if isinstance(input_obj.get("config"), dict) else None
+    picked = models.get("explore") if isinstance(models, dict) else None
+    return picked if isinstance(picked, str) and MODEL_NAME.match(picked) else "haiku"
+
+
+def with_model(text, model):
+    """Set `model:` in the front matter of an agent file (replacing a line that is there)."""
+    if not text.startswith("---\n") or "\n---" not in text[4:]:
+        return text
+    end = text.index("\n---", 4)
+    front = [line for line in text[4:end].split("\n") if not line.startswith("model:")]
+    return "---\n" + "\n".join(front + [f"model: {model}"]) + text[end:]
+
+
+def copy_agents_and_skills(manifest, bundle_dir, workspace, input_obj=None):
+    """Copy listed agents and skills into <workspace>/.claude/. Return the copied relative paths.
+
+    An agent file named *explorer* runs on the explore model (explorer_model), which is cheaper than the main one."""
     claude = Path(workspace) / ".claude"
     copied = []
     for rel in manifest.get("agents") or []:
@@ -255,7 +316,10 @@ def copy_agents_and_skills(manifest, bundle_dir, workspace):
             raise FactoryError(f"Agent file {rel} not found in the bundle")
         dest = claude / "agents" / src.name
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src, dest)
+        if "explorer" in src.name:
+            dest.write_text(with_model(src.read_text(encoding="utf-8"), explorer_model(input_obj or {})), encoding="utf-8")
+        else:
+            shutil.copyfile(src, dest)
         copied.append(f".claude/agents/{src.name}")
     for rel in manifest.get("skills") or []:
         src = _inside(bundle_dir, rel)
@@ -306,6 +370,23 @@ def allowed_tools(manifest, input_obj):
 
 # ---- adapter and result -----------------------------------------------------
 
+TIER_TURNS = {1: 25, 2: 60}   # max turns by the work item's tier label; factory.yml models.max_turns {"1": n, "2": n} replaces them
+
+
+def max_turns(manifest, input_obj):
+    """The turn limit for the adapter: the bundle's own, lowered to the tier's limit (tier:1 25, tier:2 60)."""
+    own = manifest["runtime"].get("max_turns", 30)
+    labels = (input_obj.get("work_item") or {}).get("labels") if isinstance(input_obj.get("work_item"), dict) else None
+    tier = next((int(l[5:]) for l in labels or [] if isinstance(l, str) and re.fullmatch(r"tier:[0-9]", l)), None)
+    config = input_obj.get("config") if isinstance(input_obj.get("config"), dict) else {}
+    models = config.get("models") if isinstance(config.get("models"), dict) else {}
+    override = models.get("max_turns") if isinstance(models.get("max_turns"), dict) else {}
+    picked = override.get(str(tier))
+    if isinstance(picked, int) and not isinstance(picked, bool) and picked > 0:
+        return picked
+    return min(own, TIER_TURNS[tier]) if tier in TIER_TURNS else own
+
+
 def run_adapter(manifest, bundle_dir, workspace, paths, engine_path, model="", input_obj=None):
     """Run runtime/<agent>/run.sh. The exit code is informational; return it."""
     runtime = manifest["runtime"]
@@ -320,7 +401,7 @@ def run_adapter(manifest, bundle_dir, workspace, paths, engine_path, model="", i
         "INPUT_JSON": str(paths["input_file"]),
         "OUTPUT_DIR": str(paths["out_dir"]),
         "PROMPT_FILE": str(paths["prompt_file"]),
-        "MAX_TURNS": str(runtime.get("max_turns", 30)),
+        "MAX_TURNS": str(max_turns(manifest, input_obj or {})),
         "TIMEOUT_MINUTES": str(minutes),
         "MODEL": model or "",
         "ALLOWED_TOOLS": "\n".join(allowed_tools(manifest, input_obj or {})),   # one rule per line
@@ -543,13 +624,13 @@ def _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir, ove
     check_inputs(manifest, input_obj)
     manifest, model = apply_overrides(manifest, input_obj, model)
 
-    paths = prepare_run(manifest, input_obj, bundle_dir, run_dir, model)
+    paths = prepare_run(manifest, input_obj, bundle_dir, run_dir, model, workspace)
     # Script bundles run no agent. For the others, drop the repo's own agent config first, then copy in the bundle's.
     if manifest["runtime"]["agent"] != "script":
         removed = wipe_project_agent_config(workspace)
         if removed:
             print("removed from the workspace before the agent ran: " + ", ".join(removed))
-    copy_agents_and_skills(manifest, bundle_dir, workspace)
+    copy_agents_and_skills(manifest, bundle_dir, workspace, input_obj)
     permissions = with_policy_denies(manifest.get("permissions") or {}, input_obj)
     before = workspace_changes(workspace) if _has_limits(permissions) else {}
 

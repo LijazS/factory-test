@@ -55,6 +55,9 @@
       "properties": {
         "input_tokens": { "type": "number", "minimum": 0 },
         "output_tokens": { "type": "number", "minimum": 0 },
+        "cache_read_tokens": { "type": "number", "minimum": 0 },
+        "cache_creation_tokens": { "type": "number", "minimum": 0 },
+        "turns": { "type": "number", "minimum": 0 },
         "cost_usd": { "type": "number", "minimum": 0 },
         "duration_s": { "type": "number", "minimum": 0 }
       }

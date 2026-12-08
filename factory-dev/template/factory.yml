@@ -82,4 +82,6 @@ models:
   # Who reviews the builder's pull requests (engine-review). Use a different vendor than the builder, so one
   # model's blind spots are not shared. Runtimes available today: claude-code (needs ANTHROPIC_API_KEY).
   review: { runtime: claude-code, model: "" }   # empty model = the CLI default
+  # explore: haiku                  # model of the explorer subagents (default haiku)
+  # max_turns: { "1": 25, "2": 60 }   # turn limit by tier label (these are the defaults)
   # investigate: { runtime: claude-code, model: "" }   # optional: the read-only incident analysis (/factory investigate, label incident)

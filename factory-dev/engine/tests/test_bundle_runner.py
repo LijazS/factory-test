@@ -214,6 +214,73 @@ class InputsAndPromptTest(RunnerTestCase):
         self.assertEqual((self.workspace / ".claude/skills/s1/SKILL.md").read_text(), "skill")
 
 
+class TokenBudgetTest(RunnerTestCase):
+    """B10: turn limits by tier, the explorer's model, and the repo map."""
+
+    def test_max_turns_by_tier(self):
+        man = manifest(runtime={"agent": "claude-code", "max_turns": 80})
+        item = lambda *labels: {"work_item": {"labels": list(labels)}}  # noqa: E731
+        self.assertEqual(runner.max_turns(man, item("tier:1")), 25)
+        self.assertEqual(runner.max_turns(man, item("tier:2")), 60)
+        self.assertEqual(runner.max_turns(man, item("tier:3")), 80)
+        self.assertEqual(runner.max_turns(man, {}), 80)
+        self.assertEqual(runner.max_turns(manifest(runtime={"agent": "fake", "max_turns": 10}), item("tier:2")), 10)
+        config = {"models": {"max_turns": {"1": 30}}}
+        self.assertEqual(runner.max_turns(man, dict(item("tier:1"), config=config)), 30)
+        self.assertEqual(runner.max_turns(man, dict(item("tier:2"), config=config)), 60)
+        self.assertEqual(runner.max_turns(man, dict(item("tier:1"), config={"models": {"max_turns": {"1": "x"}}})), 25)
+
+    def test_explorer_agent_gets_the_explore_model(self):
+        folder = write_bundle(self.tmp / "b", manifest())
+        (folder / "agents").mkdir()
+        agent = "---\nname: x-explorer\nmodel: opus\ntools: Read\n---\n\nBody\n"
+        (folder / "agents" / "x-explorer.md").write_text(agent)
+        (folder / "agents" / "worker.md").write_text(agent)
+        man = manifest(agents=["agents/x-explorer.md", "agents/worker.md"])
+        runner.copy_agents_and_skills(man, folder, self.workspace)
+        text = (self.workspace / ".claude/agents/x-explorer.md").read_text()
+        self.assertEqual(text, "---\nname: x-explorer\ntools: Read\nmodel: haiku\n---\n\nBody\n")
+        self.assertEqual((self.workspace / ".claude/agents/worker.md").read_text(), agent)
+        runner.copy_agents_and_skills(man, folder, self.workspace, {"config": {"models": {"explore": "sonnet"}}})
+        self.assertIn("model: sonnet", (self.workspace / ".claude/agents/x-explorer.md").read_text())
+        runner.copy_agents_and_skills(man, folder, self.workspace, {"config": {"models": {"explore": "bad name; rm"}}})
+        self.assertIn("model: haiku", (self.workspace / ".claude/agents/x-explorer.md").read_text())
+
+    def test_repo_map_counts_folders_and_adds_the_repo_notes(self):
+        for rel in ("src/api/v1/deep/a.py", "src/api/b.py", "src/c.py", "docs/d.md"):
+            (self.workspace / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.workspace / rel).write_text("x\n")
+        (self.workspace / "AGENTS.md").write_text("Rule one.\n" + "y" * 5000)
+        git(self.workspace, "add", "-A")
+        text = runner.repo_map(self.workspace)
+        self.assertIn("src/ (3)", text)
+        self.assertIn("  src/api/ (2)", text)
+        self.assertIn("    src/api/v1/ (1)", text)
+        self.assertNotIn("deep/", text)
+        self.assertIn("Top-level files: AGENTS.md, README.md", text)
+        self.assertIn("Rule one.", text)
+        self.assertLess(len(text), 6000 + 2000 + 300)
+
+    def test_repo_map_is_cut_at_6_kb(self):
+        for i in range(400):
+            (self.workspace / f"folder-number-{i:04d}").mkdir()
+            (self.workspace / f"folder-number-{i:04d}" / "f.txt").write_text("x")
+        git(self.workspace, "add", "-A")
+        text = runner.repo_map(self.workspace)
+        self.assertLessEqual(len(text.encode()), 6100)
+        self.assertIn("map cut at 6 KB", text)
+
+    def test_prompt_with_repo_map_gets_the_file(self):
+        man = manifest()
+        folder = write_bundle(self.tmp / "b", man, prompt="Map: {{repo_map}}\n")
+        paths = runner.prepare_run(man, {"work_item": {}}, folder, self.tmp / "run", "", self.workspace)
+        self.assertIn("Repo map", (paths["run_dir"] / "repo-map.md").read_text())
+        self.assertIn(str(paths["run_dir"] / "repo-map.md"), paths["prompt_file"].read_text())
+        plain = write_bundle(self.tmp / "b2", man)
+        again = runner.prepare_run(man, {"work_item": {}}, plain, self.tmp / "run2", "", self.workspace)
+        self.assertFalse((again["run_dir"] / "repo-map.md").exists())
+
+
 class AdapterFlowTest(RunnerTestCase):
     def test_fake_adapter_success(self):
         self.engine_bundle(manifest())
@@ -574,7 +641,8 @@ class ClaudeMetricsTest(RunnerTestCase):
         self.use_fake_claude(json.dumps(cli))
         result = self.run_bundle()
         self.assertEqual(result["status"], "success")
-        self.assertEqual(result["metrics"], {"cost_usd": 0.42, "duration_s": 12.5, "input_tokens": 100, "output_tokens": 50})
+        self.assertEqual(result["metrics"], {"cost_usd": 0.42, "duration_s": 12.5, "input_tokens": 100, "output_tokens": 50,
+                                            "cache_read_tokens": 7, "turns": 3})
         self.assertEqual(runner._schema_errors(result, RESULT_SCHEMA), [])
 
     def test_only_existing_fields_and_agent_metrics_kept(self):

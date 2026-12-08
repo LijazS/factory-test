@@ -7,6 +7,26 @@
     "pr_body": "## What changed\nAdded `slugify` to `app.py`.\n\n## How it was tested\n`python3 -m unittest discover`: 2 tests pass.\n\n## Slices covered\n- 1: Slugify helper\n",
     "slices_done": [
       1
-    ]
+    ],
+    "tests": {
+      "files": [
+        "test_app.py"
+      ],
+      "command": "python3 -m unittest test_app",
+      "criteria": [
+        {
+          "criterion": "Joins words with dashes",
+          "tests": [
+            "test_joins_words_with_dashes"
+          ]
+        },
+        {
+          "criterion": "Empty text gives empty slug",
+          "tests": [
+            "test_empty_text"
+          ]
+        }
+      ]
+    }
   }
 }

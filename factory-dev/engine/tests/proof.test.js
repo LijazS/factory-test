@@ -133,3 +133,20 @@ test('appendToPr tries again when a write was lost, and gives up after 3 attempt
   never.github.rest.pulls.update = async () => ({});
   assert.strictEqual(await proof.appendToPr({ github: never.github, owner: 'o', repo: 'r', pull_number: 5, key: 'verify', line: 'ok' }), false);
 });
+
+test('proofBlock lists criterion -> tests -> outcome from outputs.tests, using the test_proof check', () => {
+  const outputs = { tests: { files: ['t.py'], command: 'x', criteria: [
+    { criterion: 'Joins words <b>', tests: ['test_joins', 'test_empty'] },
+    { criterion: 'No tests', tests: [] },
+    { nope: 1 },
+  ] } };
+  const ok = { status: 'success', outputs, checks: [{ name: 'test_proof', passed: true, summary: 's' }] };
+  const block = proof.proofBlock({ result: ok });
+  assert.match(block, /- Joins words b -> `test_joins`, `test_empty`: \*\*passed\*\*/);
+  assert.match(block, /- No tests -> no test named: \*\*passed\*\*/);
+  assert.strictEqual(proof.criteriaOf(ok).length, 2);
+  const bad = proof.proofBlock({ result: { ...ok, checks: [{ name: 'test_proof', passed: false }] } });
+  assert.match(bad, /\*\*FAILED\*\*/);
+  assert.strictEqual(proof.criteriaOf({ status: 'success', outputs }) [0].passed, false);
+  assert.ok(!proof.proofBlock({ result: RESULT }).includes('Criteria and the tests'));
+});

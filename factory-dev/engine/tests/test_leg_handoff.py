@@ -217,6 +217,62 @@ class LimitTests(Base):
         self.assertIn("status<<", (self.root / "gh-out").read_text())
 
 
+class SpecFileTests(Base):
+    """B7: a build or fix patch may change only the `status` values of slices.json; spec.md never."""
+    SLICES = [{"id": 1, "title": "Model", "depends_on": []}, {"id": 2, "title": "Apply", "depends_on": [1], "status": "todo"}]
+
+    def setUp(self):
+        super().setUp()
+        folder = self.agent / "specs" / "0001-coupons"
+        folder.mkdir(parents=True)
+        (folder / "spec.md").write_text("# Spec\n")
+        (folder / "slices.json").write_text(json.dumps(self.SLICES, indent=2))
+        git(self.agent, "add", "-A")
+        git(self.agent, "commit", "-q", "-m", "spec")
+        self.parent = git(self.agent, "rev-parse", "HEAD")
+        git(self.clean, "pull", "-q")
+        self.folder = folder
+
+    def write_slices(self, slices):
+        (self.folder / "slices.json").write_text(json.dumps(slices, indent=2))
+        self.export()
+
+    def test_flipping_status_is_allowed(self):
+        self.write_slices([dict(self.SLICES[0], status="done"), dict(self.SLICES[1], status="done")])
+        self.assertEqual(self.apply(), [])
+
+    def test_other_changes_to_slices_are_refused(self):
+        for bad in ([dict(self.SLICES[0], title="Other"), self.SLICES[1]],      # a field changed
+                    [dict(self.SLICES[0], extra=1), self.SLICES[1]],            # a field added
+                    [self.SLICES[0]],                                           # a slice removed
+                    [self.SLICES[1], self.SLICES[0]],                           # reordered
+                    [dict(self.SLICES[0], status="finished"), self.SLICES[1]]): # a status that does not exist
+            self.write_slices(bad)
+            problems = self.apply()
+            self.assertTrue(any("more than the slices' status" in p for p in problems), (bad, problems))
+            git(self.clean, "reset", "-q", "--hard")
+
+    def test_spec_md_must_not_change(self):
+        (self.folder / "spec.md").write_text("# Spec\nchanged\n")
+        self.export()
+        self.assertTrue(any("spec.md must not change" in p for p in self.apply()))
+
+    def test_deleted_or_new_slices_file_is_refused(self):
+        (self.folder / "slices.json").unlink()
+        self.export()
+        self.assertTrue(any("slices.json" in p for p in self.apply()))
+
+    def test_only_build_and_fix_bundles_are_checked(self):
+        (self.folder / "spec.md").write_text("# Spec\nchanged\n")
+        self.export(BUNDLE="core/spec@1")
+        self.assertEqual(self.apply(bundle="core/spec@1"), [])
+
+    def test_a_bugfix_patch_is_checked_too(self):
+        (self.folder / "spec.md").write_text("# Spec\nchanged\n")
+        self.export(BUNDLE="core/bugfix@1")
+        self.assertTrue(self.apply(bundle="core/bugfix@1"))
+
+
 class HostilePatchTests(Base):
     def put_patch(self, text):
         self.leg.mkdir(parents=True, exist_ok=True)

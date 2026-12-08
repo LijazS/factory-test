@@ -35,7 +35,7 @@ description: Implements an approved spec as vertical slices with tests.
 runtime:
   agent: claude-code             # runtime adapter
   model_role: worker             # planner | worker (mapped to factory.yml models roles)
-  max_turns: 80
+  max_turns: 80                  # lowered by tier: tier:1 25, tier:2 60 (factory.yml models.max_turns {"1": n, "2": n} replaces them)
   timeout_minutes: 45
 
 inputs:

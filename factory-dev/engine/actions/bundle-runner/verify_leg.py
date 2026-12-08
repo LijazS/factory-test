@@ -139,6 +139,39 @@ def _git(workspace, *args, check=True):
     return proc
 
 
+SPEC_FILE_RE = re.compile(r"^specs/(?:.+/)?(spec\.md|slices\.json)$")
+STATUS_VALUES = ("todo", "done")
+
+
+def _blob(workspace, ref):
+    proc = _git(workspace, "show", ref, check=False)
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def spec_problems(workspace):
+    """Problems with the spec files in the staged change (build and fix legs): spec.md must not change at all, and a
+    specs/**/slices.json may change only its `status` values (todo or done). The same slices, in the same order."""
+    names = _git(workspace, "diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD").stdout.split("\0")
+    problems = []
+    for name in sorted(n for n in names if SPEC_FILE_RE.match(n)):
+        if name.endswith("spec.md"):
+            problems.append(f"{name} must not change in a build or a fix")
+            continue
+        old, new = _blob(workspace, f"HEAD:{name}"), _blob(workspace, f":{name}")
+        try:
+            old_list, new_list = json.loads(old), json.loads(new)
+        except (TypeError, ValueError):
+            problems.append(f"{name} was added, deleted or is not valid JSON; only its status values may change")
+            continue
+        same = (isinstance(old_list, list) and isinstance(new_list, list) and len(old_list) == len(new_list)
+                and all(isinstance(a, dict) and isinstance(b, dict)
+                        and {k: v for k, v in a.items() if k != "status"} == {k: v for k, v in b.items() if k != "status"}
+                        and b.get("status", "todo") in STATUS_VALUES for a, b in zip(old_list, new_list)))
+        if not same:
+            problems.append(f"{name} changed more than the slices' status (todo or done)")
+    return problems
+
+
 def apply_leg(workspace, patch_path, parent_sha, bundle_ref, overrides_path, engine_path, config):
     """Apply the patch on a clean checkout and enforce the limits. Return a list of problems (empty means all is well).
 
@@ -169,7 +202,10 @@ def apply_leg(workspace, patch_path, parent_sha, bundle_ref, overrides_path, eng
         bundle_dir = runner.resolve_bundle(bundle_ref, overrides_path, engine_path)
         manifest = runner.load_manifest(bundle_dir)
         permissions = runner.with_policy_denies(manifest.get("permissions") or {}, {"config": config})
-        return runner.enforce_permissions(permissions, workspace)
+        problems = runner.enforce_permissions(permissions, workspace)
+        if manifest.get("stage") in ("build", "fix"):
+            problems += spec_problems(workspace)
+        return problems
     except runner.FactoryError as exc:
         return [str(exc)]
 

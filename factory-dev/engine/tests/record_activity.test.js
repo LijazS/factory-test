@@ -55,15 +55,18 @@ test('receiptPath and buildReceipt', () => {
     issue: 12,
     runUrl: 'https://x/run/1',
     createdAt: TS,
-    fields: { repo: 'o/r', pr: 9, bundle: 'dev', bundle_version: '1.0.0', runtime: 'claude-code', model: 'm', cost_usd: 0.42, duration_s: 61,
+    fields: { repo: 'o/r', pr: 9, bundle: 'dev', bundle_version: '1.0.0', runtime: 'claude-code', model: 'm', cost_usd: 0.42, duration_s: 61, input_tokens: 1200, output_tokens: 300, cache_read_tokens: 9000, turns: 14,
       checks: [{ name: 'repo_commands', passed: true, detail: 'long text' }, { name: 'slop_guard', passed: 'yes' }, 'junk'], parent_sha: 'p', head_sha: 'h', extra: 'dropped' },
   });
-  assert.deepStrictEqual(Object.keys(receipt), ['issue', 'repo', 'pr', 'bundle', 'bundle_version', 'runtime', 'model', 'cost_usd', 'duration_s', 'checks', 'parent_sha', 'head_sha', 'run_url', 'created_at']);
+  assert.deepStrictEqual(Object.keys(receipt), ['issue', 'repo', 'pr', 'bundle', 'bundle_version', 'runtime', 'model', 'cost_usd', 'duration_s', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'turns', 'checks', 'parent_sha', 'head_sha', 'run_url', 'created_at']);
   assert.deepStrictEqual(receipt.checks, [{ name: 'repo_commands', passed: true }, { name: 'slop_guard', passed: false }]);
   assert.strictEqual(receipt.cost_usd, 0.42);
+  assert.strictEqual(receipt.turns, 14);
+  assert.strictEqual(receipt.input_tokens, 1200);
   const empty = a.buildReceipt({ issue: 3, runUrl: '', createdAt: TS, fields: {} });
   assert.strictEqual(empty.pr, null);
   assert.strictEqual(empty.cost_usd, null);
+  assert.strictEqual(empty.turns, null);
   assert.deepStrictEqual(empty.checks, []);
 });
 

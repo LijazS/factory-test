@@ -108,7 +108,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(set(manifest["inputs"]["required"]),
                          {"work_item", "config", "app", "repo", "spec_dir", "slices", "mode"})
         self.assertEqual(manifest["inputs"]["optional"], ["review_comments"])
-        self.assertEqual(manifest["checks"], ["repo_commands", "slop_guard"])
+        self.assertEqual(manifest["checks"], ["repo_commands", "slop_guard", "test_proof"])
         text = (BUNDLES / "dev" / "prompt.md").read_text()
         for key in ("work_item", "app", "repo", "spec_dir", "slices", "mode", "review_comments"):
             self.assertIn("{{" + key + "}}", text)
@@ -127,7 +127,7 @@ class ManifestTests(unittest.TestCase):
             self.assertIn(words, text)
 
     def test_shared_checks_are_identical_copies(self):
-        for name in ("repo_commands.py", "slop_guard.py"):
+        for name in ("repo_commands.py", "slop_guard.py", "base_head.py"):
             self.assertEqual((BUNDLES / "dev" / "checks" / name).read_text(),
                              (BUNDLES / "bugfix" / "checks" / name).read_text(), name)
 
@@ -207,6 +207,16 @@ class SlopGuardWrapperTests(TmpTestCase):
     def test_passing_rules(self):
         code, _ = run_script(self.tree("pass\n"), {"WORKSPACE": str(self.tmp)}, self.tmp)
         self.assertEqual(code, 0)
+
+
+def base_head():
+    """The shared module repro_check and test_proof import; tests patch its run_command."""
+    sys.path.insert(0, str(BUNDLES / "bugfix" / "checks"))
+    try:
+        import base_head as module
+    finally:
+        sys.path.pop(0)
+    return module
 
 
 class ReproCheckTests(TmpTestCase):
@@ -339,7 +349,7 @@ class ReproCheckTests(TmpTestCase):
                 raise subprocess.TimeoutExpired(command, 1)
             return 0, ""
 
-        with mock.patch.dict(os.environ, self.env()), mock.patch.object(module, "run_command", flaky):
+        with mock.patch.dict(os.environ, self.env()), mock.patch.object(base_head(), "run_command", flaky):
             code = module.main()
         self.assertEqual(code, 1)
         self.assertEqual(len(calls), 2)
@@ -363,10 +373,73 @@ class ReproCheckTests(TmpTestCase):
                 write(workspace, "calc.py", "# meddled\n")
             return (0, "") if len(calls) == 1 else (1, "")
 
-        with mock.patch.dict(os.environ, self.env()), mock.patch.object(module, "run_command", meddling):
+        with mock.patch.dict(os.environ, self.env()), mock.patch.object(base_head(), "run_command", meddling):
             code = module.main()
         self.assertEqual(code, 1)
         self.assertIn("factory-repro-check", self.stashes())
+
+
+class TestProofTests(TmpTestCase):
+    """B8: the dev bundle's new tests fail on the base and pass with the change."""
+    script = BUNDLES / "dev" / "checks" / "test_proof.py"
+    CRITERIA = [{"criterion": "Average of a list", "tests": ["test_average"]}]
+
+    def setUp(self):
+        super().setUp()
+        self.ws = make_repo(self.tmp / "ws", {"calc.py": BUGGY, "README.md": "x\n"})
+        write(self.ws, "calc.py", FIXED)
+        write(self.ws, "test_calc.py", REPRO_TEST)
+
+    def run_check(self, tests=None, labels=("type:feature",), status="success"):
+        tests = {"files": ["test_calc.py"], "command": "python3 -m unittest test_calc", "criteria": self.CRITERIA} if tests is None else tests
+        (self.tmp / "result.json").write_text(json.dumps({"status": status, "summary": "s", "outputs": {"tests": tests}}))
+        (self.tmp / "input.json").write_text(json.dumps({"work_item": {"labels": list(labels)}}))
+        return run_script(self.script, {"WORKSPACE": str(self.ws), "RESULT_PATH": str(self.tmp / "result.json"),
+                                        "INPUT_JSON": str(self.tmp / "input.json")}, self.ws)
+
+    def test_tests_that_fail_on_the_base_and_pass_on_the_head(self):
+        code, out = self.run_check()
+        self.assertEqual(code, 0, out)
+        self.assertIn("PROOF: 1 criteria covered; tests in test_calc.py fail on the base", out.strip().splitlines()[-1])
+        self.assertEqual((self.ws / "calc.py").read_text(), FIXED)
+
+    def test_tests_that_fail_with_the_change_are_rejected(self):
+        write(self.ws, "calc.py", BUGGY)
+        write(self.ws, "other.py", "x = 1\n")  # some non-test change, so there is something to stash
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("does not pass with the fix", out)  # the buggy code fails its own test
+
+    def test_tests_that_pass_without_the_change_are_rejected(self):
+        write(self.ws, "calc.py", BUGGY)
+        write(self.ws, "other.py", "x = 1\n")
+        write(self.ws, "test_calc.py", "import unittest\n\nclass T(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n")
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("does not fail without the fix", out)
+        self.assertTrue((self.ws / "other.py").is_file())
+
+    def test_missing_tests_or_criteria_need_the_label(self):
+        for tests in ({}, {"files": ["test_calc.py"], "command": "x", "criteria": []}):
+            code, out = self.run_check(tests)
+            self.assertEqual(code, 1, out)
+            self.assertIn("no-test-proof-ok", out)
+        code, out = self.run_check({}, labels=("no-test-proof-ok",))
+        self.assertEqual(code, 0, out)
+
+    def test_bad_criteria_and_command_and_paths(self):
+        base = {"files": ["test_calc.py"], "command": "python3 -m unittest test_calc"}
+        for tests, words in ((dict(base, criteria=[{"criterion": "x", "tests": []}]), "non-empty tests list"),
+                             (dict(base, criteria=["x"]), "non-empty tests list"),
+                             (dict(base, command="", criteria=self.CRITERIA), "command is missing"),
+                             (dict(base, files=["nope.py"], criteria=self.CRITERIA), "does not exist")):
+            code, out = self.run_check(tests)
+            self.assertEqual(code, 1, out)
+            self.assertIn(words, out)
+
+    def test_not_a_success_is_skipped(self):
+        code, out = self.run_check(status="needs_human")
+        self.assertEqual(code, 0, out)
 
 
 class GoldenCaseTests(TmpTestCase):
