@@ -16,13 +16,25 @@ Opus orchestrates → 4 Sonnet adversarial testers (report only) → Opus merges
 |---|---|---|---|
 | A | Feature flow: issue #1 (spec PR #2 → code PR → review → verify → revise → close) + one new feature | running | — |
 | B | Bug fix lane, FACTORY_STOP, sensors (demo-fail.yml) | running | — |
-| C | Dashboard (all routes, New request, XSS, confirms, data, Refresh) | running | — |
+| C | Dashboard (all routes, New request, XSS, confirms, data, Refresh) | done 00:20 | 12 gaps; blocker: New request form fields don't render (views.js replaceChildren array). Created issues #11 #12 #13 |
 | D | Model-free lanes (reconcile, scan, report, evidence, onboard, setup, pages) + prompt injection / forged meta | running | — |
 
 Cleanup to verify at the end: FACTORY_STOP deleted; .github/workflows/demo-fail.yml removed.
 
 ## Findings (merged)
-(none yet)
+### Dashboard (tester C)
+1. BLOCKER New request fields render as "[object HTMLDivElement]" — views.js ~298 replaceChildren(array); test fakes flatten (views.test.js:18, v4.test.js:23).
+2. Merge dialog hides failing checks on drafts; Enter confirms (focus on confirm).
+3. No way to answer needs-human items from the item page (comment / resume / close); PR comments not shown.
+4. Pen test Start enabled without an authorization file.
+5. Narrow window: nav clips, Settings/Engine unreachable.
+6. Runs: 100 rows of skipped runs, no filter/hide-skipped, no issue link.
+7. QA lists spec PRs; slow N+1 requests.
+8. Unknown routes silently show Board; #/item/9999 error names the comments endpoint.
+9. Raw ISO time on item page; "Run: run" link text.
+10. Settings dead end without factory.yml (reads root factory.yml; dogfood config is factory-dev/dogfood/factory.yml); VIEW SPEC on items without spec; Generate spec offered on bugs in fixing.
+11. 404 console noise from optional probes.
+PASS: routes, XSS (all vectors inert), confirm dialogs, data correctness, Refresh.
 
 ## Fixes
 (none yet)
