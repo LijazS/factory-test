@@ -119,4 +119,6 @@ jobs:
           script: |
             const path = require('path');
             const report = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/bundles/report/report.js'));
+            // github-script v7 has no getOctokit in scope: build extra clients from the same Octokit class.
+            const getOctokit = (token) => new github.constructor({ auth: token });
             await report.main({ github, getOctokit, context, core });
