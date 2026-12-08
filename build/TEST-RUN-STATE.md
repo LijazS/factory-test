@@ -67,6 +67,7 @@ Owner said "start the work"; default shell `open` for dev/bugfix/sec-fix accepte
 |---|---|---|
 | Fixer A | A1–A5 open shell + network lock | done 098dd67 + Opus fix 63197d8 (no GitHub hosts, lock failure fails job) |
 | Fixer B-spec | B1–B6, B9 spec bundle + spec_lint | done d000fc7, Opus reviewed OK |
-| Fixer B-build | B7, B8, B10 slice loop, test-first proof, token budget | running |
+| Fixer B-build | B7, B8, B10 slice loop, test-first proof, token budget | done 6333c4e, Opus reviewed; all suites green (Py 24 modules, Node 390+153+12) |
 | Then | B11 spec review (tier 2), C1–C2 evals/report, Opus review, owner push, round-2 testers | pending |
 Resume: check `git log --oneline -10`; re-launch any batch whose commit is missing.
+Next: owner pushes (git pull --rebase personal main; git push personal main), sets repo variable FACTORY_BOT_LOGIN=lijazs-factory[bot]; then real runs to check the network lock, then round-2 testers; B11 + C1–C2 after.
