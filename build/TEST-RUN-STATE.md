@@ -17,7 +17,7 @@ Opus orchestrates → 4 Sonnet adversarial testers (report only) → Opus merges
 | A | Feature flow: issue #1 + #14 | done 00:35 | intake+spec PASS; build FAIL (same as B1: no shell allowlist); later steps untested. #1 and #14 left at building+needs-human |
 | B | Bug fix lane, FACTORY_STOP, sensors (demo-fail.yml) | done 00:30 | bug lane FAIL (no shell allowlist → agent can't run tests); stop PASS; sensors PASS with gaps. Cleanup done (FACTORY_STOP deleted, demo-fail.yml removed). Left #3 needs-human |
 | C | Dashboard (all routes, New request, XSS, confirms, data, Refresh) | done 00:20 | 12 gaps; blocker: New request form fields don't render (views.js replaceChildren array). Created issues #11 #12 #13 |
-| D | Model-free lanes (reconcile, scan, report, evidence, onboard, setup, pages) + prompt injection / forged meta | running | — |
+| D | Model-free lanes + prompt injection / forged meta | done 00:40 | all lanes PASS (onboard blocked by test-fixture secrets); injection/forgery PASS. Left #16 #17 #19 (spec PR #20) |
 
 Cleanup to verify at the end: FACTORY_STOP deleted; .github/workflows/demo-fail.yml removed.
 
@@ -46,5 +46,13 @@ PASS: FACTORY_STOP (reconcile/sensors read-only; others skip), sensor open/no-du
 F1 repo_commands failure has no detail in log/comment. F2 needs_human state confusing (building+needs-human; raw agent prose). F3 spec merged during FACTORY_STOP never resumes. F4 /factory revise on an issue silently ignored. F5 confirm reconcile cron.
 Orchestrator changes: dogfood test command → dashboard tests (check.sh needs Python deps and minutes); blank issues disabled.
 
-## Fixes
-(none yet)
+### Scheduled lanes + security (tester D)
+D1 activity/receipts never written. D2 bot trust = any Bot (should be factory App login). D3 issues opened during STOP never get intake after resume. D4 scanners/onboard flag test fixtures; gitleaks severity medium. D5 onboard ignores config test/stack. D6 spec asks if never_edit may be overridden. D7 evidence double zip; report counts overlay as stage.
+
+## Fixes (round 1, in progress)
+| Fixer | Scope | Status |
+|---|---|---|
+| Dashboard fixer | dashboard items 1–11 | running |
+| Engine fixer | B1–B5, F1–F5, D1–D3 (allowlist, needs-human, sensors, stop visibility, activity, bot trust, resume) | running |
+| Scan/onboard fixer | D4–D7 | running |
+After all three: Opus review → commit → owner pushes → re-test lanes (feature build, bug fix, dashboard New request).
