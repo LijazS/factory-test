@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "week": "2026-W50",
+  "generated_at": "2026-12-08T18:15:40.971Z",
+  "window": {
+    "from": "2026-12-01T18:15:40.971Z",
+    "to": "2026-12-08T18:15:40.971Z"
+  },
+  "metrics": {
+    "spec_acceptance": {
+      "value": 1,
+      "numerator": 1,
+      "denominator": 1,
+      "note": "",
+      "window_days": 7,
+      "previous": null
+    },
+    "pr_merge_rate": {
+      "value": null,
+      "numerator": 0,
+      "denominator": 0,
+      "note": "No factory PR was merged or closed in the last 7 days.",
+      "window_days": 7,
+      "previous": null
+    },
+    "rework_rate": {
+      "value": null,
+      "numerator": 0,
+      "denominator": 0,
+      "note": "No factory PR was merged in the last 7 days.",
+      "window_days": 7,
+      "previous": null
+    },
+    "revert_rate": {
+      "value": null,
+      "numerator": 0,
+      "denominator": 0,
+      "note": "No factory PR was merged in the last 30 days.",
+      "window_days": 30,
+      "previous": null
+    },
+    "median_fix_days": {
+      "value": null,
+      "numerator": 0,
+      "denominator": 0,
+      "note": "There is no findings index on factory-data yet.",
+      "window_days": 7,
+      "previous": null
+    },
+    "slop_per_1000_lines": {
+      "value": null,
+      "numerator": 0,
+      "denominator": 0,
+      "note": "No factory PR was opened in the last 7 days.",
+      "window_days": 7,
+      "previous": null
+    },
+    "cost_per_merged_item": {
+      "value": null,
+      "numerator": 0,
+      "denominator": 0,
+      "note": "No work item was merged in the last 7 days.",
+      "window_days": 7,
+      "previous": null
+    }
+  },
+  "stages": {
+    "building": 1,
+    "fixing": 1,
+    "needs-human": 2
+  },
+  "activity": {}
+}
