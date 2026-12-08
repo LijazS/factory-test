@@ -319,8 +319,10 @@ jobs:
         run: |
           owner="${TARGET%%/*}"
           if [ "$HAS_APP" = "true" ] && [ "${owner,,}" = "${GITHUB_REPOSITORY_OWNER,,}" ]; then
-            echo "fetch=true" >> "$GITHUB_OUTPUT"
-            echo "repository=${TARGET#*/}" >> "$GITHUB_OUTPUT"
+            {
+              echo "fetch=true"
+              echo "repository=${TARGET#*/}"
+            } >> "$GITHUB_OUTPUT"
           else
             echo "fetch=false" >> "$GITHUB_OUTPUT"
           fi

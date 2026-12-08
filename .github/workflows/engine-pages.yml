@@ -51,6 +51,7 @@ jobs:
       contents: read
       pages: write
       id-token: write
+      actions: read          # deploy-pages lists this run's artifacts (needed on private repos)
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

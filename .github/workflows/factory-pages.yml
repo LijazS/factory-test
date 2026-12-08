@@ -16,6 +16,7 @@ jobs:
       contents: read
       pages: write
       id-token: write
+      actions: read          # deploy-pages lists this run's artifacts (needed on private repos)
     uses: ./.github/workflows/engine-pages.yml
     with:
       dashboard_path: factory-dev/dashboard
