@@ -17,7 +17,7 @@ apps:
       mode: open-prs
     sensors: [failed-runs]
     repos:
-      - name: lijaz-s/factory-ui-eg
+      - name: LijazS/factory-test
         stack: python
         test: bash factory-dev/scripts/check.sh
 

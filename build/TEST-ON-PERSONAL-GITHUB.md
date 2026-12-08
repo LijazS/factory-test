@@ -1,6 +1,6 @@
 # End-to-end test on your GitHub account with your Claude subscription
 
-This guide takes the factory from a fresh push to every lane tested once, on **your own GitHub account** (`lijaz-s`), in the **private** repo `lijaz-s/factory-ui-eg`, using your **Claude subscription** instead of an API key. The factory builds itself (the dogfood config, `factory-dev/dogfood/factory.yml`).
+This guide takes the factory from a fresh push to every lane tested once, on **your own GitHub account** (`LijazS`), in the **private** repo `LijazS/factory-test`, using your **Claude subscription** instead of an API key. The factory builds itself (the dogfood config, `factory-dev/dogfood/factory.yml`).
 
 Work through the parts in order. Each part says what to do, what you should see, and what to write down. When something goes red, tell Claude "check" and it will read the run.
 
@@ -58,7 +58,7 @@ Your profile → Settings → Developer settings → GitHub Apps → **New GitHu
 | Field | Value |
 |---|---|
 | Name | `lijaz-factory` (any unique name) |
-| Homepage URL | `https://github.com/lijaz-s/factory-ui-eg` |
+| Homepage URL | `https://github.com/LijazS/factory-test` |
 | Webhook | **Untick Active** (the factory doesn't use webhooks) |
 | Where can it be installed | Only on this account |
 
@@ -81,7 +81,7 @@ Your profile → Settings → Developer settings → GitHub Apps → **New GitHu
 Then:
 1. **Create GitHub App.** Note the **App ID**.
 2. **Generate a private key.** A `.pem` file downloads. Keep it out of the repo.
-3. **Install App** → your account → *Only select repositories* → `factory-ui-eg` (add `factory-holdout` later in Part 6).
+3. **Install App** → your account → *Only select repositories* → `factory-test` (add `factory-holdout` later in Part 6).
 
 ---
 
@@ -123,7 +123,7 @@ Run each from Actions → Run workflow. All should go green.
 | 5.3 | factory-scan | (none) | Scanners install (watch for a version or checksum error: ISSUES #27), run, write `findings/index.json` on `factory-data`; high/critical findings become `type:vuln` issues |
 | 5.4 | factory-report | (none) | A pinned issue "Factory weekly report" with one comment of metrics (most say "can't compute yet") |
 | 5.5 | factory-evidence | from/to: today | An artifact `evidence-....zip` with a `manifest.json` |
-| 5.6 | factory-onboard | repo: `lijaz-s/factory-ui-eg` | Readiness report in the summary and in `factory-data/onboarding/` |
+| 5.6 | factory-onboard | repo: `LijazS/factory-test` | Readiness report in the summary and in `factory-data/onboarding/` |
 | 5.7 | factory-pages (Pro) | (none) | Dashboard deployed; URL in the summary |
 
 **Write down:** any red run, and the step that failed.
@@ -132,7 +132,7 @@ Run each from Actions → Run workflow. All should go green.
 
 ## Part 6 — Prepare for the agent lanes
 
-1. **Hidden-test repo (optional, for the verify lane):** create a private repo `lijaz-s/factory-holdout`, add a file `factory/factory-ui-eg/run.sh`:
+1. **Hidden-test repo (optional, for the verify lane):** create a private repo `LijazS/factory-holdout`, add a file `factory/factory-test/run.sh`:
    ```bash
    #!/usr/bin/env bash
    # Hidden check: the dashboard README must mention how to run its tests.
@@ -142,7 +142,7 @@ Run each from Actions → Run workflow. All should go green.
 2. In `factory-dev/dogfood/factory.yml` add:
    ```yaml
    verify:
-     holdout_repo: lijaz-s/factory-holdout
+     holdout_repo: LijazS/factory-holdout
    ```
    Commit and push.
 
