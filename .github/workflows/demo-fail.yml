@@ -1,3 +1,0 @@
-name: demo-fail
-on: push
-jobs: {fail: {runs-on: ubuntu-latest, steps: [{run: exit 0}]}}
