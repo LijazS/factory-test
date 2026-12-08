@@ -66,7 +66,7 @@ Owner said "start the work"; default shell `open` for dev/bugfix/sec-fix accepte
 | Batch | Scope | Status |
 |---|---|---|
 | Fixer A | A1–A5 open shell + network lock | done 098dd67 + Opus fix 63197d8 (no GitHub hosts, lock failure fails job) |
-| Fixer B-spec | B1–B6, B9 spec bundle + spec_lint (+1 line in dev/bugfix prompts) | running |
+| Fixer B-spec | B1–B6, B9 spec bundle + spec_lint | done d000fc7, Opus reviewed OK |
 | Fixer B-build | B7, B8, B10 slice loop, test-first proof, token budget | running |
 | Then | B11 spec review (tier 2), C1–C2 evals/report, Opus review, owner push, round-2 testers | pending |
 Resume: check `git log --oneline -10`; re-launch any batch whose commit is missing.
