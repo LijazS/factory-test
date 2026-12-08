@@ -35,6 +35,16 @@ permissions:
 
 tools:
   shell: allowlist                # the repo's build, test and lint commands, the package manager, plus read-only git and search
+  shell_allow:                    # extra command prefixes, on top of the repo's own commands
+    - python3 -m unittest
+    - pytest
+    - node --test
+    - npm test
+    - npm audit
+    - npm install
+    - npm ci
+    - pip install
+    - pip-audit
   network: model-only
 
 checks:

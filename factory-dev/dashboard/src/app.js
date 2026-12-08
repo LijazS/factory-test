@@ -3,7 +3,7 @@
 import { createApi, GitHubError } from './api.js';
 import { parseRoute } from './model.js';
 import { h, note } from './dom.js';
-import { boardView, itemView, specView, newRequestView, runsView, activityView, securityView, qaView, pentestView, deploymentsView } from './views.js';
+import { notFoundView, boardView, itemView, specView, newRequestView, runsView, activityView, securityView, qaView, pentestView, deploymentsView } from './views.js';
 import { refreshFactory } from './actions.js';
 import { setupView, settingsView, engineView, updateStopLine } from './admin.js';
 import { authConfig, newState, authorizeUrl, parseReturn, checkReturn, exchangeCode, STATE_KEY } from './auth.js';
@@ -177,6 +177,7 @@ async function render() {
       : route.view === 'setup' ? await setupView(ctx)
       : route.view === 'settings' ? await settingsView(ctx)
       : route.view === 'engine' ? await engineView(ctx)
+      : route.view === 'notfound' ? notFoundView('Page not found.', 'There is no page at this address.')
       : await boardView(ctx);
     if (id !== renderId) return; // a newer render started
     main.replaceChildren(node);

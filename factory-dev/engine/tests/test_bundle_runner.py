@@ -360,6 +360,53 @@ class AdapterFlowTest(RunnerTestCase):
         self.assertIn("not installed", result["summary"])
 
 
+class AllowedToolsTest(unittest.TestCase):
+    """The tool allowlist the runner hands to the claude-code adapter (headless mode denies everything else)."""
+
+    REPO_INPUT = {"repo": {"build": "npm run build", "test": "node --test tests/ && python3 -m unittest", "lint": ""}}
+
+    def bundle(self, name):
+        return runner.load_manifest(ENGINE / "bundles" / name)
+
+    def test_dev_and_bugfix_may_run_the_repo_test_command_and_read_only_git(self):
+        for name in ("dev", "bugfix", "sec-fix"):
+            tools = runner.allowed_tools(self.bundle(name), self.REPO_INPUT)
+            for rule in ("Read", "Edit", "Write", "Bash(git status:*)", "Bash(git diff:*)", "Bash(npm run build:*)",
+                         "Bash(node --test tests/ && python3 -m unittest:*)", "Bash(node --test tests/:*)",
+                         "Bash(python3 -m unittest:*)", "Bash(npm test:*)", "Bash(pytest:*)"):
+                self.assertIn(rule, tools, f"{name}: {rule}")
+
+    def test_arbitrary_commands_and_git_writes_are_not_allowed(self):
+        tools = runner.allowed_tools(self.bundle("dev"), self.REPO_INPUT)
+        joined = "\n".join(tools)
+        for bad in ("curl", "wget", "rm", "git push", "git commit", "Bash(:*)", "Bash(bash"):
+            self.assertNotIn(bad, joined)
+        self.assertNotIn("Bash", tools)
+
+    def test_shell_none_gets_no_bash(self):
+        for name in ("intake", "report", "slop-guard"):
+            tools = runner.allowed_tools(self.bundle(name), self.REPO_INPUT)
+            self.assertFalse([t for t in tools if t.startswith("Bash")], name)
+            self.assertIn("Read", tools)
+
+    def test_read_only_bundle_gets_no_repo_commands_unless_listed(self):
+        tools = runner.allowed_tools(manifest(tools={"shell": "allowlist"}), {})
+        self.assertIn("Bash(git log:*)", tools)
+        self.assertNotIn("Bash(npm test:*)", tools)
+
+    def test_extra_prefixes_are_added_once(self):
+        man = manifest(tools={"shell": "allowlist", "shell_allow": ["pytest"]})
+        rules = runner.allowed_tools(man, self.REPO_INPUT)
+        self.assertIn("Bash(pytest:*)", rules)
+        self.assertEqual(len(rules), len(set(rules)))
+
+    def test_schema_accepts_shell_allow(self):
+        man = manifest(tools={"shell": "allowlist", "shell_allow": ["pytest"]})
+        self.assertEqual(list(Draft7Validator(BUNDLE_SCHEMA).iter_errors(man)), [])
+        bad = manifest(tools={"shell": "allowlist", "shell_allow": "pytest"})
+        self.assertTrue(list(Draft7Validator(BUNDLE_SCHEMA).iter_errors(bad)))
+
+
 class MainTest(RunnerTestCase):
     def test_main_writes_github_output(self):
         self.engine_bundle(manifest())

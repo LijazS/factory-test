@@ -30,6 +30,10 @@ on:
         description: Optional owner/name of the engine repository whose latest release the Engine page compares with VERSION
         type: string
         default: ''
+      config_path:
+        description: Optional path of factory.yml in the factory repo when it is not at the root; the Settings page reads it
+        type: string
+        default: ''
 
 jobs:
   # Stop the line (CONTRACTS.md section 36): with FACTORY_STOP set the first job below is skipped, so every later job is too.
@@ -71,6 +75,7 @@ jobs:
           AUTH_HELPER_URL: ${{ inputs.auth_helper_url }}
           CLIENT_ID: ${{ inputs.client_id }}
           ENGINE_UPSTREAM: ${{ inputs.engine_upstream }}
+          CONFIG_PATH: ${{ inputs.config_path }}
           OWNER: ${{ github.repository_owner }}
           REPO: ${{ github.event.repository.name }}
         run: |
@@ -96,13 +101,17 @@ jobs:
           if [ -n "$ENGINE_UPSTREAM" ]; then
             printf '%s' "$ENGINE_UPSTREAM" | grep -Eq '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$' || { echo "engine_upstream must be owner/name"; exit 1; }
           fi
+          if [ -n "$CONFIG_PATH" ]; then
+            printf '%s' "$CONFIG_PATH" | grep -Eq '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.ya?ml$' && ! printf '%s' "$CONFIG_PATH" | grep -q '\.\.' || { echo "config_path must be a relative path to a .yml or .yaml file"; exit 1; }
+          fi
           # Public values only. Never put a secret here.
           jq -n --arg owner "$OWNER" --arg repo "$REPO" --arg title "$TITLE" --arg holdout "$HOLDOUT" \
-                --arg helper "$AUTH_HELPER_URL" --arg client "$CLIENT_ID" --arg upstream "$ENGINE_UPSTREAM" \
+                --arg helper "$AUTH_HELPER_URL" --arg client "$CLIENT_ID" --arg upstream "$ENGINE_UPSTREAM" --arg cfgpath "$CONFIG_PATH" \
             '{owner: $owner, repo: $repo, title: $title}
              + (if $holdout == "" then {} else {holdout_repo: $holdout} end)
              + (if $helper == "" then {} else {auth_helper_url: $helper, client_id: $client} end)
-             + (if $upstream == "" then {} else {engine_upstream: $upstream} end)' > "$RUNNER_TEMP/site/config.json"
+             + (if $upstream == "" then {} else {engine_upstream: $upstream} end)
+             + (if $cfgpath == "" then {} else {config_path: $cfgpath} end)' > "$RUNNER_TEMP/site/config.json"
           cat "$RUNNER_TEMP/site/config.json"
 
       - name: Check the site holds only app files (ADR-027)

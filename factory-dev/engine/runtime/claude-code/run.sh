@@ -46,6 +46,12 @@ args=(--max-turns "$MAX_TURNS" --output-format json --permission-mode acceptEdit
       --add-dir "$OUTPUT_DIR")
 input_dir="$(dirname "${INPUT_JSON:-$OUTPUT_DIR/x}")"
 [ "$input_dir" != "$OUTPUT_DIR" ] && args+=(--add-dir "$input_dir")
+# Headless mode denies every tool that is not allowed up front (a Bash call just fails). The runner computes the list
+# from the bundle's tools.shell / tools.shell_allow and the repo's own commands and passes it one rule per line.
+# One --allowedTools per rule, so a comma or space inside a command cannot split it. Unset = no flag (adapter run alone).
+while IFS= read -r rule; do
+  [ -n "$rule" ] && args+=(--allowedTools "$rule")
+done <<< "${ALLOWED_TOOLS:-}"
 if [ -n "${MODEL:-}" ]; then
   args+=(--model "$MODEL")
 fi

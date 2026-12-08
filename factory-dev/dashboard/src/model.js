@@ -204,6 +204,7 @@ export function summarizePr(pr, checkRuns) {
 }
 
 // location.hash -> {view: 'board'|'new'|'runs'|'activity'|'qa'|'pentest'} | {view: 'security'|'deployments', app} | {view: 'item'|'spec', number}
+// Anything else is {view: 'notfound'}.
 export function parseRoute(hash) {
   const path = String(hash || '').replace(/^#/, '');
   let m = /^\/item\/([1-9][0-9]*)\/spec\/?$/.exec(path);
@@ -214,7 +215,8 @@ export function parseRoute(hash) {
   if (m) return { view: m[1] };
   m = /^\/(security|deployments)\/?(?:\?(.*))?$/.exec(path);
   if (m) return { view: m[1], app: new URLSearchParams(m[2] || '').get('app') || '' };
-  return { view: 'board' };
+  if (/^\/?(\?.*)?$/.test(path)) return { view: 'board' };
+  return { view: 'notfound' };
 }
 
 // Checks a spec folder from meta or a PR file list. Returns 'specs/0042-x' or null.
@@ -605,3 +607,63 @@ export function activityMonthsFor({ from = '', to = '' } = {}, now = new Date())
 
 // Events -> JSON lines text (oldest first, one object per line, trailing newline).
 export const toJsonLines = (events) => [...events].reverse().map((e) => JSON.stringify(e)).join('\n') + (events.length ? '\n' : '');
+
+// ---------- fixes from the browser test ----------
+
+// Types that skip the spec stage (labels.json: bug starts at bugfix, vuln and pentest at fix).
+export const NO_SPEC_TYPES = ['bug', 'vuln', 'pentest'];
+export const hasSpecStage = (type) => !NO_SPEC_TYPES.includes(type);
+
+// PR summary -> {text, danger} for the Merge dialog. Failing checks make it dangerous (the dialog then asks for a typed "merge").
+export function mergeNotice(summary) {
+  const checks = { passing: 'passing', failing: 'FAILING', pending: 'still running', none: 'none reported', unknown: 'unknown' }[summary.checks] || 'unknown';
+  const draft = summary.state === 'draft' ? 'This pull request is a draft; it will be marked ready first.' : 'Not a draft.';
+  return { text: `Checks: ${checks}. ${draft}`, danger: summary.checks === 'failing' };
+}
+
+// The /factory comment that re-starts the stage an item is stuck in, or null when the engine has no comment for it.
+// Real commands only (see the issue_comment triggers of factory-spec.yml and factory-build.yml): fix runs start from /factory revise on a PR.
+export function retryCommand(stage, type) {
+  if (!hasSpecStage(type)) return null;
+  if (['intake', 'spec-drafting', 'spec-review'].includes(stage)) return SPEC_COMMAND;
+  if (stage === 'building') return '/factory build';
+  return null;
+}
+
+const toLocal = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+};
+
+// The factory's status comment (markup already stripped) -> {text, message}.
+// text: the same markdown with the Updated time in local time and the run link called "View run".
+// message: what the factory wrote under the table (the question or reason), '' if nothing.
+export function statusParts(body, fmt = toLocal) {
+  const lines = String(body || '').split('\n');
+  const out = lines.map((line) => {
+    const t = /^\|\s*Updated\s*\|\s*(\S+)\s*\|$/.exec(line);
+    if (t) return `| Updated | ${fmt(t[1])} |`;
+    const r = /^\|\s*Run\s*\|\s*\[run\]\(([^)\s]+)\)\s*\|$/.exec(line);
+    return r ? `| Run | [View run](${r[1]}) |` : line;
+  });
+  let last = -1;
+  lines.forEach((line, i) => { if (/^\|/.test(line)) last = i; });
+  return { text: out.join('\n'), message: lines.slice(last + 1).join('\n').trim() };
+}
+
+// Run title "... #12 ..." -> 12, else null.
+export function runItemNumber(title) {
+  const m = /(?:^|[^\w&])#([1-9]\d{0,8})\b/.exec(String(title || ''));
+  return m ? Number(m[1]) : null;
+}
+
+// rows: summarizeRun results. Skipped runs are hidden unless showSkipped; workflow '' = all.
+export function filterRuns(rows, { workflow = '', showSkipped = false } = {}) {
+  return rows.filter((r) => (showSkipped || r.outcome !== 'skipped') && (!workflow || r.workflow === workflow));
+}
+
+// QA lists code PRs of work items that are being built or reviewed, at most max items (each costs a few requests).
+export const QA_STAGES = ['building', 'fixing', 'code-review'];
+export function qaCandidates(issues, max = 30) {
+  return issues.filter((i) => !i.pull_request && QA_STAGES.includes(parseLabels(i.labels).stage)).slice(0, max);
+}

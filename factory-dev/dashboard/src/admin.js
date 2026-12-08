@@ -50,9 +50,9 @@ export async function setupView(ctx) {
 
 // ---------- Settings ----------
 
-function editor(ctx, base, original) {
+function editor(ctx, base, original, path) {
   const repo = factoryRepo(ctx);
-  const area = h('textarea', { class: 'input mono', id: 'config-edit', rows: 24, spellcheck: 'false', 'aria-label': 'factory.yml' });
+  const area = h('textarea', { class: 'input mono', id: 'config-edit', rows: 24, spellcheck: 'false', 'aria-label': path });
   area.value = original;
   const result = h('div', { role: 'status' });
   const propose = () => {
@@ -61,9 +61,9 @@ function editor(ctx, base, original) {
     result.replaceChildren();
     confirmDialog({
       title: 'Open a pull request with this change?',
-      body: `Creates a branch ${A.configBranchName()} from ${base}, commits ${A.CONFIG_FILE} on it and opens a pull request into ${base}. Nothing changes on ${base} until the pull request is merged.`,
+      body: `Creates a branch ${A.configBranchName()} from ${base}, commits ${path} on it and opens a pull request into ${base}. Nothing changes on ${base} until the pull request is merged.`,
       confirmLabel: 'Open pull request',
-      run: () => A.proposeConfigChange(ctx.api, repo, { text: area.value }),
+      run: () => A.proposeConfigChange(ctx.api, repo, { text: area.value, path }),
       onDone: (pr) => {
         flash('Opened a pull request for the change.');
         result.replaceChildren(note('', 'Pull request opened: ', ext(pr && pr.html_url, `#${pr && pr.number}`), '. Review and merge it to apply the change.'));
@@ -80,14 +80,15 @@ function editor(ctx, base, original) {
 
 export async function settingsView(ctx) {
   const repo = factoryRepo(ctx);
+  const path = A.configPath(ctx.config);
   const base = await ctx.api.defaultBranch(repo);
-  const text = await ctx.api.readFile(repo, A.CONFIG_FILE, base);
+  const text = await ctx.api.readFile(repo, path, base);
   if (text === null) {
-    return h('div', { class: 'stack' }, head('Settings'), note('', `No ${A.CONFIG_FILE} on ${base}. Add one (the template has an example), then it shows up here.`));
+    return h('div', { class: 'stack' }, head('Settings'), note('', `No ${path} on ${base}. Add one (the template has an example), then it shows up here. If the file lives elsewhere, set config_path in config.json.`));
   }
-  return h('div', { class: 'stack' }, head('Settings', `${A.CONFIG_FILE} on ${base}`),
-    panel(`${A.CONFIG_FILE} (read-only)`, h('div', { class: 'panel-body' }, h('pre', { class: 'config-text' }, text))),
-    editor(ctx, base, text));
+  return h('div', { class: 'stack' }, head('Settings', `${path} on ${base}`),
+    panel(`${path} (read-only)`, h('div', { class: 'panel-body' }, h('pre', { class: 'config-text' }, text))),
+    editor(ctx, base, text, path));
 }
 
 // ---------- Engine ----------

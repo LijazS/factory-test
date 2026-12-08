@@ -158,6 +158,7 @@ export function createApi({ token, fetchImpl, base = API_BASE } = {}) {
 
   api.createIssue = async (repo, { title, body, labels }) => send('POST', `${checkRepo(repo)}/issues`, { title, body, labels });
   api.comment = async (repo, number, body) => send('POST', `${checkRepo(repo)}/issues/${checkNumber(number)}/comments`, { body });
+  api.closeIssue = async (repo, number) => send('PATCH', `${checkRepo(repo)}/issues/${checkNumber(number)}`, { state: 'closed' });
   api.reviewPr = async (repo, number, event, body = '') => {
     if (!REVIEW_EVENTS.includes(event)) throw new GitHubError(0, `Not a review event: ${event}`);
     return send('POST', `${checkRepo(repo)}/pulls/${checkNumber(number)}/reviews`, body ? { event, body } : { event });

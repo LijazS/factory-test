@@ -53,7 +53,15 @@
     },
     "tools": {
       "type": "object",
-      "properties": { "shell": { "type": "string" }, "network": { "type": "string" } }
+      "properties": {
+        "shell": { "type": "string" },
+        "shell_allow": {
+          "description": "Extra command prefixes the agent may run when shell is allowlist (for example 'python3 -m unittest'). The repo's own build, test and lint commands and read-only git are always allowed.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "network": { "type": "string" }
+      }
     },
     "checks": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" } },
     "tests": { "type": "array", "items": { "type": "string" } }

@@ -14,7 +14,7 @@ Opus orchestrates → 4 Sonnet adversarial testers (report only) → Opus merges
 ## Testers (round 1, started 23:42 IST)
 | Tester | Area | Status | Findings |
 |---|---|---|---|
-| A | Feature flow: issue #1 (spec PR #2 → code PR → review → verify → revise → close) + one new feature | running | — |
+| A | Feature flow: issue #1 + #14 | done 00:35 | intake+spec PASS; build FAIL (same as B1: no shell allowlist); later steps untested. #1 and #14 left at building+needs-human |
 | B | Bug fix lane, FACTORY_STOP, sensors (demo-fail.yml) | done 00:30 | bug lane FAIL (no shell allowlist → agent can't run tests); stop PASS; sensors PASS with gaps. Cleanup done (FACTORY_STOP deleted, demo-fail.yml removed). Left #3 needs-human |
 | C | Dashboard (all routes, New request, XSS, confirms, data, Refresh) | done 00:20 | 12 gaps; blocker: New request form fields don't render (views.js replaceChildren array). Created issues #11 #12 #13 |
 | D | Model-free lanes (reconcile, scan, report, evidence, onboard, setup, pages) + prompt injection / forged meta | running | — |
@@ -42,6 +42,9 @@ B3. Sensors: double "passing again" text; status rewrite overwrote the needs-hum
 B4. Stopped runs show green — add a visible summary/warning.
 B5. [vuln] issues #4–#9 have no stage label; every issue comment triggers 5 skipped workflows (noise).
 PASS: FACTORY_STOP (reconcile/sensors read-only; others skip), sensor open/no-duplicate/close-on-pass.
+### Feature lane (tester A) — added to engine fixer as F1–F5
+F1 repo_commands failure has no detail in log/comment. F2 needs_human state confusing (building+needs-human; raw agent prose). F3 spec merged during FACTORY_STOP never resumes. F4 /factory revise on an issue silently ignored. F5 confirm reconcile cron.
+Orchestrator changes: dogfood test command → dashboard tests (check.sh needs Python deps and minutes); blank issues disabled.
 
 ## Fixes
 (none yet)

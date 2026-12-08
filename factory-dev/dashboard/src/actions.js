@@ -19,8 +19,9 @@ export function flash(text) {
 
 let dialogId = 0;
 
-// opts: {title, body (text or node), field?: {label, value, rows, required}, confirmLabel, run(value) -> Promise, onDone(result)}
-export function confirmDialog({ title, body, field, confirmLabel = 'Confirm', run, onDone }) {
+// opts: {title, body (text or node), field?: {label, value, rows, required, expect?}, focusCancel?, confirmLabel, run(value) -> Promise, onDone(result)}
+// field.expect: the word the person must type (any case) before the confirm button works. focusCancel: start with Cancel focused.
+export function confirmDialog({ title, body, field, focusCancel, confirmLabel = 'Confirm', run, onDone }) {
   const id = `dlg-${++dialogId}`;
   let busy = false;
   const input = field && h('textarea', { class: 'input', id: `${id}-field`, rows: field.rows || 5 });
@@ -44,6 +45,7 @@ export function confirmDialog({ title, body, field, confirmLabel = 'Confirm', ru
     if (busy) return;
     const value = input ? input.value : undefined;
     if (field && field.required && !value.trim()) { showError(`${field.label} is required.`); return; }
+    if (field && field.expect && value.trim().toLowerCase() !== field.expect) { showError(`Type "${field.expect}" to confirm.`); return; }
     busy = true;
     ok.disabled = true;
     error.hidden = true;
@@ -61,7 +63,7 @@ export function confirmDialog({ title, body, field, confirmLabel = 'Confirm', ru
   });
   document.body.append(dlg);
   dlg.showModal();
-  (input || ok).focus();
+  (focusCancel ? cancel : input || ok).focus();
 }
 
 const button = (label, opts, cls = 'btn sm') => h('button', { class: cls, type: 'button', onclick: () => confirmDialog(opts) }, label);
@@ -76,6 +78,57 @@ export function specButton(ctx, number, hasSpec) {
     run: () => ctx.api.comment(repo, number, M.SPEC_COMMAND),
     onDone: () => { flash(`Posted ${M.SPEC_COMMAND} on #${number}.`); ctx.rerender(); },
   }, 'btn sm primary');
+}
+
+// Merge shows the PR's check and draft state; failing checks also ask the person to type "merge". Cancel has focus.
+function mergeButton(ctx, entry, kind, label, done) {
+  const { repo, number } = entry.ref;
+  const notice = M.mergeNotice(entry.summary);
+  const what = kind === 'spec' ? 'This approves the spec (gate 1) and starts the build.' : 'This is gate 2. Branch protection and required checks still apply.';
+  return button('Merge', {
+    title: `Merge ${label}?`,
+    body: h('div', { class: 'stack' }, h('p', {}, notice.text), notice.danger && note('bad', 'The checks are failing. Merging anyway skips what they found.'), h('p', {}, what)),
+    field: notice.danger ? { label: 'Type "merge" to confirm', rows: 1, required: true, expect: 'merge' } : undefined,
+    focusCancel: true,
+    confirmLabel: 'Merge',
+    run: async () => { await ctx.api.markReady(repo, number); return ctx.api.mergePr(repo, number); }, // drafts are marked ready first
+    onDone: done(`Merged ${label}.`),
+  });
+}
+
+// Comment on an open work item (issue). Text is required.
+export function commentIssueButton(ctx, number) {
+  const repo = `${ctx.config.owner}/${ctx.config.repo}`;
+  return button('Comment on issue', {
+    title: `Comment on #${number}`,
+    field: { label: 'Comment', required: true },
+    confirmLabel: 'Post comment',
+    run: (text) => ctx.api.comment(repo, number, text.trim()),
+    onDone: () => { flash(`Commented on #${number}.`); ctx.rerender(); },
+  });
+}
+
+// Asks the factory to run the stage again: posts the /factory command that stage listens for.
+export function retryButton(ctx, number, command) {
+  const repo = `${ctx.config.owner}/${ctx.config.repo}`;
+  return button('Ask the factory to retry', {
+    title: 'Ask the factory to retry?',
+    body: `Posts "${command}" as a comment on #${number}. The factory runs that stage again.`,
+    confirmLabel: 'Retry',
+    run: () => ctx.api.comment(repo, number, command),
+    onDone: () => { flash(`Posted ${command} on #${number}.`); ctx.rerender(); },
+  });
+}
+
+export function closeIssueButton(ctx, number) {
+  const repo = `${ctx.config.owner}/${ctx.config.repo}`;
+  return button('Close issue', {
+    title: `Close #${number}?`,
+    body: 'Closes the issue on GitHub. The factory stops working on it. You can reopen it on GitHub.',
+    confirmLabel: 'Close issue',
+    run: () => ctx.api.closeIssue(repo, number),
+    onDone: () => { flash(`Closed #${number}.`); ctx.rerender(); },
+  });
 }
 
 // Buttons for one loaded PR entry ({ref, raw, summary}). kind 'spec' adds a comment button, 'code' adds Revise.
@@ -93,13 +146,7 @@ export function prButtons(ctx, entry, kind) {
       run: (text) => ctx.api.reviewPr(repo, number, 'APPROVE', (text || '').trim()),
       onDone: done(`Approved ${label}.`),
     }),
-    button('Merge', {
-      title: `Merge ${label}?`,
-      body: kind === 'spec' ? 'Marks the spec pull request ready if it is a draft, then merges it. This approves the spec (gate 1) and starts the build.' : 'Marks the pull request ready if it is a draft, then merges it (gate 2). Branch protection and required checks still apply.',
-      confirmLabel: 'Merge',
-      run: async () => { await ctx.api.markReady(repo, number); return ctx.api.mergePr(repo, number); }, // drafts are marked ready first
-      onDone: done(`Merged ${label}.`),
-    }),
+    mergeButton(ctx, entry, kind, label, done),
   ];
   if (kind === 'spec') {
     buttons.push(button('Comment', {

@@ -40,7 +40,7 @@ class AdapterTest(unittest.TestCase):
         (self.tmp / "prompt.md").write_text("do the work")
         self.log = self.tmp / "claude.log"
 
-    def run_adapter(self, script=None, model=""):
+    def run_adapter(self, script=None, model="", allowed_tools=None):
         env = {
             "PATH": f"{self.bin}{os.pathsep}/usr/bin:/bin",
             "HOME": str(self.tmp),
@@ -54,6 +54,8 @@ class AdapterTest(unittest.TestCase):
             "MODEL": model,
             "FAKE_CLAUDE_LOG": str(self.log),
         }
+        if allowed_tools is not None:
+            env["ALLOWED_TOOLS"] = allowed_tools
         return subprocess.run(["bash", str(script or RUNTIME / "run.sh")], env=env, capture_output=True, text=True, timeout=30)
 
     def seen(self):
@@ -82,6 +84,18 @@ class AdapterTest(unittest.TestCase):
         self.assertIn("ARG --model", lines)
         self.assertIn("ARG some-model", lines)
         self.assertEqual(json.loads((self.out / "result.json").read_text())["status"], "success")
+
+    def test_allowed_tools_are_passed_one_flag_per_rule(self):
+        rules = ["Read", "Bash(git status:*)", "Bash(node --test a, b:*)"]
+        self.assertEqual(self.run_adapter(allowed_tools="\n".join(rules)).returncode, 0)
+        lines = self.seen()
+        for rule in rules:
+            i = lines.index(f"ARG {rule}")
+            self.assertEqual(lines[i - 1], "ARG --allowedTools")
+
+    def test_no_allowed_tools_flag_when_the_runner_passes_none(self):
+        self.assertEqual(self.run_adapter().returncode, 0)
+        self.assertNotIn("ARG --allowedTools", self.seen())
 
     def test_workspace_settings_and_mcp_config_are_gone_when_the_cli_starts(self):
         self.plant()

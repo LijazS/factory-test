@@ -7,6 +7,7 @@ class FakeNode {}
 class FakeText extends FakeNode {
   constructor(text) { super(); this.text = text; }
 }
+const toKid = (k) => (k instanceof FakeNode ? k : new FakeText(String(k)));
 class FakeEl extends FakeNode {
   constructor(tag) {
     super();
@@ -14,12 +15,13 @@ class FakeEl extends FakeNode {
   }
   setAttribute(k, v) { this.attrs[k] = v; if (k === 'hidden') this.hidden = true; }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
-  append(...kids) { this.children.push(...kids); }
-  replaceChildren(...kids) { this.children = kids.flat(); }
+  // Like the real DOM: anything that is not a node becomes text, so an array turns into "[object Object]".
+  append(...kids) { this.children.push(...kids.map(toKid)); }
+  replaceChildren(...kids) { this.children = kids.map(toKid); }
   showModal() { this.open = true; }
   close() { this.open = false; }
   remove() { const p = this.parent; if (p) p.children = p.children.filter((c) => c !== this); }
-  focus() {}
+  focus() { globalThis.focused = this; }
   set textContent(t) { this.children = [new FakeText(t)]; }
   get textContent() { return this.children.map((c) => (c instanceof FakeText ? c.text : c.textContent)).join(''); }
   async fire(type, event = {}) { for (const fn of this.listeners[type] || []) await fn({ preventDefault() {}, ...event }); }
@@ -156,12 +158,13 @@ test('security view: empty state, and findings render as text with "—" placeho
   assert.match(find(view, (e) => e.attrs.id === 'sec-counts').textContent, /high: 1/);
   assert.ok(find(view, (e) => e.tag === 'a' && e.attrs.href === '#/item/9'));
 
-  const comments = [{ user: { type: 'Bot' }, body: '<!-- factory:status -->\n<!-- factory:meta {"code_prs":[5]} -->' }];
+  const comments = [{ user: { type: 'Bot' }, body: '<!-- factory:status -->\n<!-- factory:meta {"spec_pr":4,"code_prs":[5]} -->' }];
   const qa = await qaView({ config: { ...config, holdout_repo: 'acme/holdout' }, rerender() {}, api: {
-    getAll: async (p) => (p.includes('/comments') ? comments : [{ number: 1, title: 'x' }]),
+    getAll: async (p) => (p.includes('/comments') ? comments : [{ number: 1, title: 'x', labels: [{ name: 'stage:code-review' }] }]),
     get: async (p) => (p.includes('check-runs') ? { check_runs: [] } : { number: 5, title: 'pr', state: 'open', html_url: 'https://github.com/acme/factory/pull/5', head: { sha: 'abc' } }),
   } });
   assert.match(qa.textContent, /not run/);
+  assert.doesNotMatch(qa.textContent, /#4 /, 'the spec PR is not listed, only the code PR');
   assert.ok(find(qa, (e) => e.tag === 'a' && e.attrs.href === 'https://github.com/acme/holdout'));
 });
 
@@ -324,4 +327,168 @@ test('activity: date range filters the table and Export downloads JSON lines fro
   assert.deepEqual(blobs[0].text.trim().split('\n').map((l) => JSON.parse(l).event), ['new']);
   document.body.append = orig;
   assert.equal(clicks[0].download, 'activity-2026-12-02-now.jsonl');
+});
+
+// ---------- fixes from the browser test ----------
+
+const { qaView, specView, notFoundView } = await import('../src/views.js');
+const { pentestView } = await import('../src/pentest.js');
+const { commentIssueButton } = await import('../src/actions.js');
+const closeDialog = () => { const d = openDialog(); if (d) d.remove(); };
+
+test('New request renders its field controls, and switching type redraws them', async () => {
+  const view = newRequestView({ config, api: {}, rerender() {} });
+  assert.doesNotMatch(view.textContent, /\[object/);
+  for (const id of ['req-app', 'req-problem', 'req-acceptance', 'req-out_of_scope', 'req-priority']) assert.ok(byId(view, id), id);
+  assert.equal(byId(view, 'req-problem').tag, 'textarea');
+  assert.equal(byId(view, 'req-priority').tag, 'select');
+  const type = byId(view, 'req-type');
+  type.value = 'bug';
+  await type.fire('change');
+  assert.ok(byId(view, 'req-steps'));
+  assert.equal(byId(view, 'req-problem'), null);
+  assert.doesNotMatch(view.textContent, /\[object/);
+});
+
+test('the fake DOM does not flatten arrays (so an array argument would show up as text)', () => {
+  const el = new FakeEl('div');
+  el.replaceChildren([new FakeEl('b')]);
+  assert.match(el.textContent, /\[object/);
+});
+
+const prEntry = (summary) => ({ ref: { repo: 'acme/shop', number: 5 }, raw: {}, summary: { state: 'open', checks: 'passing', ...summary } });
+
+test('Merge dialog shows check and draft state and starts on Cancel', async () => {
+  const merged = [];
+  const ctx = { config, api: { markReady: async () => true, mergePr: async (...a) => { merged.push(a); return {}; } }, rerender() {} };
+  await byTag(prButtons(ctx, prEntry({ checks: 'passing' }), 'code'), 'button', 'Merge').fire('click');
+  assert.match(openDialog().textContent, /Checks: passing\. Not a draft\./);
+  assert.equal(globalThis.focused.textContent, 'Cancel');
+  assert.equal(find(openDialog(), (e) => e.tag === 'textarea'), null, 'no typing needed when checks pass');
+  await dialogForm().fire('submit');
+  assert.equal(merged.length, 1);
+});
+
+test('Merge with failing checks needs the word "merge"', async () => {
+  const merged = [];
+  const ctx = { config, api: { markReady: async () => true, mergePr: async (...a) => { merged.push(a); return {}; } }, rerender() {} };
+  await byTag(prButtons(ctx, prEntry({ checks: 'failing', state: 'draft' }), 'code'), 'button', 'Merge').fire('click');
+  assert.match(openDialog().textContent, /FAILING/);
+  assert.match(openDialog().textContent, /draft; it will be marked ready/);
+  await dialogForm().fire('submit');
+  assert.equal(merged.length, 0);
+  assert.match(find(openDialog(), (e) => e.attrs.role === 'alert').textContent, /Type "merge"/);
+  byTag(openDialog(), 'textarea').value = 'nope';
+  await dialogForm().fire('submit');
+  assert.equal(merged.length, 0);
+  byTag(openDialog(), 'textarea').value = ' Merge ';
+  await dialogForm().fire('submit');
+  assert.equal(merged.length, 1);
+});
+
+const issueApi = ({ labels: names, state = 'open', meta = {}, body = '' }) => ({
+  getAll: async (path) => (path.includes('/comments') ? [statusComment(meta)] : []),
+  get: async (path) => {
+    if (path.endsWith('/issues/9')) return { number: 9, title: 'T', state, html_url: 'https://github.com/acme/factory/issues/9', labels: names.map((name) => ({ name })), user: { login: 'ann' }, body };
+    if (path.endsWith('/issues/404')) throw new GitHubError(404, 'Not found');
+    return { number: 5, title: 'pr', state: 'open', html_url: 'https://github.com/acme/factory/pull/5', head: { sha: 'abc' } };
+  },
+});
+const buttonsOf = (view) => { const out = []; walk(view, (e) => { if (e.tag === 'button') out.push(e.textContent); }); return out; };
+
+test('item page: open issue can be commented on and closed; needs-human shows the question and a real retry', async () => {
+  const calls = [];
+  const api = { ...issueApi({ labels: ['type:feature', 'stage:spec-drafting', 'stage:needs-human'] }), comment: async (...a) => { calls.push(['comment', ...a]); return {}; }, closeIssue: async (...a) => { calls.push(['close', ...a]); return {}; } };
+  api.getAll = async (path) => (path.includes('/comments') ? [{ user: { type: 'Bot' }, body: '<!-- factory:status -->\n| | |\n|---|---|\n| Updated | 2026-12-07T09:05:00Z |\n| Run | [run](https://github.com/a/b/actions/runs/1) |\n\nWhich app is this for?\n<!-- factory:meta {} -->' }] : []);
+  const view = await itemView({ config, api, labels, filters: {}, rerender() {} }, 9);
+  assert.deepEqual(buttonsOf(view).filter((t) => /Comment|retry|Close|spec/i.test(t)), ['Generate spec', 'Comment on issue', 'Ask the factory to retry', 'Close issue']);
+  assert.match(find(find(view, (e) => e.className === 'note gate'), (e) => e.className === 'md').innerHTML, /Which app is this for\?/);
+  const statusMd = find(find(view, (e) => e.tag === 'h2' && e.textContent === 'Status').parent.parent, (e) => e.className === 'md').innerHTML;
+  assert.match(statusMd, /View run/);
+  assert.doesNotMatch(statusMd, /2026-12-07T09:05:00Z/, 'time is shown in local time');
+  assert.equal(find(view, (e) => e.tag === 'a' && e.textContent === 'View spec'), null, 'no spec yet, no View spec link');
+
+  await byTag(view, 'button', 'Ask the factory to retry').fire('click');
+  await dialogForm().fire('submit');
+  await byTag(view, 'button', 'Close issue').fire('click');
+  await dialogForm().fire('submit');
+  await byTag(view, 'button', 'Comment on issue').fire('click');
+  byTag(openDialog(), 'textarea').value = ' use app shop ';
+  await dialogForm().fire('submit');
+  assert.deepEqual(calls, [['comment', 'acme/factory', 9, '/factory spec'], ['close', 'acme/factory', 9], ['comment', 'acme/factory', 9, 'use app shop']]);
+  closeDialog();
+});
+
+test('item page: bug items get no Generate spec, fixing has no retry, closed issues have no write buttons', async () => {
+  const bug = await itemView({ config, api: issueApi({ labels: ['type:bug', 'stage:fixing', 'stage:needs-human'] }), labels, filters: {}, rerender() {} }, 9);
+  const names = buttonsOf(bug);
+  assert.ok(!names.includes('Generate spec') && !names.includes('Ask the factory to retry'));
+  assert.ok(names.includes('Comment on issue') && names.includes('Close issue'));
+  assert.match(bug.textContent, /no factory command to retry/);
+  const closed = await itemView({ config, api: issueApi({ labels: ['type:feature', 'stage:released'], state: 'closed' }), labels, filters: {}, rerender() {} }, 9);
+  assert.ok(!buttonsOf(closed).includes('Comment on issue') && !buttonsOf(closed).includes('Close issue'));
+  const withSpec = await itemView({ config, api: issueApi({ labels: ['type:feature', 'stage:spec-review'], meta: { spec_pr: 5 } }), labels, filters: {}, rerender() {} }, 9);
+  assert.ok(find(withSpec, (e) => e.tag === 'a' && e.textContent === 'View spec'));
+});
+
+test('a missing item shows "Issue #N not found." and a link to the Board; an unknown route says Page not found', async () => {
+  const view = await itemView({ config, api: issueApi({ labels: [] }), labels, filters: {}, rerender() {} }, 404);
+  assert.match(view.textContent, /Issue #404 not found\./);
+  assert.ok(find(view, (e) => e.tag === 'a' && e.attrs.href === '#/'));
+  const page = notFoundView('Page not found.', 'There is no page at this address.');
+  assert.match(page.textContent, /Page not found/);
+  assert.ok(find(page, (e) => e.tag === 'a' && e.attrs.href === '#/'));
+});
+
+test('spec page lists the latest comments on the spec PR, read-only', async () => {
+  const comments = Array.from({ length: 7 }, (_, i) => ({ user: { login: `u${i}` }, body: `note ${i}`, created_at: '2026-12-01T10:00:00Z' }));
+  const api = {
+    getAll: async (path) => (path.includes('/pulls/') ? [] : path.includes('/issues/5/comments') ? comments : [statusComment({ spec_pr: 5, spec_dir: 'specs/0009-x' })]),
+    get: async (path) => {
+      if (path.endsWith('/issues/9')) return { number: 9, title: 'T', state: 'open', labels: [], user: { login: 'a' } };
+      if (path.includes('/contents/specs/0009-x?')) return [{ name: 'spec.md' }];
+      return { number: 5, title: 'spec', state: 'open', html_url: 'https://github.com/acme/factory/pull/5', head: { sha: 'abc', ref: 'spec/9' } };
+    },
+    getText: async () => '# Spec',
+  };
+  const view = await specView({ config, api, labels, filters: {}, rerender() {} }, 9);
+  assert.match(view.textContent, /Spec pull request comments/);
+  const texts = []; walk(view, (e) => { if (e.className === 'md') texts.push(e.innerHTML); });
+  assert.ok(['note 2', 'note 6'].every((t) => texts.some((x) => x.includes(t))));
+  assert.ok(!texts.some((x) => x.includes('note 1')), 'only the latest five');
+  assert.match(view.textContent, /No slices\.json found/);
+});
+
+test('pen test: Start is disabled with an explanation when there is no authorization file', async () => {
+  const api = (text) => ({ defaultBranch: async () => 'main', readFile: async () => text, listWorkflowRuns: async () => [], listIssuesByLabel: async () => [] });
+  const none = await pentestView({ config, api: api(null), rerender() {} });
+  const start = byTag(none, 'button', 'Start pen test');
+  assert.ok('disabled' in start.attrs);
+  assert.match(none.textContent, /Start is off because there is no security\/pentest-authorization\.md/);
+  const ok = await pentestView({ config, api: api('---\nowner: ann\ntargets: [a.example]\nwindow: {start: 2026-01-01, end: 2026-12-31}\n---\n'), rerender() {} });
+  assert.ok(!('disabled' in byTag(ok, 'button', 'Start pen test').attrs));
+});
+
+test('runs: skipped runs are hidden until asked for, workflow filter, issue link from the title', async () => {
+  const run = (id, name, conclusion, title) => ({ id, path: `.github/workflows/${name}.yml`, display_title: title, status: 'completed', conclusion, html_url: `https://github.com/acme/factory/actions/runs/${id}` });
+  const runs = [run(1, 'factory-spec', 'success', 'Spec for #12'), run(2, 'factory-build', 'skipped', 'skipped one'), run(3, 'factory-build', 'failure', 'Build')];
+  const ctx = { config, api: { listRuns: async () => runs }, rerender() {} };
+  let view = await runsView(ctx);
+  assert.doesNotMatch(view.textContent, /skipped one/);
+  assert.match(view.textContent, /1 skipped run hidden/);
+  const link = find(view, (e) => e.tag === 'a' && e.textContent === '(#12)');
+  assert.equal(link.attrs.href, 'https://github.com/acme/factory/issues/12');
+
+  const skip = byId(view, 'f-skipped');
+  skip.checked = true;
+  await skip.fire('change');
+  view = await runsView(ctx);
+  assert.match(view.textContent, /skipped one/);
+
+  const wf = byId(view, 'f-workflow');
+  wf.value = 'factory-spec';
+  await wf.fire('change');
+  view = await runsView(ctx);
+  assert.doesNotMatch(view.textContent, /skipped one|Build/);
+  assert.match(view.textContent, /Spec for #12/);
 });

@@ -18,8 +18,10 @@ apps:
     sensors: [failed-runs]
     repos:
       - name: LijazS/factory-test
-        stack: python
-        test: bash factory-dev/scripts/check.sh
+        stack: node
+        # never_edit (below) keeps agents out of the engine, so what they can change here is mostly the dashboard and docs.
+        # The full check.sh needs Python packages and takes minutes; the dashboard tests are what an agent's change can break.
+        test: node --test "factory-dev/dashboard/tests/*.test.js"
 
 policies:
   mode: shadow

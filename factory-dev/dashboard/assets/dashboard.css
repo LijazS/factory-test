@@ -59,3 +59,9 @@ textarea.mono { font: 12.5px/1.6 var(--mono); }
 .config-text { font: 12.5px/1.6 var(--mono); overflow: auto; white-space: pre; margin: 0; }
 #stopline { padding-top: 16px; padding-bottom: 0; }
 #stop-btn { color: var(--bad); }
+
+/* Narrow windows: the header grows to a second row and the links wrap, so every link stays reachable */
+.top-in { flex-wrap: wrap; height: auto; min-height: 56px; padding-top: 6px; padding-bottom: 6px; gap: 4px 20px; }
+.topnav { flex-wrap: wrap; overflow: visible; min-width: 0; flex: 1 1 auto; }
+.top-right { flex-wrap: wrap; }
+@media (max-width: 820px) { .topnav { overflow: visible; flex-basis: 100%; order: 3; } }

@@ -2,7 +2,7 @@
 import { GitHubError } from './api.js';
 import * as M from './model.js';
 import { h, markdown, ext, chip, stageName, note, panel } from './dom.js';
-import { confirmDialog, flash, specButton, prButtons } from './actions.js';
+import { confirmDialog, flash, specButton, prButtons, commentIssueButton, retryButton, closeIssueButton } from './actions.js';
 
 const repoPath = (repo) => `/repos/${repo}`;
 const factoryRepo = (ctx) => `${ctx.config.owner}/${ctx.config.repo}`;
@@ -25,13 +25,35 @@ async function loadPr(ctx, ref) {
 
 async function loadItem(ctx, number) {
   const base = repoPath(factoryRepo(ctx));
-  const [issue, comments] = await Promise.all([
-    ctx.api.get(`${base}/issues/${number}`),
-    ctx.api.getAll(`${base}/issues/${number}/comments?per_page=100`),
-  ]);
+  let issue;
+  let comments;
+  try {
+    [issue, comments] = await Promise.all([
+      ctx.api.get(`${base}/issues/${number}`),
+      ctx.api.getAll(`${base}/issues/${number}/comments?per_page=100`),
+    ]);
+  } catch (e) {
+    if (e instanceof GitHubError && e.status === 404) throw new GitHubError(404, `Issue #${number} not found.`);
+    throw e;
+  }
   if (issue.pull_request) throw new GitHubError(404, `#${number} is a pull request, not a work item.`);
   const status = M.parseStatusMeta(comments);
   return { issue, status, refs: M.prRefs(status ? status.meta : {}, factoryRepo(ctx)) };
+}
+
+// A friendly page for a missing item or route, with a way back.
+export function notFoundView(title, text) {
+  return h('div', { class: 'stack' }, note('', h('b', {}, title), text ? ` ${text}` : ''), h('div', { class: 'btns' }, h('a', { class: 'btn', href: '#/' }, 'Back to the Board')));
+}
+
+// A missing item shows "Issue #N not found."; anything else is a real error for the page-level handler.
+async function loadItemOrNotFound(ctx, number) {
+  try {
+    return { loaded: await loadItem(ctx, number) };
+  } catch (e) {
+    if (e instanceof GitHubError && e.status === 404) return { page: notFoundView(e.message) };
+    throw e;
+  }
 }
 
 // ---------- Board ----------
@@ -134,7 +156,9 @@ function prPanel(ctx, title, entries, kind) {
 }
 
 export async function itemView(ctx, number) {
-  const { issue, status, refs } = await loadItem(ctx, number);
+  const { loaded, page } = await loadItemOrNotFound(ctx, number);
+  if (page) return page;
+  const { issue, status, refs } = loaded;
   const parsed = M.parseLabels(issue.labels);
   const [specPr, ...codePrs] = await Promise.all([refs.spec ? loadPr(ctx, refs.spec) : null, ...refs.code.map((r) => loadPr(ctx, r))]);
   const timeline = parsed.stage ? M.stageTimeline(parsed.stage, parsed.type, ctx.labels) : [];
@@ -146,8 +170,17 @@ export async function itemView(ctx, number) {
     h('dt', {}, 'Tier'), h('dd', {}, parsed.tier === null ? 'none' : String(parsed.tier)),
     h('dt', {}, 'GitHub state'), h('dd', {}, issue.state));
 
+  const isOpen = issue.state === 'open';
+  const retry = parsed.needsHuman && isOpen ? M.retryCommand(parsed.stage, parsed.type) : null;
+  const hasSpec = Boolean(refs.spec || (status && status.meta.spec_dir));
+  const buttons = [
+    M.hasSpecStage(parsed.type) && specButton(ctx, number, Boolean(refs.spec)),
+    isOpen && commentIssueButton(ctx, number),
+    retry && retryButton(ctx, number, retry),
+    isOpen && closeIssueButton(ctx, number),
+  ].filter(Boolean);
   const right = [
-    panel('Actions', h('div', { class: 'panel-body' }, h('div', { class: 'btns' }, specButton(ctx, number, Boolean(refs.spec))))),
+    panel('Actions', h('div', { class: 'panel-body' }, buttons.length ? h('div', { class: 'btns' }, buttons) : h('p', { class: 'small muted' }, 'No actions for this item.'))),
     panel('Details', h('div', { class: 'panel-body' }, kv)),
     panel('Labels', h('div', { class: 'panel-body' }, h('div', { class: 'chips' }, M.labelNames(issue.labels).map((n) => chip(n, 'plain'))))),
   ];
@@ -156,14 +189,19 @@ export async function itemView(ctx, number) {
   if (!specPr && !codePrs.length) right.push(panel('Pull requests', h('div', { class: 'panel-body small muted' }, 'None linked yet.')));
 
   const left = [];
-  if (parsed.needsHuman) left.push(note('gate', h('b', {}, 'Needs a person.'), ' The factory is waiting for someone to decide.'));
+  const statusText = status ? M.statusParts(status.body) : null;
+  if (parsed.needsHuman) {
+    left.push(note('gate', h('b', {}, 'Needs a person.'), ' The factory is waiting for someone to decide.',
+      statusText && statusText.message ? markdown(statusText.message) : null,
+      isOpen && !retry ? h('p', { class: 'small muted' }, 'There is no factory command to retry this stage. Comment on the issue to guide it, or fix it on GitHub.') : null));
+  }
   if (parsed.blocked) left.push(note('bad', h('b', {}, 'Blocked.'), ' It cannot continue until something external changes.'));
   // The proof block the factory keeps in each code PR body (checks, run, receipt, review and hidden-test lines).
   for (const e of codePrs) {
     const text = e.raw ? M.proofText(e.raw.body) : '';
     if (text) left.push(panel(codePrs.length > 1 ? `Proof: ${M.refKey(e.ref)}` : 'Proof', h('div', { class: 'panel-body' }, markdown(text))));
   }
-  left.push(panel('Status', h('div', { class: 'panel-body' }, status ? markdown(status.body) : h('p', { class: 'muted' }, 'No status comment from the factory yet.'))));
+  left.push(panel('Status', h('div', { class: 'panel-body' }, statusText ? markdown(statusText.text) : h('p', { class: 'muted' }, 'No status comment from the factory yet.'))));
   if (timeline.length) {
     left.push(panel('Stage timeline', h('ol', { class: 'tl' }, timeline.map((t) =>
       h('li', { class: t.state, 'aria-current': t.state === 'current' ? 'step' : null },
@@ -177,7 +215,7 @@ export async function itemView(ctx, number) {
       h('div', { class: 'grow' },
         h('h1', {}, issue.title),
         h('div', { class: 'sub' }, `#${number} · opened by ${issue.user ? issue.user.login : 'unknown'} · `, ext(issue.html_url, 'Open on GitHub'))),
-      h('a', { class: 'btn sm', href: `#/item/${number}/spec` }, 'View spec')),
+      hasSpec && h('a', { class: 'btn sm', href: `#/item/${number}/spec` }, 'View spec')),
     h('div', { class: 'grid g-main' }, h('div', { class: 'stack' }, left), h('div', { class: 'stack' }, right)));
 }
 
@@ -199,7 +237,9 @@ async function fetchFromRefs(ctx, path, refs) {
 }
 
 export async function specView(ctx, number) {
-  const { issue, status, refs } = await loadItem(ctx, number);
+  const { loaded, page } = await loadItemOrNotFound(ctx, number);
+  if (page) return page;
+  const { issue, status, refs } = loaded;
   const meta = status ? status.meta : {};
   const pr = refs.spec ? await loadPr(ctx, refs.spec) : null;
   const crumb = h('div', { class: 'crumb' }, h('a', { href: '#/' }, 'Board'), ' / ', h('a', { href: `#/item/${number}` }, `#${number}`), ' / Spec');
@@ -217,12 +257,11 @@ export async function specView(ctx, number) {
   if (!dir) return h('div', {}, crumb, head('No spec yet'), note('', 'This work item has no spec folder or spec pull request linked yet.'));
 
   const spec = await fetchFromRefs(ctx, `${dir}/spec.md`, candidates);
-  let slices = null;
-  try {
-    slices = M.parseSlices((await fetchFromRefs(ctx, `${dir}/slices.json`, [spec.ref])).text);
-  } catch (e) {
-    if (!(e instanceof GitHubError) || e.status !== 404) throw e;
-  }
+  // slices.json is optional: list the folder first so a missing file is not a failed request.
+  const q = spec.ref ? `?ref=${encodeURIComponent(spec.ref)}` : '';
+  const listing = await ctx.api.get(`${repoPath(factoryRepo(ctx))}/contents/${dir}${q}`);
+  const slices = Array.isArray(listing) && listing.some((f) => f.name === 'slices.json')
+    ? M.parseSlices((await fetchFromRefs(ctx, `${dir}/slices.json`, [spec.ref])).text) : null;
 
   const where = spec.ref ? `PR head ${spec.ref.slice(0, 7)}` : 'default branch';
   const blob = `https://github.com/${factoryRepo(ctx)}/blob/${spec.ref || 'HEAD'}/${dir}/spec.md`;
@@ -245,8 +284,26 @@ export async function specView(ctx, number) {
     h('div', { class: 'stack' },
       panel('Actions', h('div', { class: 'panel-body stack' }, actions)),
       panel('spec.md', h('div', { class: 'panel-body' }, markdown(spec.text))),
+      pr && pr.raw && await prComments(ctx, pr.ref),
       canEdit && specEditor(ctx, number, pr, `${dir}/spec.md`, spec.text),
       panel('Slices', sliceBody)));
+}
+
+// The latest comments on the spec PR (read-only), newest last. A failure only drops the panel.
+const SPEC_COMMENTS_SHOWN = 5;
+async function prComments(ctx, ref) {
+  let list = [];
+  try {
+    list = await ctx.api.getAll(`${repoPath(ref.repo)}/issues/${ref.number}/comments?per_page=100`);
+  } catch (e) {
+    return null;
+  }
+  const rows = list.filter((c) => !M.isBotStatusComment(c)).slice(-SPEC_COMMENTS_SHOWN);
+  const body = rows.length === 0 ? h('div', { class: 'panel-body small muted' }, 'No comments on the spec pull request yet.')
+    : h('div', { class: 'panel-body stack' }, rows.map((c) => h('div', {},
+      h('div', { class: 'small muted' }, `${c.user ? c.user.login : 'unknown'} · ${when(c.created_at)}`),
+      markdown(c.body || ''))));
+  return panel(`Spec pull request comments (latest ${SPEC_COMMENTS_SHOWN})`, body);
 }
 
 // Edit spec.md in a textarea and commit it to the spec PR's branch (contents API, with the current blob sha).
@@ -295,7 +352,7 @@ export function newRequestView(ctx) {
   const drawFields = () => {
     const form = M.REQUEST_FORMS[type];
     for (const f of form.fields) if (f.kind === 'dropdown' && !values[f.id]) values[f.id] = f.value;
-    fields.replaceChildren(form.fields.map(control));
+    fields.replaceChildren(...form.fields.map(control));
   };
   const typeSel = h('select', { class: 'input', id: 'req-type' }, Object.entries(M.REQUEST_FORMS).map(([k, f]) => h('option', { value: k }, f.name)));
   typeSel.addEventListener('change', () => { type = typeSel.value; drawFields(); });
@@ -339,18 +396,40 @@ const when = (iso) => {
 };
 
 export async function runsView(ctx) {
-  const rows = (await ctx.api.listRuns(factoryRepo(ctx))).map(M.summarizeRun);
-  const body = rows.length === 0 ? h('div', { class: 'panel-body small muted' }, 'No factory runs yet. Runs of factory-*.yml workflows show here.')
+  const repo = factoryRepo(ctx);
+  const all = (await ctx.api.listRuns(repo)).map(M.summarizeRun);
+  const f = ctx.runFilters || (ctx.runFilters = { workflow: '', showSkipped: false });
+  const rows = M.filterRuns(all, f);
+  const hidden = M.filterRuns(all, { workflow: f.workflow, showSkipped: true }).length - M.filterRuns(all, { workflow: f.workflow }).length;
+  const workflows = [...new Set(all.map((r) => r.workflow))].sort();
+  const sel = h('select', { class: 'input', id: 'f-workflow', 'aria-label': 'Workflow' },
+    h('option', { value: '' }, 'All workflows'),
+    workflows.map((w) => h('option', { value: w, selected: w === f.workflow }, w)));
+  sel.addEventListener('change', () => { f.workflow = sel.value; ctx.rerender(); });
+  const skip = h('input', { type: 'checkbox', id: 'f-skipped', checked: f.showSkipped });
+  skip.addEventListener('change', () => { f.showSkipped = skip.checked; ctx.rerender(); });
+  const toolbar = h('div', { class: 'toolbar' },
+    h('div', { class: 'field' }, h('label', { for: 'f-workflow' }, 'Workflow'), sel),
+    h('div', { class: 'field' }, skip, h('label', { for: 'f-skipped' }, 'Show skipped runs')));
+
+  const titleCell = (r) => {
+    const n = M.runItemNumber(r.title);
+    return h('td', { class: 't' }, ext(r.url, r.title || `run ${r.id}`), n ? ' ' : null, n ? ext(`https://github.com/${repo}/issues/${n}`, `(#${n})`) : null);
+  };
+  const body = all.length === 0 ? h('div', { class: 'panel-body small muted' }, 'No factory runs yet. Runs of factory-*.yml workflows show here.')
+    : rows.length === 0 ? h('div', { class: 'panel-body small muted' }, 'No runs match. Skipped runs are hidden; tick "Show skipped runs" to see them.')
     : h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
       h('thead', {}, h('tr', {}, ['Workflow', 'Run', 'Result', 'Branch', 'By', 'Started'].map((c) => h('th', {}, c)))),
       h('tbody', {}, rows.map((r) => h('tr', {},
         h('td', { class: 'id' }, r.workflow),
-        h('td', { class: 't' }, ext(r.url, r.title || `run ${r.id}`)),
+        titleCell(r),
         h('td', {}, chip(r.outcome, r.kind)),
         h('td', { class: 'mono' }, r.branch), h('td', {}, r.actor), h('td', { class: 'small' }, when(r.createdAt)))))));
   return h('div', {},
-    h('div', { class: 'page-head' }, h('div', { class: 'grow' }, h('h1', {}, 'Runs'), h('div', { class: 'sub' }, `${factoryRepo(ctx)} · latest factory-*.yml workflow runs`))),
-    panel('Workflow runs', body));
+    h('div', { class: 'page-head' }, h('div', { class: 'grow' }, h('h1', {}, 'Runs'), h('div', { class: 'sub' }, `${repo} · latest factory-*.yml workflow runs`))),
+    toolbar,
+    panel(`Workflow runs (${rows.length})`, body),
+    !f.showSkipped && hidden > 0 && h('p', { class: 'small muted' }, `${hidden} skipped run${hidden === 1 ? '' : 's'} hidden.`));
 }
 
 // ---------- Activity ----------
@@ -464,14 +543,13 @@ const QA_MAX_ITEMS = 30;
 export async function qaView(ctx) {
   const repo = factoryRepo(ctx);
   const base = repoPath(repo);
-  const issues = (await ctx.api.getAll(`${base}/issues?state=open&sort=updated&direction=desc&per_page=100`, { maxPages: 1 }))
-    .filter((i) => !i.pull_request).slice(0, QA_MAX_ITEMS);
+  // One list of recent open issues; only items being built or reviewed can have an open code PR, so only those are read.
+  const issues = M.qaCandidates(await ctx.api.getAll(`${base}/issues?state=open&sort=updated&direction=desc&per_page=100`, { maxPages: 1 }), QA_MAX_ITEMS);
   const perItem = await Promise.all(issues.map(async (issue) => {
     try {
       const status = M.parseStatusMeta(await ctx.api.getAll(`${base}/issues/${issue.number}/comments?per_page=100`));
       const refs = M.prRefs(status ? status.meta : {}, repo);
-      const list = [...(refs.spec ? [refs.spec] : []), ...refs.code];
-      return (await Promise.all(list.map((r) => loadPr(ctx, r)))).map((pr) => ({ issue, pr }));
+      return (await Promise.all(refs.code.map((r) => loadPr(ctx, r)))).map((pr) => ({ issue, pr }));
     } catch (e) {
       return [];
     }
@@ -481,9 +559,9 @@ export async function qaView(ctx) {
   const holdout = M.holdoutUrl(ctx.config.holdout_repo);
   const head = h('div', { class: 'page-head' }, h('div', { class: 'grow' },
     h('h1', {}, 'QA'),
-    h('div', { class: 'sub' }, `Latest factory/verify check on open factory pull requests · `,
+    h('div', { class: 'sub' }, `Latest factory/verify check on open code pull requests · `,
       holdout ? ext(holdout, `Holdout repo ${ctx.config.holdout_repo}`) : 'no holdout repo in config.json')));
-  const body = rows.length === 0 ? h('div', { class: 'panel-body small muted' }, 'No open factory pull requests.')
+  const body = rows.length === 0 ? h('div', { class: 'panel-body small muted' }, 'No open code pull requests.')
     : h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
       h('thead', {}, h('tr', {}, ['Item', 'Pull request', 'Repo', 'factory/verify', 'Summary'].map((c) => h('th', {}, c)))),
       h('tbody', {}, rows.map(({ issue, pr }) => {
@@ -495,8 +573,8 @@ export async function qaView(ctx) {
           h('td', {}, chip(v.label, v.kind)),
           h('td', { class: 'small' }, v.title ? (v.url ? ext(v.url, v.title) : v.title) : '—'));
       }))));
-  return h('div', {}, head, panel('Open pull requests', body),
-    issues.length === QA_MAX_ITEMS && h('p', { class: 'small muted' }, `Showing the ${QA_MAX_ITEMS} most recently updated open work items.`));
+  return h('div', {}, head, panel('Open code pull requests', body),
+    issues.length === QA_MAX_ITEMS && h('p', { class: 'small muted' }, `Showing the ${QA_MAX_ITEMS} most recently updated work items in build or review.`));
 }
 
 export { pentestView } from './pentest.js';

@@ -6,6 +6,7 @@
   "auth_helper_url": "https://your-helper.example.workers.dev",
   "client_id": "Iv1.your-app-client-id",
   "engine_upstream": "your-org/factory-engine",
+  "config_path": "factory.yml",
   "runbooks": [
     {"name": "restart-api", "description": "Restart the API pods (needs ops approval)"}
   ]

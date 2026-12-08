@@ -267,9 +267,43 @@ def copy_agents_and_skills(manifest, bundle_dir, workspace):
     return copied
 
 
+# ---- tool allowlist ----------------------------------------------------------
+
+# Headless Claude Code denies every tool that is not allowed up front, so the runner builds the list from the
+# manifest (tools.shell, tools.shell_allow) and the input (the repo's own build, test and lint commands).
+# Syntax: `Bash(<prefix>:*)` allows any command that starts with the prefix.
+FILE_TOOLS = ("Read", "Edit", "Write", "Glob", "Grep", "Task", "Skill")
+READ_ONLY_SHELL = ("git status", "git diff", "git log", "git show", "ls", "cat", "head", "tail", "wc", "grep")
+COMMAND_SPLIT = re.compile(r"&&|\|\||;|\|")
+
+
+def repo_command_prefixes(input_obj):
+    """The repo's build, test and lint command strings, each whole and each part of a `a && b` line."""
+    repo = input_obj.get("repo") if isinstance(input_obj.get("repo"), dict) else {}
+    prefixes = []
+    for name in ("build", "test", "lint"):
+        command = repo.get(name)
+        if not isinstance(command, str) or not command.strip():
+            continue
+        for item in [command.strip()] + [part.strip() for part in COMMAND_SPLIT.split(command)]:
+            if item and item not in prefixes:
+                prefixes.append(item)
+    return prefixes
+
+
+def allowed_tools(manifest, input_obj):
+    """Return the tool rules the agent may use: file tools always, Bash only when tools.shell is `allowlist`."""
+    tools = list(FILE_TOOLS)
+    declared = manifest.get("tools") or {}
+    if declared.get("shell") == "allowlist":
+        prefixes = list(READ_ONLY_SHELL) + repo_command_prefixes(input_obj) + list(declared.get("shell_allow") or [])
+        tools += [f"Bash({prefix}:*)" for prefix in dict.fromkeys(prefixes)]
+    return tools
+
+
 # ---- adapter and result -----------------------------------------------------
 
-def run_adapter(manifest, bundle_dir, workspace, paths, engine_path, model=""):
+def run_adapter(manifest, bundle_dir, workspace, paths, engine_path, model="", input_obj=None):
     """Run runtime/<agent>/run.sh. The exit code is informational; return it."""
     runtime = manifest["runtime"]
     adapter = Path(engine_path) / "runtime" / runtime["agent"] / "run.sh"
@@ -286,6 +320,7 @@ def run_adapter(manifest, bundle_dir, workspace, paths, engine_path, model=""):
         "MAX_TURNS": str(runtime.get("max_turns", 30)),
         "TIMEOUT_MINUTES": str(minutes),
         "MODEL": model or "",
+        "ALLOWED_TOOLS": "\n".join(allowed_tools(manifest, input_obj or {})),   # one rule per line
     })
     try:
         proc = subprocess.run(["bash", str(adapter)], env=env, cwd=str(workspace), timeout=(minutes + 2) * 60)
@@ -511,7 +546,7 @@ def _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir, ove
     permissions = with_policy_denies(manifest.get("permissions") or {}, input_obj)
     before = workspace_changes(workspace) if _has_limits(permissions) else {}
 
-    code = run_adapter(manifest, bundle_dir, workspace, paths, engine_path, model)
+    code = run_adapter(manifest, bundle_dir, workspace, paths, engine_path, model, input_obj)
     print(f"adapter {manifest['runtime']['agent']} exited with {code}")
 
     result_path = paths["out_dir"] / "result.json"

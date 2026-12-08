@@ -4,6 +4,12 @@
 export const SETUP_WORKFLOW = 'factory-setup.yml';
 export const SETUP_ARTIFACT = 'setup-report';
 export const CONFIG_FILE = 'factory.yml';
+
+// Where factory.yml lives: config.json `config_path` (a plain relative path), else factory.yml at the root.
+export function configPath(config) {
+  const p = config && config.config_path;
+  return typeof p === 'string' && /^[\w.-]+(\/[\w.-]+)*$/.test(p) && !p.split('/').includes('..') && /\.ya?ml$/.test(p) ? p : CONFIG_FILE;
+}
 export const STOP_VARIABLE = 'FACTORY_STOP';
 export const MAX_CONFIG_CHARS = 200000;
 
@@ -44,16 +50,16 @@ export function checkConfigEdit(original, edited) {
 
 // Branch from the default branch, commit factory.yml on it, open a pull request. Never writes to the default branch.
 // Returns the pull request ({html_url, number}).
-export async function proposeConfigChange(api, repo, { text, now = new Date() }) {
+export async function proposeConfigChange(api, repo, { text, path = CONFIG_FILE, now = new Date() }) {
   const base = await api.defaultBranch(repo);
   const branch = configBranchName(now);
   if (branch === base || !branch.startsWith('config/')) throw new Error('Refusing to write to the default branch.');
   const sha = await api.branchSha(repo, base);
   await api.createBranch(repo, branch, sha);
-  const fileSha = await api.fileSha(repo, CONFIG_FILE, branch);
-  await api.updateFile(repo, CONFIG_FILE, { branch, sha: fileSha, content: text.replace(/\r\n/g, '\n'), message: `Update ${CONFIG_FILE} (from the dashboard)` });
+  const fileSha = await api.fileSha(repo, path, branch);
+  await api.updateFile(repo, path, { branch, sha: fileSha, content: text.replace(/\r\n/g, '\n'), message: `Update ${path} (from the dashboard)` });
   return api.createPullRequest(repo, {
-    title: `Update ${CONFIG_FILE} (${branch.slice('config/'.length)})`,
+    title: `Update ${path} (${branch.slice('config/'.length)})`,
     head: branch,
     base,
     body: `Proposed from the factory dashboard. Review the diff, then merge to apply it. Nothing changes until this pull request is merged.`,

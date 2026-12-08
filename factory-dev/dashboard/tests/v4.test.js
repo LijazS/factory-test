@@ -12,6 +12,7 @@ class FakeNode {}
 class FakeText extends FakeNode {
   constructor(text) { super(); this.text = text; }
 }
+const toKid = (k) => (k instanceof FakeNode ? k : new FakeText(String(k)));
 class FakeEl extends FakeNode {
   constructor(tag) {
     super();
@@ -19,8 +20,9 @@ class FakeEl extends FakeNode {
   }
   setAttribute(k, v) { this.attrs[k] = v; if (k === 'hidden') this.hidden = true; }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
-  append(...kids) { this.children.push(...kids); }
-  replaceChildren(...kids) { this.children = kids.flat(); }
+  // Like the real DOM: anything that is not a node becomes text, so an array turns into "[object Object]".
+  append(...kids) { this.children.push(...kids.map(toKid)); }
+  replaceChildren(...kids) { this.children = kids.map(toKid); }
   showModal() { this.open = true; }
   close() { this.open = false; }
   remove() { const p = this.parent; if (p) p.children = p.children.filter((c) => c !== this); }
@@ -369,4 +371,26 @@ test('Stop button asks first, then sets the variable', async () => {
   await byTag(openDialog(), 'form').fire('submit');
   assert.equal(created.length, 1);
   assert.equal(created[0][1], 'FACTORY_STOP');
+});
+
+test('configPath reads config_path, else factory.yml', () => {
+  assert.equal(A.configPath({}), 'factory.yml');
+  assert.equal(A.configPath(null), 'factory.yml');
+  assert.equal(A.configPath({ config_path: 'factory-dev/dogfood/factory.yml' }), 'factory-dev/dogfood/factory.yml');
+  for (const bad of ['../x.yml', '/etc/x.yml', 'a/../b.yml', 'factory.txt', 5, 'a b.yml']) assert.equal(A.configPath({ config_path: bad }), 'factory.yml');
+});
+
+test('Settings: reads the file at config_path and commits the change there', async () => {
+  const asked = [];
+  const api = fakeApi({ readFile: async (repo, path) => { asked.push(path); return 'a: 1\n'; } });
+  const view = await settingsView({ config: { ...config, config_path: 'factory-dev/dogfood/factory.yml' }, api, rerender() {} });
+  assert.deepEqual(asked, ['factory-dev/dogfood/factory.yml']);
+  assert.match(view.textContent, /factory-dev\/dogfood\/factory\.yml on main/);
+});
+
+test('proposeConfigChange commits the file at the given path', async () => {
+  const api = fakeApi();
+  await A.proposeConfigChange(api, 'acme/factory', { text: 'a: 2\n', path: 'factory-dev/dogfood/factory.yml' });
+  assert.equal(api.calls.find((c) => c[0] === 'updateFile')[2], 'factory-dev/dogfood/factory.yml');
+  assert.equal(api.calls.find((c) => c[0] === 'fileSha')[2], 'factory-dev/dogfood/factory.yml');
 });

@@ -163,8 +163,9 @@ test('parseRoute', () => {
   assert.deepEqual(M.parseRoute('#/item/12'), { view: 'item', number: 12 });
   assert.deepEqual(M.parseRoute('#/item/12/'), { view: 'item', number: 12 });
   assert.deepEqual(M.parseRoute('#/item/12/spec'), { view: 'spec', number: 12 });
-  assert.deepEqual(M.parseRoute('#/item/abc'), { view: 'board' });
-  assert.deepEqual(M.parseRoute('#/item/0'), { view: 'board' });
+  assert.deepEqual(M.parseRoute('#/item/abc'), { view: 'notfound' });
+  assert.deepEqual(M.parseRoute('#/item/0'), { view: 'notfound' });
+  assert.deepEqual(M.parseRoute('#/nope'), { view: 'notfound' });
 });
 
 test('specDirFrom prefers meta and validates the folder name', () => {
@@ -206,7 +207,7 @@ test('parseRoute knows the new screens', () => {
   assert.deepEqual(M.parseRoute('#/runs/'), { view: 'runs' });
   assert.deepEqual(M.parseRoute('#/activity'), { view: 'activity' });
   assert.deepEqual(M.parseRoute('#/item/5'), { view: 'item', number: 5 });
-  assert.deepEqual(M.parseRoute('#/newer'), { view: 'board' });
+  assert.deepEqual(M.parseRoute('#/newer'), { view: 'notfound' });
 });
 
 test('revise and spec commands', () => {
@@ -399,4 +400,58 @@ test('proofChip reads meta.proof and ignores anything malformed', () => {
   }
   assert.equal(M.proofChip(null), null);
   assert.equal(M.proofChip({}), null);
+});
+
+// ---------- fixes from the browser test ----------
+
+test('mergeNotice names the check and draft state; failing checks are dangerous', () => {
+  const ok = M.mergeNotice({ checks: 'passing', state: 'open' });
+  assert.equal(ok.text, 'Checks: passing. Not a draft.');
+  assert.equal(ok.danger, false);
+  const bad = M.mergeNotice({ checks: 'failing', state: 'draft' });
+  assert.match(bad.text, /FAILING/);
+  assert.match(bad.text, /draft; it will be marked ready/);
+  assert.equal(bad.danger, true);
+  assert.match(M.mergeNotice({ checks: 'pending', state: 'open' }).text, /still running/);
+  assert.equal(M.mergeNotice({ checks: 'pending', state: 'open' }).danger, false);
+});
+
+test('retryCommand only offers commands the workflows listen for', () => {
+  assert.equal(M.retryCommand('spec-drafting', 'feature'), '/factory spec');
+  assert.equal(M.retryCommand('intake', 'chore'), '/factory spec');
+  assert.equal(M.retryCommand('building', 'feature'), '/factory build');
+  assert.equal(M.retryCommand('fixing', 'bug'), null);
+  assert.equal(M.retryCommand('building', 'bug'), null);
+  assert.equal(M.retryCommand('verifying', 'feature'), null);
+  assert.equal(M.hasSpecStage('feature'), true);
+  assert.equal(M.hasSpecStage(null), true);
+  for (const t of ['bug', 'vuln', 'pentest']) assert.equal(M.hasSpecStage(t), false);
+});
+
+test('statusParts: local Updated time, "View run" link, and the factory message', () => {
+  const body = '| | |\n|---|---|\n| Stage | `spec-drafting` |\n| Updated | 2026-12-07T09:05:00.000Z |\n| Run | [run](https://github.com/a/b/actions/runs/1) |\n\nWhich app is this for?';
+  const p = M.statusParts(body, (iso) => `local(${iso.slice(0, 10)})`);
+  assert.match(p.text, /\| Updated \| local\(2026-12-07\) \|/);
+  assert.match(p.text, /\| Run \| \[View run\]\(https:\/\/github.com\/a\/b\/actions\/runs\/1\) \|/);
+  assert.equal(p.message, 'Which app is this for?');
+  assert.equal(M.statusParts('| | |\n|---|---|\n| Run | - |').message, '');
+  assert.doesNotMatch(M.statusParts(body).text, /T09:05:00/); // default formatter: local time string
+});
+
+test('runItemNumber, filterRuns', () => {
+  assert.equal(M.runItemNumber('Spec for #12'), 12);
+  assert.equal(M.runItemNumber('/factory spec #7 now'), 7);
+  assert.equal(M.runItemNumber('no number'), null);
+  assert.equal(M.runItemNumber('abc#5'), null);
+  const rows = [{ workflow: 'factory-spec', outcome: 'success' }, { workflow: 'factory-spec', outcome: 'skipped' }, { workflow: 'factory-build', outcome: 'skipped' }];
+  assert.equal(M.filterRuns(rows).length, 1);
+  assert.equal(M.filterRuns(rows, { showSkipped: true }).length, 3);
+  assert.equal(M.filterRuns(rows, { workflow: 'factory-spec', showSkipped: true }).length, 2);
+});
+
+test('qaCandidates: open work items in build or review, capped', () => {
+  const issue = (n, stage, extra = {}) => ({ number: n, labels: [{ name: `stage:${stage}` }], ...extra });
+  const list = [issue(1, 'code-review'), issue(2, 'spec-review'), issue(3, 'building', { pull_request: {} }), issue(4, 'fixing'), { number: 5, labels: [] }, issue(6, 'building')];
+  assert.deepEqual(M.qaCandidates(list).map((i) => i.number), [1, 4, 6]);
+  assert.deepEqual(M.qaCandidates(list, 2).map((i) => i.number), [1, 4]);
 });

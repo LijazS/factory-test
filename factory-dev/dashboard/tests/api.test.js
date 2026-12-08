@@ -130,6 +130,15 @@ test('comment posts to the issues comments endpoint (works for PRs too)', async 
   assert.deepEqual(r.calls[0].body, { body: '/factory spec' });
 });
 
+test('closeIssue PATCHes the issue with state closed', async () => {
+  const r = recorder(res(200, { number: 12 }));
+  const api = createApi({ token: 't', fetchImpl: r.fetchImpl });
+  await api.closeIssue('acme/shop', 12);
+  assert.equal(r.calls[0].method, 'PATCH');
+  assert.equal(r.calls[0].url, 'https://api.github.com/repos/acme/shop/issues/12');
+  assert.deepEqual(r.calls[0].body, { state: 'closed' });
+});
+
 test('reviewPr sends the event, only known events are allowed', async () => {
   const r = recorder(res(200, { id: 1 }));
   const api = createApi({ token: 't', fetchImpl: r.fetchImpl });
