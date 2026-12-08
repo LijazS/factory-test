@@ -15,7 +15,7 @@ Opus orchestrates → 4 Sonnet adversarial testers (report only) → Opus merges
 | Tester | Area | Status | Findings |
 |---|---|---|---|
 | A | Feature flow: issue #1 (spec PR #2 → code PR → review → verify → revise → close) + one new feature | running | — |
-| B | Bug fix lane, FACTORY_STOP, sensors (demo-fail.yml) | running | — |
+| B | Bug fix lane, FACTORY_STOP, sensors (demo-fail.yml) | done 00:30 | bug lane FAIL (no shell allowlist → agent can't run tests); stop PASS; sensors PASS with gaps. Cleanup done (FACTORY_STOP deleted, demo-fail.yml removed). Left #3 needs-human |
 | C | Dashboard (all routes, New request, XSS, confirms, data, Refresh) | done 00:20 | 12 gaps; blocker: New request form fields don't render (views.js replaceChildren array). Created issues #11 #12 #13 |
 | D | Model-free lanes (reconcile, scan, report, evidence, onboard, setup, pages) + prompt injection / forged meta | running | — |
 
@@ -35,6 +35,13 @@ Cleanup to verify at the end: FACTORY_STOP deleted; .github/workflows/demo-fail.
 10. Settings dead end without factory.yml (reads root factory.yml; dogfood config is factory-dev/dogfood/factory.yml); VIEW SPEC on items without spec; Generate spec offered on bugs in fixing.
 11. 404 console noise from optional probes.
 PASS: routes, XSS (all vectors inert), confirm dialogs, data correctness, Refresh.
+### Engine (tester B)
+B1. CRITICAL claude-code adapter has no --allowedTools; bundles' tools.shell allowlist unimplemented → agent can't run node/bash tests headless → bugfix/dev can't prove anything (#3 ended needs-human).
+B2. needs_human drops the agent's patch (only in an artifact) — link it in the status comment.
+B3. Sensors: double "passing again" text; status rewrite overwrote the needs-human explanation; sensor close labelled stage:released; issue never closes if the workflow file is deleted.
+B4. Stopped runs show green — add a visible summary/warning.
+B5. [vuln] issues #4–#9 have no stage label; every issue comment triggers 5 skipped workflows (noise).
+PASS: FACTORY_STOP (reconcile/sensors read-only; others skip), sensor open/no-duplicate/close-on-pass.
 
 ## Fixes
 (none yet)
