@@ -52,7 +52,7 @@ D1 activity/receipts never written. D2 bot trust = any Bot (should be factory Ap
 ## Fixes (round 1, in progress)
 | Fixer | Scope | Status |
 |---|---|---|
-| Dashboard fixer | dashboard items 1–11 | running |
-| Engine fixer | B1–B5, F1–F5, D1–D3 (allowlist, needs-human, sensors, stop visibility, activity, bot trust, resume) | running |
-| Scan/onboard fixer | D4–D7 | running |
+| Dashboard fixer | dashboard items 1–11 | done, reviewed, committed b2eddbc (153 tests) |
+| Engine fixer | B1–B5, F1–F5, D1–D3 | hit usage limit 00:50, resumed 00:56 |
+| Scan/onboard fixer | D4–D7 | hit usage limit 00:50, resumed 00:56 |
 After all three: Opus review → commit → owner pushes → re-test lanes (feature build, bug fix, dashboard New request).
