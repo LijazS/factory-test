@@ -9,6 +9,10 @@ const STATUS_MARKER = '<!-- factory:status -->';
 const META_PREFIX = '<!-- factory:meta ';
 const META_SUFFIX = ' -->';
 
+function buildActivity(fields) {
+  return require('../record-activity/record_activity.js').buildActivityRecord(fields);
+}
+
 function loadLabels() {
   return JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'labels.json'), 'utf8'));
 }
@@ -82,7 +86,7 @@ function planExtraLabels(current, extras) {
   return { add, remove };
 }
 
-function renderComment({ stage, message, meta, runUrl, updated }) {
+function renderComment({ stage, message, meta, runUrl, updated, needsHuman }) {
   const time = updated || new Date().toISOString();
   const run = runUrl ? `[run](${runUrl})` : '-';
   // "-->" inside the JSON would end the HTML comment early.
@@ -92,6 +96,7 @@ function renderComment({ stage, message, meta, runUrl, updated }) {
     '| | |',
     '|---|---|',
     `| Stage | \`${stage}\` |`,
+    ...(needsHuman ? ['| State | needs a person |'] : []),
     `| Updated | ${time} |`,
     `| Run | ${run} |`,
     '',
@@ -99,6 +104,31 @@ function renderComment({ stage, message, meta, runUrl, updated }) {
   if (message) lines.push(message, '');
   lines.push(`${META_PREFIX}${json}${META_SUFFIX}`);
   return lines.join('\n');
+}
+
+// Who wrote the factory's own comments and issues: the App's bot login when FACTORY_BOT_LOGIN is set (workflows set it to
+// `<app-slug>[bot]` after minting the App token), else github-actions[bot] (the GITHUB_TOKEN fallback). Any other bot
+// or App is not trusted, so it cannot forge status meta or finding meta.
+function factoryBotLogin(env = process.env) {
+  return (env && env.FACTORY_BOT_LOGIN) || 'github-actions[bot]';
+}
+
+function isFactoryBot(user, env = process.env) {
+  return Boolean(user) && user.login === factoryBotLogin(env);
+}
+
+// A status comment the factory wrote: the marker and a trusted author.
+function isTrustedStatus(comment, env = process.env) {
+  return Boolean(comment) && isFactoryBot(comment.user, env) && isStatusComment(comment.body);
+}
+
+// The text a status comment carries under its table (the message), '' when none.
+function parseMessage(body) {
+  return String(body || '')
+    .split('\n')
+    .filter((l) => !l.startsWith('|') && l !== STATUS_MARKER && !l.startsWith(META_PREFIX))
+    .join('\n')
+    .trim();
 }
 
 function isStatusComment(body) {
@@ -121,9 +151,9 @@ function parseMeta(body) {
 }
 
 // The hidden meta of an ISSUE BODY (not the status comment). The issue author controls the body, so it is trusted only
-// when a Bot opened the issue (the sensors, scans, Jira intake and pen-test sync all do). issue: {body, user: {type}}.
+// when the factory's own bot opened the issue (the sensors, scans, Jira intake and pen-test sync all do). issue: {body, user: {type}}.
 function trustedBodyMeta(issue) {
-  return issue && issue.user && issue.user.type === 'Bot' ? parseMeta(issue.body) : {};
+  return issue && isFactoryBot(issue.user) ? parseMeta(issue.body) : {};
 }
 
 function parseMetaInput(text) {
@@ -144,6 +174,44 @@ function parseMetaInput(text) {
 function parseStage(body) {
   const hit = /\| Stage \| `([^`]+)` \|/.exec(typeof body === 'string' ? body : '');
   return hit ? hit[1] : '';
+}
+
+// ---- the status line for a run that ended needs_human (build and fix legs) ----
+
+function lastLines(text, count) {
+  return String(text || '').trim().split('\n').slice(-count).join('\n');
+}
+
+// Agent text is untrusted: no @-mentions, no fence breaking.
+function plainText(text) {
+  return String(text || '').replace(/@(?=\w)/g, '@​').replace(/```/g, "'''");
+}
+
+// result: the validated result.json of the leg. next: what a person can do next ("comment `/factory build` on this issue").
+// patch: optional {url, name} when the agent left a non-empty patch in an artifact.
+// A fixed, actionable first line; the agent's own words are quoted below it, trimmed; a failed check shows a short output tail.
+function needsPersonMessage({ result, next, patch }) {
+  const checks = Array.isArray(result.checks) ? result.checks : [];
+  const failed = checks.filter((c) => c && c.passed === false);
+  const questions = Array.isArray(result.questions) ? result.questions.filter((q) => typeof q === 'string') : [];
+  let reason = 'the agent stopped before it finished';
+  if (failed.length) reason = `check(s) failed: ${failed.map((c) => String(c.name)).join(', ')}`;
+  else if (questions.length) reason = plainText(questions[0]).replace(/\s+/g, ' ').slice(0, 200);
+  const lines = [`Needs a person: ${reason}. Next: ${next || 'fix it and re-run the factory'}, or take over.`];
+  const summary = plainText(result.summary).trim().slice(0, 600);
+  if (summary) lines.push('', ...summary.split('\n').map((l) => `> ${l}`));
+  for (const check of failed) {
+    if (typeof check.detail === 'string' && check.detail.trim()) {
+      lines.push('', `Last output of \`${plainText(check.name)}\`:`, '```', plainText(lastLines(check.detail, 15)), '```');
+    }
+  }
+  if (questions.length > 1 || (questions.length === 1 && failed.length)) {
+    lines.push('', ...questions.map((q) => `- ${plainText(q).replace(/\s+/g, ' ').slice(0, 300)}`));
+  }
+  if (patch && patch.url) {
+    lines.push('', `The agent's patch is in the run's artifact \`${patch.name}\` (kept 7 days): ${patch.url}`);
+  }
+  return lines.join('\n');
 }
 
 // ---- Jira (CONTRACTS.md section 32) ----
@@ -202,10 +270,10 @@ async function ensureLabel(github, repo, name, neutral) {
 }
 
 // Applies one status update: labels, then the single status comment. Used by main (the action) and by reconcile.
-// args: {github, repo, issue, stage, type, message, meta (object), labels (string), runUrl, core}
+// args: {github, repo, issue, stage, type, message, meta (object), labels (string), runUrl, core, activity (false when the caller records its own line)}
 // When JIRA_* is in the environment and the item's meta has jira_key, one Jira comment per stage change.
 // deps: {env, fetch} for tests.
-async function applyStatus({ github, repo, issue, stage, type, message, meta: newMeta, labels, runUrl, core, deps = {} }) {
+async function applyStatus({ github, repo, issue, stage, type, message, meta: newMeta, labels, runUrl, core, activity = true, deps = {} }) {
   const issueData = await github.rest.issues.get({ ...repo, issue_number: issue });
   const current = issueData.data.labels.map((l) => (typeof l === 'string' ? l : l.name));
   const base = planLabels(current, stage, type);
@@ -236,10 +304,10 @@ async function applyStatus({ github, repo, issue, stage, type, message, meta: ne
     per_page: 100,
   });
   // Only trust status comments written by a bot (the factory App or github-actions); a person could paste the marker.
-  const existing = comments.find((c) => c.user && c.user.type === 'Bot' && isStatusComment(c.body));
+  const existing = comments.find((c) => isTrustedStatus(c));
   const merged = { ...(existing ? parseMeta(existing.body) : {}), ...(newMeta || {}) };
   const previous = existing ? parseStage(existing.body) : '';
-  const body = renderComment({ stage, message, meta: merged, runUrl });
+  const body = renderComment({ stage, message, meta: merged, runUrl, needsHuman: extraNames.includes('stage:needs-human') });
 
   if (existing) {
     await github.rest.issues.updateComment({ ...repo, comment_id: existing.id, body });
@@ -247,6 +315,23 @@ async function applyStatus({ github, repo, issue, stage, type, message, meta: ne
     await github.rest.issues.createComment({ ...repo, issue_number: issue, body });
   }
   core.info(`Issue #${issue}: stage ${stage}${type ? `, type ${type}` : ''}`);
+
+  // One activity line per stage change (CONTRACTS.md section 14), so every lane is covered here. Best effort: a failure only warns.
+  if (activity && previous !== stage) {
+    const env = deps.env || process.env;
+    const record = deps.recordActivity || (github.rest.git ? require('../record-activity/record_activity.js').record : null);
+    if (record) {
+      try {
+        await record({
+          github,
+          repo,
+          activity: buildActivity({ ts: new Date().toISOString(), issue, event: 'stage-changed', stageFrom: previous, stageTo: stage, actor: env.GITHUB_ACTOR || 'factory', runUrl, detail: message ? String(message).split('\n')[0].slice(0, 200) : '' }),
+        });
+      } catch (e) {
+        (core.warning || core.info).call(core, `Activity for #${issue} was not recorded: ${e.message}`);
+      }
+    }
+  }
 
   if (merged.jira_key && previous !== stage) {
     const env = deps.env || process.env;
@@ -278,4 +363,4 @@ async function main({ github, context, core }) {
   }
 }
 
-module.exports = { JIRA_KEY_RE, parseStage, jiraConfig, postJiraComment, loadLabels, labelSpec, planLabels, parseExtraLabels, planExtraLabels, renderComment, parseMeta, trustedBodyMeta, isStatusComment, applyStatus, main };
+module.exports = { JIRA_KEY_RE, factoryBotLogin, isFactoryBot, isTrustedStatus, parseMessage, parseStage, jiraConfig, postJiraComment, loadLabels, labelSpec, planLabels, parseExtraLabels, planExtraLabels, renderComment, needsPersonMessage, parseMeta, trustedBodyMeta, isStatusComment, applyStatus, main };

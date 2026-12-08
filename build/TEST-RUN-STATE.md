@@ -53,6 +53,10 @@ D1 activity/receipts never written. D2 bot trust = any Bot (should be factory Ap
 | Fixer | Scope | Status |
 |---|---|---|
 | Dashboard fixer | dashboard items 1–11 | done, reviewed, committed b2eddbc (153 tests) |
-| Engine fixer | B1–B5, F1–F5, D1–D3 | hit usage limit 00:50, resumed 00:56 |
-| Scan/onboard fixer | D4–D7 | hit usage limit 00:50, resumed 00:56 |
+| Engine fixer | B1–B5, F1–F5, D1–D3 | done, reviewed, committed (389 engine Node tests, Python suite OK) |
+| Scan/onboard fixer | D4–D7 | done, reviewed, committed 7cc3811 (+ onboard config wiring by orchestrator) |
 After all three: Opus review → commit → owner pushes → re-test lanes (feature build, bug fix, dashboard New request).
+
+## Round 2 (next)
+Owner: push; add repo variable FACTORY_BOT_LOGIN = lijazs-factory[bot]; then re-test: feature build (#1/#14 via /factory build), bug lane (#3 via a new bug), dashboard New request, sensors close, activity on factory-data.
+Known leftovers: activity lines warn in intake/spec/build/fix (their status tokens lack contents:write); evidence artifact is a zip inside a zip; FACTORY_BOT_LOGIN should be written/checked by setup.

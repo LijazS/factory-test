@@ -48,7 +48,9 @@ jobs:
     env:
       REASON: ${{ vars.FACTORY_STOP }}
     steps:
-      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+      - run: |
+          echo "::warning::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+          echo "Factory stopped: FACTORY_STOP=$REASON, nothing ran. Clear the variable to resume." >> "$GITHUB_STEP_SUMMARY"
 
   # Reads factory.yml for the runner label (runners.verify, CONTRACTS.md section 16).
   config:
@@ -180,6 +182,13 @@ jobs:
           permission-contents: read
           permission-pull-requests: read
 
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (target-token)
+        if: steps.target-token.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.target-token.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+
       - name: Get the holdout token
         id: holdout-token
         if: env.HAS_APP == 'true' && steps.plan.outputs.state == 'proceed'
@@ -190,6 +199,13 @@ jobs:
           owner: ${{ steps.plan.outputs.holdout_owner }}
           repositories: ${{ steps.plan.outputs.holdout_name }}
           permission-contents: read
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (holdout-token)
+        if: steps.holdout-token.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.holdout-token.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
 
       - name: Resolve the pull request
         id: pr
@@ -382,6 +398,13 @@ jobs:
           repositories: ${{ needs.prepare.outputs.target_name }}
           permission-pull-requests: write
           permission-checks: write
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (report-token)
+        if: steps.report-token.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.report-token.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
 
       - name: Report the check run
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7

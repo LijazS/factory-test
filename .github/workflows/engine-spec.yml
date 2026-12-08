@@ -59,7 +59,9 @@ jobs:
     env:
       REASON: ${{ vars.FACTORY_STOP }}
     steps:
-      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+      - run: |
+          echo "::warning::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+          echo "Factory stopped: FACTORY_STOP=$REASON, nothing ran. Clear the variable to resume." >> "$GITHUB_STEP_SUMMARY"
 
   # Trusted side, before the agent: permission check, status, bundle input. No agent code runs here.
   plan:
@@ -99,7 +101,12 @@ jobs:
         env:
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
           FALLBACK_TOKEN: ${{ github.token }}
-        run: echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
+          # Comments and issues the factory wrote are trusted only from this login (set-status isFactoryBot).
+          [ -n "$APP_SLUG" ] && echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+          true
 
       # Checkout comes first because the local actions below live in the checked-out tree.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -374,7 +381,12 @@ jobs:
         env:
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
           FALLBACK_TOKEN: ${{ github.token }}
-        run: echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
+          # Comments and issues the factory wrote are trusted only from this login (set-status isFactoryBot).
+          [ -n "$APP_SLUG" ] && echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+          true
 
       - name: Open the spec pull request
         id: publish

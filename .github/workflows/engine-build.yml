@@ -72,7 +72,9 @@ jobs:
     env:
       REASON: ${{ vars.FACTORY_STOP }}
     steps:
-      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+      - run: |
+          echo "::warning::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+          echo "Factory stopped: FACTORY_STOP=$REASON, nothing ran. Clear the variable to resume." >> "$GITHUB_STEP_SUMMARY"
 
   # Works out the issue, the pull request branch, the app and its repos before anything is built, so each
   # build leg can use the issue number in its concurrency group. Read-only.
@@ -118,6 +120,8 @@ jobs:
           PR_NUMBER: ${{ inputs.pr_number }}
           MODE: ${{ inputs.mode }}
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          # The resolve job holds no App token; the bot login comes from the repository variable (default github-actions[bot]).
+          FACTORY_BOT_LOGIN: ${{ vars.FACTORY_BOT_LOGIN }}
         with:
           script: |
             const repo = context.repo;
@@ -179,7 +183,7 @@ jobs:
             const META_PREFIX = '<!-- factory:meta ';
             const META_SUFFIX = ' -->';
             const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: Number(issue), per_page: 100 });
-            const status = comments.find((c) => c.user && c.user.type === 'Bot' && c.body && c.body.includes('<!-- factory:status -->'));
+            const status = comments.find((c) => c.user && c.user.login === (process.env.FACTORY_BOT_LOGIN || 'github-actions[bot]') && c.body && c.body.includes('<!-- factory:status -->'));
             let meta = {};
             if (status) {
               const start = status.body.lastIndexOf(META_PREFIX);
@@ -281,7 +285,12 @@ jobs:
         env:
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
           FALLBACK_TOKEN: ${{ github.token }}
-        run: echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
+          # Comments and issues the factory wrote are trusted only from this login (set-status isFactoryBot).
+          [ -n "$APP_SLUG" ] && echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+          true
 
       - name: Set status
         uses: ./factory-dev/engine/actions/set-status
@@ -686,7 +695,7 @@ jobs:
         with:
           name: factory-agent-${{ github.run_attempt }}-${{ matrix.target.index }}
           path: ${{ runner.temp }}/leg-out
-          retention-days: 1
+          retention-days: 7
           if-no-files-found: ignore
 
       # For people reading a failed run. No later job reads this artifact.
@@ -787,7 +796,12 @@ jobs:
         env:
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
           FALLBACK_TOKEN: ${{ github.token }}
-        run: echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
+          # Comments and issues the factory wrote are trusted only from this login (set-status isFactoryBot).
+          [ -n "$APP_SLUG" ] && echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+          true
 
       - name: Download the agent output
         id: download
@@ -881,6 +895,9 @@ jobs:
           RAN_RUNTIME: ${{ steps.inspect.outputs.bundle_runtime }}
           RAN_MODEL: ${{ steps.inspect.outputs.bundle_model }}
           PARENT_SHA: ${{ steps.inspect.outputs.parent_sha }}
+          LEG_DIR: ${{ runner.temp }}/agent-leg
+          ARTIFACT: factory-agent-${{ github.run_attempt }}-${{ matrix.target.index }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         with:
           github-token: ${{ steps.token.outputs.token }}
           script: |
@@ -929,9 +946,14 @@ jobs:
               core.setOutput('blocked', 'false');
               return;
             }
-            const questions = result.questions || [];
-            let message = result.summary || 'The build run did not finish.';
-            if (questions.length) message += '\n\n' + questions.map((q) => `- ${q}`).join('\n');
+            // A fixed first line, the agent's words quoted below it, and a link to the patch when it left one (CONTRACTS.md section 11).
+            let patch;
+            try {
+              const st = fs.lstatSync(path.join(process.env.LEG_DIR, 'changes.patch'));
+              if (st.isFile() && st.size > 0) patch = { name: process.env.ARTIFACT, url: process.env.RUN_URL };
+            } catch (e) { /* no patch */ }
+            const { needsPersonMessage } = require(process.env.RUNNER_TEMP + '/engine/actions/set-status/set_status.js');
+            const message = needsPersonMessage({ result, next: 'comment `/factory build` on this issue', patch });
             fs.writeFileSync(file, JSON.stringify({ repo: process.env.REPO, blocked: true }));
             core.setOutput('blocked', 'true');
             core.setOutput('message', (process.env.MULTI === 'true' ? `${process.env.REPO}: ` : '') + message);
@@ -1086,7 +1108,12 @@ jobs:
         env:
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
           FALLBACK_TOKEN: ${{ github.token }}
-        run: echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
+          # Comments and issues the factory wrote are trusted only from this login (set-status isFactoryBot).
+          [ -n "$APP_SLUG" ] && echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+          true
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

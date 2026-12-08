@@ -45,7 +45,9 @@ jobs:
     env:
       REASON: ${{ vars.FACTORY_STOP }}
     steps:
-      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+      - run: |
+          echo "::warning::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+          echo "Factory stopped: FACTORY_STOP=$REASON, nothing ran. Clear the variable to resume." >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     runs-on: ubuntu-latest

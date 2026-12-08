@@ -32,7 +32,9 @@ jobs:
     env:
       REASON: ${{ vars.FACTORY_STOP }}
     steps:
-      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+      - run: |
+          echo "::warning::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+          echo "Factory stopped: FACTORY_STOP=$REASON, nothing ran. Clear the variable to resume." >> "$GITHUB_STEP_SUMMARY"
 
   report:
     runs-on: ubuntu-latest
@@ -83,6 +85,13 @@ jobs:
           permission-pull-requests: read
           permission-issues: read
 
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (read-app)
+        if: steps.read-app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.read-app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+
       - name: Create the write token
         id: write-app
         if: env.HAS_APP == 'true'
@@ -96,6 +105,14 @@ jobs:
           permission-issues: write
 
       # The App tokens when there are any, else GITHUB_TOKEN.
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (write-app)
+        if: steps.write-app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.write-app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+
       - name: Pick the tokens
         id: token
         env:

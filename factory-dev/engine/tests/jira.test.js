@@ -102,7 +102,7 @@ function fakeGithub(existing = []) {
       },
       removeLabel: async () => {},
       listComments: async () => ({ data: st.comments }),
-      createComment: async ({ body }) => st.comments.push({ id: st.comments.length + 1, body, user: { type: 'Bot' } }),
+      createComment: async ({ body }) => st.comments.push({ id: st.comments.length + 1, body, user: { type: 'Bot', login: 'github-actions[bot]' } }),
       updateComment: async ({ comment_id, body }) => {
         st.comments.find((c) => c.id === comment_id).body = body;
       },
@@ -136,7 +136,7 @@ test('run creates the issue with labels, status meta and starts intake; the Jira
 
 test('run finds an existing issue by jira_key (also a closed one) and does nothing', async () => {
   const body = j.renderIssue(j.validatePayload(payload())).body;
-  const { st, github } = fakeGithub([{ number: 9, state: 'closed', body, labels: [], user: { type: 'Bot' } }]);
+  const { st, github } = fakeGithub([{ number: 9, state: 'closed', body, labels: [], user: { type: 'Bot', login: 'github-actions[bot]' } }]);
   const res = await j.run({ github, repo: REPO, payload: payload(), config: {}, intakeWorkflow: 'factory-intake.yml', core: core() });
   assert.deepStrictEqual(res, { created: false, number: 9 });
   assert.strictEqual(st.issues.length, 1);
@@ -168,7 +168,7 @@ test('run in paused mode takes nothing in; a bad payload fails through main', as
 // ---- set-status: Jira comment on stage change ----
 
 function statusGithub(commentBody) {
-  const st = { comments: commentBody ? [{ id: 1, body: commentBody, user: { type: 'Bot' } }] : [] };
+  const st = { comments: commentBody ? [{ id: 1, body: commentBody, user: { type: 'Bot', login: 'github-actions[bot]' } }] : [] };
   const rest = {
     issues: {
       get: async () => ({ data: { labels: [{ name: 'stage:intake' }] } }),
@@ -176,7 +176,7 @@ function statusGithub(commentBody) {
       addLabels: async () => {},
       removeLabel: async () => {},
       listComments: async () => ({ data: st.comments }),
-      createComment: async ({ body }) => st.comments.push({ id: 2, body, user: { type: 'Bot' } }),
+      createComment: async ({ body }) => st.comments.push({ id: 2, body, user: { type: 'Bot', login: 'github-actions[bot]' } }),
       updateComment: async ({ body }) => {
         st.comments[0].body = body;
       },

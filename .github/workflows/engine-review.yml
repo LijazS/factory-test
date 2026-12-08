@@ -58,7 +58,9 @@ jobs:
     env:
       REASON: ${{ vars.FACTORY_STOP }}
     steps:
-      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+      - run: |
+          echo "::warning::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+          echo "Factory stopped: FACTORY_STOP=$REASON, nothing ran. Clear the variable to resume." >> "$GITHUB_STEP_SUMMARY"
 
   # Trusted side, before the agent: mints the read-only App token (contents, pull requests, issues; the pull request may be in
   # another repo, ADR-031), checks out the pull request head and builds the review input. No agent code runs here and the
@@ -120,6 +122,13 @@ jobs:
           permission-contents: read
           permission-pull-requests: read
           permission-issues: read
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (app)
+        if: steps.app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
 
       - name: Load config
         id: config
@@ -425,6 +434,14 @@ jobs:
           permission-issues: write
 
       # The work item comes from the pull request's branch name (factory/<issue>-<slug>), read here with the trusted token.
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (app)
+        if: steps.app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+
       - name: Find the work item
         id: item
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7

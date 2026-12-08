@@ -7,7 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { loadLabels, applyStatus, isStatusComment, parseMeta } = require('../set-status/set_status.js');
+const { loadLabels, applyStatus, isStatusComment, isTrustedStatus, parseMeta } = require('../set-status/set_status.js');
 const { PENTEST_WORKFLOW, rerunInputs } = require('./pentest-rerun.js');
 
 // labels.json names the "reviewing" stage code-review and the "done" stage released.
@@ -21,6 +21,10 @@ const NEEDS_HUMAN = 'stage:needs-human';
 const GREEN = ['success', 'neutral', 'skipped'];
 const DEFAULT_STUCK_HOURS = 24;
 const SCAN_WORKFLOW = 'factory-scan.yml';
+const INTAKE_WORKFLOW = 'factory-intake.yml';
+const BUILD_WORKFLOW = 'factory-build.yml';
+const INTAKE_MARKER = '<!-- factory:intake-started -->';
+const SETTLE_MINUTES = 15; // the normal triggers get this long to act before the reconciler steps in
 
 // ---------- pure logic ----------
 
@@ -179,6 +183,28 @@ function scanRepos(prs) {
   return [...new Set(prs.map((p) => p.repo))];
 }
 
+const minutesSince = (iso, now) => (now.getTime() - Date.parse(iso)) / 60000;
+
+// An issue a person opened that the factory never picked up (for example it was opened while FACTORY_STOP was set): no
+// stage label, written through an issue form (### sections), old enough that intake would have run, and no factory status
+// comment or intake marker on it yet. comments: its comments.
+function needsIntake(raw, comments, env, now) {
+  const labels = (raw.labels || []).map((l) => (typeof l === 'string' ? l : l.name));
+  if (labels.some((n) => n.startsWith('stage:'))) return false;
+  if (!raw.user || raw.user.type === 'Bot') return false;
+  if (!/^### /m.test(String(raw.body || ''))) return false;
+  if (!(minutesSince(raw.created_at, now) > SETTLE_MINUTES)) return false;
+  return !comments.some((c) => isTrustedStatus(c, env) || String(c.body || '').includes(INTAKE_MARKER));
+}
+
+// An item waiting at spec-review whose spec pull request was merged while nothing started the build (the line was
+// stopped): the merge happened more than SETTLE_MINUTES ago and no build was started from here yet.
+function needsBuild(issue, specPr, now) {
+  if (issue.stage !== 'spec-review' || issue.labels.includes(NEEDS_HUMAN) || issue.labels.includes('stage:blocked')) return false;
+  if (!Number.isInteger(issue.meta.spec_pr) || issue.meta.build_dispatched) return false;
+  return Boolean(specPr && specPr.merged && specPr.merged_at && minutesSince(specPr.merged_at, now) > SETTLE_MINUTES);
+}
+
 // FACTORY_STOP (any non-empty value) stops the line: the workflow passes it in so the script reads but never writes.
 function isStopped(env) {
   return String((env && env.FACTORY_STOP) || '').trim() !== '';
@@ -257,6 +283,19 @@ function makeApi({ token, apiUrl, graphqlUrl, fetchImpl }) {
     },
     paginate: (fn, p) => fn.paginate(p),
   };
+  // The few Git data calls record-activity needs (set-status records an activity line on every stage change).
+  github.rest.git = {
+    getRef: async (p) => ({ data: await request('GET', `${slug(p)}/git/ref/${p.ref}`) }),
+    getCommit: async (p) => ({ data: await request('GET', `${slug(p)}/git/commits/${p.commit_sha}`) }),
+    createBlob: async (p) => ({ data: await request('POST', `${slug(p)}/git/blobs`, { content: p.content, encoding: p.encoding }) }),
+    createTree: async (p) => ({ data: await request('POST', `${slug(p)}/git/trees`, { base_tree: p.base_tree, tree: p.tree }) }),
+    createCommit: async (p) => ({ data: await request('POST', `${slug(p)}/git/commits`, { message: p.message, tree: p.tree, parents: p.parents }) }),
+    updateRef: async (p) => ({ data: await request('PATCH', `${slug(p)}/git/refs/${p.ref}`, { sha: p.sha, force: p.force }) }),
+    createRef: async (p) => ({ data: await request('POST', `${slug(p)}/git/refs`, { ref: p.ref, sha: p.sha }) }),
+  };
+  github.rest.repos = {
+    getContent: async (p) => ({ data: await request('GET', `${slug(p)}/contents/${p.path}?ref=${encodeURIComponent(p.ref)}`) }),
+  };
   return { request, getAll, graphql, github };
 }
 
@@ -332,7 +371,13 @@ async function run({ env, fetchImpl = fetch, now = new Date(), log = console.log
   const apiUrl = env.GITHUB_API_URL || 'https://api.github.com';
   const api = makeApi({ token: env.GH_TOKEN, apiUrl, graphqlUrl: env.GITHUB_GRAPHQL_URL || `${apiUrl}/graphql`, fetchImpl });
   const runUrl = `${env.GITHUB_SERVER_URL || 'https://github.com'}/${factoryRepo}/actions/runs/${env.GITHUB_RUN_ID || 0}`;
-  const core = { info: log, setFailed: (m) => { throw new Error(m); } };
+  const core = { info: log, warning: (m) => log(`::warning::${m}`), setFailed: (m) => { throw new Error(m); } };
+  // Activity lines are written with their own token when one is given (contents write on the factory repo only);
+  // the main token also reads the app repos. Without ACTIVITY=true set-status gets no Git data calls and records nothing.
+  const activityApi = env.ACTIVITY_TOKEN ? makeApi({ token: env.ACTIVITY_TOKEN, apiUrl, graphqlUrl: env.GITHUB_GRAPHQL_URL || `${apiUrl}/graphql`, fetchImpl }) : api;
+  const github = env.ACTIVITY === 'true'
+    ? { ...api.github, rest: { issues: api.github.rest.issues, git: activityApi.github.rest.git, repos: activityApi.github.rest.repos } }
+    : { ...api.github, rest: { issues: api.github.rest.issues } };
   const activity = [];
 
   // Hook point for the record-activity action: a no-op unless the activity input is 'true'.
@@ -348,13 +393,51 @@ async function run({ env, fetchImpl = fetch, now = new Date(), log = console.log
   let changes = 0;
   let failures = 0;
 
+  const repoRef = { owner, repo: repoName };
+  const defaultRef = env.GITHUB_REF_NAME || 'main';
   for (const raw of issues) {
     const labels = raw.labels.map((l) => (typeof l === 'string' ? l : l.name));
     const stage = labels.filter((n) => n.startsWith('stage:')).map((n) => n.slice(6)).find((n) => stageNames.includes(n));
+    // Not picked up yet: an issue form opened while the line was stopped. Start intake once.
+    if (!stage && !noWrites && !labels.some((n) => n.startsWith('stage:')) && /^### /m.test(String(raw.body || ''))) {
+      try {
+        const comments = await api.getAll(`/repos/${factoryRepo}/issues/${raw.number}/comments`);
+        if (needsIntake(raw, comments, env, now)) {
+          log(`#${raw.number}: starting ${env.INTAKE_WORKFLOW || INTAKE_WORKFLOW} (no stage label, never picked up)`);
+          await api.request('POST', `/repos/${factoryRepo}/actions/workflows/${env.INTAKE_WORKFLOW || INTAKE_WORKFLOW}/dispatches`, { ref: defaultRef, inputs: { issue_number: String(raw.number) } });
+          await api.request('POST', `/repos/${factoryRepo}/issues/${raw.number}/comments`, { body: `${INTAKE_MARKER}\nIntake was started by the reconciler: this issue was not picked up when it was opened.` });
+          changes++;
+        }
+      } catch (e) {
+        failures++;
+        log(`::error::#${raw.number}: ${e.message}`);
+      }
+      continue;
+    }
+    // Spec merged while the line was stopped: start the build once.
+    if (stage === 'spec-review' && !noWrites) {
+      try {
+        const comments = await api.getAll(`/repos/${factoryRepo}/issues/${raw.number}/comments`);
+        const status = comments.find((c) => isTrustedStatus(c, env));
+        const meta = status ? parseMeta(status.body) : {};
+        const specPr = Number.isInteger(meta.spec_pr) ? await api.request('GET', `/repos/${factoryRepo}/pulls/${meta.spec_pr}`) : null;
+        if (needsBuild({ stage, labels, meta }, specPr, now)) {
+          log(`#${raw.number}: starting ${env.BUILD_WORKFLOW || BUILD_WORKFLOW} (spec pull request #${meta.spec_pr} is merged)`);
+          await api.request('POST', `/repos/${factoryRepo}/actions/workflows/${env.BUILD_WORKFLOW || BUILD_WORKFLOW}/dispatches`, { ref: defaultRef, inputs: { issue_number: String(raw.number), mode: 'build' } });
+          await applyStatus({ github, repo: repoRef, issue: raw.number, stage, message: 'The spec pull request is merged. The reconciler started the build.', meta: { build_dispatched: true }, labels: '', runUrl, core });
+          recordActivity({ issue: raw.number, event: 'build_dispatched', stage_from: stage, stage_to: stage, detail: `spec PR #${meta.spec_pr} merged` });
+          changes++;
+        }
+      } catch (e) {
+        failures++;
+        log(`::error::#${raw.number}: ${e.message}`);
+      }
+      continue;
+    }
     if (!stage || !(PR_STAGES.includes(stage) || STUCK_STAGES.includes(stage))) continue;
     try {
       const comments = await api.getAll(`/repos/${factoryRepo}/issues/${raw.number}/comments`);
-      const status = comments.find((c) => c.user && c.user.type === 'Bot' && isStatusComment(c.body));
+      const status = comments.find((c) => isTrustedStatus(c, env));
       const meta = status ? parseMeta(status.body) : {};
       const appLabel = labels.find((n) => n.startsWith('app:'));
       const issue = {
@@ -378,7 +461,7 @@ async function run({ env, fetchImpl = fetch, now = new Date(), log = console.log
         if (a.type === 'ready') {
           await api.graphql(READY_MUTATION, { id: a.nodeId });
         } else {
-          await applyStatus({ github: api.github, repo: { owner, repo: repoName }, issue: issue.number, stage: a.stage,
+          await applyStatus({ github, repo: { owner, repo: repoName }, issue: issue.number, stage: a.stage,
             message: a.message, meta: a.meta, labels: a.labels, runUrl, core });
           if (a.close) await api.request('PATCH', `/repos/${factoryRepo}/issues/${issue.number}`, { state: 'closed', state_reason: 'completed' });
           recordActivity({ issue: issue.number, event: a.event, stage_from: stage, stage_to: a.stage, detail: a.why });
@@ -418,4 +501,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parsePrRef, stuckHours, isDraftSet, isGreen, versionMatches, decide, scanRepos, readOnly, isStopped, makeApi, run };
+module.exports = { parsePrRef, stuckHours, isDraftSet, isGreen, versionMatches, decide, scanRepos, readOnly, isStopped, needsIntake, needsBuild, makeApi, run };

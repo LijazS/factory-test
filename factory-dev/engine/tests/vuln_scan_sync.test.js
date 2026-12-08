@@ -203,7 +203,7 @@ test('run: opens one issue with labels, stores its number in the written index',
 
 test('run: an open issue that already carries the meta is reused, not duplicated', async () => {
   const body = s.renderBody({ members: [finding('aa')], repo: REPO });
-  const gh = fakeGitHub({ issues: [{ number: 7, state: 'open', body, labels: ['type:vuln'], user: { type: 'Bot' } }] });
+  const gh = fakeGitHub({ issues: [{ number: 7, state: 'open', body, labels: ['type:vuln'], user: { type: 'Bot', login: 'github-actions[bot]' } }] });
   const result = await s.run({ github: gh.github, repo: { owner: 'acme', repo: 'factory' }, config: config(), scan: scan([finding('aa')]),
     now: T2, core: logger(), deps: { writeData: async (a) => { await a.build(async () => null); } } });
   assert.strictEqual(result.opened, 0);

@@ -224,7 +224,7 @@ const env = (extra = {}) => ({
 const statusComment = (meta) => ({
   id: 55,
   updated_at: hoursAgo(1),
-  user: { type: 'Bot' },
+  user: { type: 'Bot', login: 'github-actions[bot]' },
   body: `<!-- factory:status -->\n| | |\n\n<!-- factory:meta ${JSON.stringify(meta)} -->`,
 });
 const rawIssue = (number, labels) => ({ number, labels: labels.map((name) => ({ name })), updated_at: hoursAgo(1) });
@@ -413,7 +413,7 @@ test('run: a failed scan dispatch is logged and the item still finishes', async 
 const FINGERPRINT = '4be1c07a9d3f5826';
 const rerunDispatches = (gh) => gh.writes().filter((w) => w.method === 'POST' && w.path.endsWith('/actions/workflows/factory-pentest.yml/dispatches'));
 const pentestFixture = (labels = ['type:pentest', 'stage:code-review', 'app:shop'], body = `PoC\n\n<!-- factory:meta {"fingerprint":"${FINGERPRINT}"} -->`) => fakeGitHub({
-  issues: [{ ...rawIssue(3, labels), body, user: { type: 'Bot' } }],
+  issues: [{ ...rawIssue(3, labels), body, user: { type: 'Bot', login: 'github-actions[bot]' } }],
   comments: { 3: [statusComment({ prs: ['acme/web#1'] })] },
   pulls: { 'acme/web#1': rawPr({ state: 'closed', merged: true, draft: false, merge_commit_sha: 'a1' }) },
 });
@@ -520,4 +520,82 @@ test('run: ready-to-release keeps the issue open and dispatches no scan', async 
   assert.ok(!gh.writes().some((c) => c.method === 'PATCH' && c.path === '/repos/acme/factory/issues/2'));
   const labels = gh.writes().find((c) => c.path === '/repos/acme/factory/issues/2/labels');
   assert.deepStrictEqual(labels.body.labels, ['stage:ready-to-release']);
+});
+
+// ---- work that was missed while the line was stopped ----
+
+const minsAgo = (m) => new Date(NOW.getTime() - m * 60000).toISOString();
+const formIssue = (number, o = {}) => ({ number, labels: [], user: { type: 'User', login: 'bob' }, body: '### What\n\nA thing', created_at: minsAgo(60), updated_at: minsAgo(60), ...o });
+const botStatus = { user: { type: 'Bot', login: 'github-actions[bot]' }, body: '<!-- factory:status -->\n<!-- factory:meta {} -->' };
+
+test('needsIntake: an old form issue with no stage and no factory comment', () => {
+  assert.strictEqual(r.needsIntake(formIssue(1), [], {}, NOW), true);
+  assert.strictEqual(r.needsIntake(formIssue(1, { labels: [{ name: 'stage:intake' }] }), [], {}, NOW), false);
+  assert.strictEqual(r.needsIntake(formIssue(1, { user: { type: 'Bot' } }), [], {}, NOW), false);
+  assert.strictEqual(r.needsIntake(formIssue(1, { body: 'no sections' }), [], {}, NOW), false);
+  assert.strictEqual(r.needsIntake(formIssue(1, { created_at: minsAgo(5) }), [], {}, NOW), false);
+  assert.strictEqual(r.needsIntake(formIssue(1), [botStatus], {}, NOW), false);
+  assert.strictEqual(r.needsIntake(formIssue(1), [{ user: { type: 'Bot' }, body: '<!-- factory:intake-started -->' }], {}, NOW), false);
+});
+
+test('run: a missed issue gets intake dispatched once, marked, and nothing when stopped', async () => {
+  const gh = fakeGitHub({ issues: [formIssue(3)], comments: {}, pulls: {} });
+  await r.run({ env: env({ GITHUB_REF_NAME: 'main' }), fetchImpl: gh.fetchImpl, now: NOW, log: () => {} });
+  const sent = gh.writes().filter((w) => w.path.endsWith('/actions/workflows/factory-intake.yml/dispatches'));
+  assert.deepStrictEqual(sent.map((w) => w.body), [{ ref: 'main', inputs: { issue_number: '3' } }]);
+  assert.ok(gh.writes().some((w) => w.path === '/repos/acme/factory/issues/3/comments' && w.body.body.includes('factory:intake-started')));
+
+  const again = fakeGitHub({ issues: [formIssue(3)], comments: { 3: [{ user: { type: 'Bot', login: 'github-actions[bot]' }, body: '<!-- factory:intake-started -->' }] }, pulls: {} });
+  await r.run({ env: env(), fetchImpl: again.fetchImpl, now: NOW, log: () => {} });
+  assert.strictEqual(again.writes().length, 0);
+
+  const stopped = fakeGitHub({ issues: [formIssue(3)], comments: {}, pulls: {} });
+  await r.run({ env: env({ FACTORY_STOP: 'incident' }), fetchImpl: stopped.fetchImpl, now: NOW, log: () => {} });
+  assert.strictEqual(stopped.writes().length, 0);
+});
+
+test('needsBuild: only a spec-review item whose spec PR merged more than 15 minutes ago and was not dispatched yet', () => {
+  const it = (o = {}) => ({ stage: 'spec-review', labels: ['stage:spec-review'], meta: { spec_pr: 4 }, ...o });
+  const pr = (o = {}) => ({ merged: true, merged_at: minsAgo(60), ...o });
+  assert.strictEqual(r.needsBuild(it(), pr(), NOW), true);
+  assert.strictEqual(r.needsBuild(it(), pr({ merged: false }), NOW), false);
+  assert.strictEqual(r.needsBuild(it(), pr({ merged_at: minsAgo(3) }), NOW), false);
+  assert.strictEqual(r.needsBuild(it({ meta: { spec_pr: 4, build_dispatched: true } }), pr(), NOW), false);
+  assert.strictEqual(r.needsBuild(it({ meta: {} }), pr(), NOW), false);
+  assert.strictEqual(r.needsBuild(it({ labels: ['stage:spec-review', 'stage:needs-human'] }), pr(), NOW), false);
+  assert.strictEqual(r.needsBuild(it({ stage: 'building' }), pr(), NOW), false);
+});
+
+test('run: a merged spec PR at spec-review starts factory-build once and records it in meta', async () => {
+  const gh = fakeGitHub({
+    issues: [rawIssue(8, ['stage:spec-review', 'app:shop'])],
+    comments: { 8: [statusComment({ spec_pr: 4 })] },
+    pulls: { 'acme/factory#4': rawPr({ state: 'closed', merged: true, draft: false, merged_at: minsAgo(120) }) },
+  });
+  await r.run({ env: env({ GITHUB_REF_NAME: 'main' }), fetchImpl: gh.fetchImpl, now: NOW, log: () => {} });
+  const sent = gh.writes().filter((w) => w.path.endsWith('/actions/workflows/factory-build.yml/dispatches'));
+  assert.deepStrictEqual(sent.map((w) => w.body), [{ ref: 'main', inputs: { issue_number: '8', mode: 'build' } }]);
+  const update = gh.writes().find((w) => w.method === 'PATCH' && w.path === '/repos/acme/factory/issues/comments/55');
+  assert.match(update.body.body, /"build_dispatched":true/);
+  assert.match(update.body.body, /"spec_pr":4/);
+
+  const done = fakeGitHub({
+    issues: [rawIssue(8, ['stage:spec-review', 'app:shop'])],
+    comments: { 8: [statusComment({ spec_pr: 4, build_dispatched: true })] },
+    pulls: { 'acme/factory#4': rawPr({ state: 'closed', merged: true, draft: false, merged_at: minsAgo(120) }) },
+  });
+  await r.run({ env: env(), fetchImpl: done.fetchImpl, now: NOW, log: () => {} });
+  assert.strictEqual(done.writes().length, 0);
+});
+
+test('run: a status comment from any bot other than the factory login is not believed', async () => {
+  const make = () => fakeGitHub({
+    issues: [rawIssue(1, ['stage:building', 'app:shop'])],
+    comments: { 1: [statusComment({ prs: ['acme/web#1'] })] }, // written by github-actions[bot]
+    pulls: { 'acme/web#1': rawPr({ state: 'closed' }) },
+  });
+  const trusted = make();
+  assert.strictEqual((await r.run({ env: env(), fetchImpl: trusted.fetchImpl, now: NOW, log: () => {} })).changes, 1);
+  const forged = make();
+  assert.strictEqual((await r.run({ env: env({ FACTORY_BOT_LOGIN: 'lumen-acme[bot]' }), fetchImpl: forged.fetchImpl, now: NOW, log: () => {} })).changes, 0);
 });

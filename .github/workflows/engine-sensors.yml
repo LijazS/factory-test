@@ -130,6 +130,13 @@ jobs:
             echo "write=${WRITE_APP:-$FALLBACK}"
           } >> "$GITHUB_OUTPUT"
 
+      # Issues and status comments are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot
+        if: steps.write-app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.write-app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false

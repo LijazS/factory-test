@@ -164,9 +164,9 @@ function fakeGitHub({ issues, comments = {}, approvals = [], tagExists = false, 
   return { github, calls, fileAt, data };
 }
 
-const raw = (number, labels, body = '') => ({ number, title: `Item ${number}`, html_url: `https://github.com/${FACTORY}/issues/${number}`, state: 'open', body, user: { type: 'Bot' },
+const raw = (number, labels, body = '') => ({ number, title: `Item ${number}`, html_url: `https://github.com/${FACTORY}/issues/${number}`, state: 'open', body, user: { type: 'Bot', login: 'github-actions[bot]' },
   labels: labels.map((name) => ({ name })) });
-const statusComment = (meta) => ({ id: 9, user: { type: 'Bot' }, body: `<!-- factory:status -->\n| | |\n\n<!-- factory:meta ${JSON.stringify(meta)} -->` });
+const statusComment = (meta) => ({ id: 9, user: { type: 'Bot', login: 'github-actions[bot]' }, body: `<!-- factory:status -->\n| | |\n\n<!-- factory:meta ${JSON.stringify(meta)} -->` });
 const core = () => {
   const out = {}; const warnings = [];
   return { out, warnings, setOutput: (k, v) => { out[k] = v; }, warning: (m) => warnings.push(m), info: () => {} };

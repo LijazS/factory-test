@@ -38,7 +38,9 @@ jobs:
     env:
       REASON: ${{ vars.FACTORY_STOP }}
     steps:
-      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+      - run: |
+          echo "::warning::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+          echo "Factory stopped: FACTORY_STOP=$REASON, nothing ran. Clear the variable to resume." >> "$GITHUB_STEP_SUMMARY"
 
   # Read-only: no environment, so nothing waits here. The notes are what the approvers read.
   notes:
@@ -71,6 +73,13 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-issues: read
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (app)
+        if: steps.app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
 
       - name: Load config
         id: config
@@ -176,6 +185,13 @@ jobs:
           permission-issues: write
           permission-actions: write
 
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (factory-app)
+        if: steps.factory-app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.factory-app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+
       - name: Get the release token
         id: release-app
         if: env.HAS_APP == 'true'
@@ -187,6 +203,13 @@ jobs:
           repositories: ${{ steps.plan.outputs.name }}
           permission-contents: ${{ steps.plan.outputs.method == 'tag' && 'write' || 'read' }}
           permission-actions: ${{ steps.plan.outputs.method == 'dispatch' && 'write' || 'read' }}
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (release-app)
+        if: steps.release-app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.release-app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
 
       - name: Check the items are still ready
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7

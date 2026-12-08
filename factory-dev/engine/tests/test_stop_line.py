@@ -55,6 +55,17 @@ class StopLineTests(unittest.TestCase):
                     if "always()" in condition:
                         self.assertIn("needs.", condition, f"job '{name}' uses always() without checking a needed job")
 
+    def test_a_stopped_run_shows_a_warning_and_a_summary(self):
+        for path in WORKFLOWS:
+            if path.name in READ_ONLY:
+                continue
+            with self.subTest(workflow=path.name):
+                text = "\n".join(str(step.get("run", "")) for step in load(path)["jobs"]["stopped"]["steps"])
+                self.assertIn("::warning::", text)
+                self.assertNotIn("::notice::", text)
+                self.assertIn("$GITHUB_STEP_SUMMARY", text)
+                self.assertIn("Factory stopped: FACTORY_STOP=", text)
+
     def test_read_only_workflows_pass_the_variable_to_their_script(self):
         for name, line in READ_ONLY.items():
             with self.subTest(workflow=name):

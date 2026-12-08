@@ -34,7 +34,9 @@ jobs:
     env:
       REASON: ${{ vars.FACTORY_STOP }}
     steps:
-      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+      - run: |
+          echo "::warning::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+          echo "Factory stopped: FACTORY_STOP=$REASON, nothing ran. Clear the variable to resume." >> "$GITHUB_STEP_SUMMARY"
 
   # Finds the repo's app and the runner in factory.yml. Read-only.
   resolve:
@@ -50,6 +52,7 @@ jobs:
       short: ${{ steps.plan.outputs.short }}
       runs_on: ${{ steps.plan.outputs.runs_on }}
       paused: ${{ steps.plan.outputs.paused }}
+      config_json: ${{ steps.config.outputs.config_json }}
     env:
       HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     steps:
@@ -145,6 +148,13 @@ jobs:
           permission-contents: read
           permission-actions: read
 
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (read-app)
+        if: steps.read-app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.read-app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+
       - name: Create the write token
         id: write-app
         if: env.HAS_APP == 'true'
@@ -155,6 +165,13 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ steps.scope.outputs.repositories }}
           permission-contents: write
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (write-app)
+        if: steps.write-app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.write-app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
 
       - name: Pick the tokens
         id: token
@@ -200,6 +217,7 @@ jobs:
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           FACTS_PATH: ${{ runner.temp }}/onboard/facts.json
+          CONFIG_JSON: ${{ needs.resolve.outputs.config_json }}   # the repo's stack/test from factory.yml win over guesses
         with:
           github-token: ${{ steps.token.outputs.read }}
           script: |

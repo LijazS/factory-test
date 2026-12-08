@@ -255,6 +255,14 @@ class AdapterFlowTest(RunnerTestCase):
         self.assertFalse(by_name["bad"]["passed"])
         self.assertIn("boom", by_name["bad"]["detail"])
 
+    def test_failed_check_detail_is_the_last_15_lines(self):
+        man = manifest(checks=["bad"])
+        self.engine_bundle(man, checks={"bad": "import sys\nfor i in range(60):\n    print('line', i)\nsys.exit(1)\n"})
+        self.fake_result(OK_RESULT)
+        detail = self.run_bundle()["checks"][0]["detail"].splitlines()
+        self.assertEqual(len(detail), 15)
+        self.assertEqual(detail[-1], "line 59")
+
     def test_passing_checks_keep_success(self):
         self.engine_bundle(manifest(checks=["good"]), checks={"good": "pass\n"})
         self.fake_result(OK_RESULT)

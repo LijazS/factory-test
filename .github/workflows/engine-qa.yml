@@ -51,7 +51,9 @@ jobs:
     env:
       REASON: ${{ vars.FACTORY_STOP }}
     steps:
-      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+      - run: |
+          echo "::warning::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+          echo "Factory stopped: FACTORY_STOP=$REASON, nothing ran. Clear the variable to resume." >> "$GITHUB_STEP_SUMMARY"
 
   # Trusted side, before the agent: permission check, repo choice, bundle input. No agent code runs here.
   plan:
@@ -102,6 +104,13 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-issues: write
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (status-token)
+        if: steps.status-token.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.status-token.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
 
       - name: Plan
         id: plan
@@ -338,6 +347,14 @@ jobs:
           permission-issues: write
 
       # Holdout token: contents and pull requests of the holdout repo only. Minted only for a result that passed the check.
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (status-token)
+        if: steps.status-token.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.status-token.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+
       - name: Get the holdout token
         id: holdout-token
         if: steps.verify.outputs.status == 'success'
@@ -349,6 +366,13 @@ jobs:
           repositories: ${{ needs.plan.outputs.holdout_name }}
           permission-contents: write
           permission-pull-requests: write
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (holdout-token)
+        if: steps.holdout-token.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.holdout-token.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
 
       - name: Check out the holdout repo
         if: steps.verify.outputs.status == 'success'

@@ -41,7 +41,9 @@ jobs:
     env:
       REASON: ${{ vars.FACTORY_STOP }}
     steps:
-      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+      - run: |
+          echo "::warning::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+          echo "Factory stopped: FACTORY_STOP=$REASON, nothing ran. Clear the variable to resume." >> "$GITHUB_STEP_SUMMARY"
 
   # Works out the repo matrix, the runner and the scanners from factory.yml. Read-only.
   resolve:
@@ -168,6 +170,13 @@ jobs:
           repositories: ${{ matrix.target.short }}
           permission-contents: read
 
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (read-app)
+        if: steps.read-app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.read-app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+
       - name: Create the write token
         id: write-app
         if: env.HAS_APP == 'true'
@@ -183,6 +192,14 @@ jobs:
 
       # ADR-038: the alert import is the only step that needs the alert read permissions. The scanners and the target checkout
       # never see this token. If the org owner has not approved the new permissions yet the step fails softly and alerts are skipped.
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (write-app)
+        if: steps.write-app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.write-app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+
       - name: Create the alerts token
         id: alerts-app
         if: env.HAS_APP == 'true'
@@ -195,6 +212,13 @@ jobs:
           repositories: ${{ matrix.target.short }}
           permission-security-events: read
           permission-vulnerability-alerts: read
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (alerts-app)
+        if: steps.alerts-app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.alerts-app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
 
       - name: Pick the tokens
         id: token

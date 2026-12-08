@@ -18,7 +18,7 @@ const run = (file, conclusion, o = {}) => {
     head_commit: { message: 'Fix the thing\n\nlong text' }, html_url: `https://example.test/runs/${id}`, created_at: mins(30), updated_at: mins(o.ago || 20), ...o,
   };
 };
-const issue = (number, meta, o = {}) => ({ number, user: { type: 'Bot' }, body: `body\n<!-- factory:meta ${JSON.stringify({ sensor: 'failed-runs', repo: REPO, workflow: 'ci.yml', run_id: 1, head_sha: 'old', ...meta })} -->`, labels: ['type:bug', 'source:sensor', 'stage:intake'], ...o });
+const issue = (number, meta, o = {}) => ({ number, user: { type: 'Bot', login: 'github-actions[bot]' }, body: `body\n<!-- factory:meta ${JSON.stringify({ sensor: 'failed-runs', repo: REPO, workflow: 'ci.yml', run_id: 1, head_sha: 'old', ...meta })} -->`, labels: ['type:bug', 'source:sensor', 'stage:intake'], ...o });
 const withMeta = (i) => ({ ...i, meta: parseMeta(i.body) });
 const plan = (runs, issues = []) => s.planFailedRuns({ runs, issues: issues.map(withMeta), now: NOW });
 const kinds = (actions) => actions.map((a) => `${a.type}:${a.workflow}`);
@@ -184,6 +184,7 @@ function fakeFetch({ branch = 'main', failure = [], success = [], jobs = [], sta
   const fetchFn = async (url) => {
     urls.push(url);
     const reply = (data, code = 200) => ({ status: status[code] || code, json: async () => data });
+    if (url.includes('/contents/')) return status.contents ? reply(null, status.contents) : reply({ name: 'ci.yml' });
     if (url.includes('/jobs')) return reply({ jobs });
     if (url.includes('status=failure')) return status.runs ? reply(null, status.runs) : reply({ workflow_runs: failure });
     if (url.includes('status=success')) return reply({ workflow_runs: success });
@@ -234,12 +235,45 @@ test('runFailedRuns: passing again comments and closes an issue still in intake 
   const res = await s.runFailedRuns({ ...base, github: gh.github, core: logger(), paused: false, deps: { fetch: f.fetchFn, applyStatus: async (a) => { statuses.push(a); } } });
   assert.deepStrictEqual([res.passed, res.closed], [1, 1]);
   assert.ok(gh.calls.find((c) => c[0] === 'comment')[1].body.startsWith('Passing again in https://example.test/runs/60'));
-  assert.deepStrictEqual([statuses[0].issue, statuses[0].stage], [5, 'released']);
+  assert.deepStrictEqual([statuses[0].issue, statuses[0].stage], [5, 'intake']); // the stage is kept, never "released"
+  assert.ok(statuses[0].message.includes('Closed by the sensor'));
+  assert.ok(!statuses[0].message.includes('Passing again in')); // the comment says that once
   assert.deepStrictEqual(gh.calls.find((c) => c[0] === 'update')[1], { ...FACTORY, issue_number: 5, state: 'closed', state_reason: 'completed' });
 });
 
+test('runFailedRuns: closing keeps the needs-human explanation in the status text', async () => {
+  const statusComment = { user: { type: 'Bot', login: 'github-actions[bot]' }, body: '<!-- factory:status -->\n| | |\n|---|---|\n| Stage | `fixing` |\n\nNeeds a person: check(s) failed: repo_commands.\n\n<!-- factory:meta {} -->' };
+  const gh = fakeGitHub({ issues: [issue(5, { run_id: 10 }, { labels: ['type:bug', 'source:sensor', 'stage:fixing', 'stage:needs-human'] })], comments: [statusComment] });
+  const f = fakeFetch({ success: [run('ci.yml', 'success', { id: 60 })] });
+  const statuses = [];
+  await s.runFailedRuns({ ...base, github: gh.github, core: logger(), paused: false, deps: { fetch: f.fetchFn, applyStatus: async (a) => { statuses.push(a); } } });
+  assert.strictEqual(statuses[0].stage, 'fixing');
+  assert.ok(statuses[0].message.startsWith('Needs a person: check(s) failed: repo_commands.'));
+  assert.ok(statuses[0].message.endsWith('Closed by the sensor: the workflow is passing again.'));
+});
+
+test('runFailedRuns: an open issue whose workflow file is gone gets "workflow removed" and is closed', async () => {
+  const gh = fakeGitHub({ issues: [issue(5, { run_id: 10 })] });
+  const f = fakeFetch({ status: { contents: 404 } });
+  const statuses = [];
+  const res = await s.runFailedRuns({ ...base, github: gh.github, core: logger(), paused: false, deps: { fetch: f.fetchFn, applyStatus: async (a) => { statuses.push(a); } } });
+  assert.deepStrictEqual([res.removed, res.closed], [1, 1]);
+  assert.ok(gh.calls.find((c) => c[0] === 'comment')[1].body.startsWith('Workflow removed'));
+  assert.strictEqual(gh.calls.find((c) => c[0] === 'update')[1].state_reason, 'not_planned');
+  assert.ok(f.urls.some((u) => u.includes('/contents/.github/workflows/ci.yml?ref=main')));
+});
+
+test('runFailedRuns: a workflow file that exists, or an API error, leaves the issue alone', async () => {
+  for (const code of [200, 500]) {
+    const gh = fakeGitHub({ issues: [issue(5, { head_sha: 'same', run_id: 10 })] });
+    const f = fakeFetch({ failure: [run('ci.yml', 'failure', { id: 51, sha: 'same' })], status: code === 500 ? { contents: 500 } : {} });
+    await s.runFailedRuns({ ...base, github: gh.github, core: logger(), paused: false, deps: { fetch: f.fetchFn } });
+    assert.deepStrictEqual(gh.calls, []);
+  }
+});
+
 test('runFailedRuns: passing again leaves an issue open when a factory PR exists, and says so once', async () => {
-  const statusComment = { user: { type: 'Bot' }, body: `<!-- factory:status -->\n| Stage | \`code-review\` |\n<!-- factory:meta ${JSON.stringify({ prs: ['acme/web#9'] })} -->` };
+  const statusComment = { user: { type: 'Bot', login: 'github-actions[bot]' }, body: `<!-- factory:status -->\n| Stage | \`code-review\` |\n<!-- factory:meta ${JSON.stringify({ prs: ['acme/web#9'] })} -->` };
   const gh = fakeGitHub({ issues: [issue(5, { run_id: 10 }, { labels: ['type:bug', 'source:sensor', 'stage:code-review'] })], comments: [statusComment] });
   const f = fakeFetch({ success: [run('ci.yml', 'success', { id: 60 })] });
   const res = await s.runFailedRuns({ ...base, github: gh.github, core: logger(), paused: false, deps: { fetch: f.fetchFn, applyStatus: async () => { throw new Error('must not close'); } } });

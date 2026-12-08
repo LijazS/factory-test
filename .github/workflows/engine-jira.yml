@@ -47,7 +47,9 @@ jobs:
     env:
       REASON: ${{ vars.FACTORY_STOP }}
     steps:
-      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+      - run: |
+          echo "::warning::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+          echo "Factory stopped: FACTORY_STOP=$REASON, nothing ran. Clear the variable to resume." >> "$GITHUB_STEP_SUMMARY"
 
   jira:
     runs-on: ubuntu-latest
@@ -78,6 +80,13 @@ jobs:
           repositories: ${{ steps.scope.outputs.repositories }}
           permission-issues: write
           permission-actions: write
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (app-token)
+        if: steps.app-token.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
 
       - name: Pick the token
         id: token

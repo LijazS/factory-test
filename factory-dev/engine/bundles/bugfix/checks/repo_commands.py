@@ -13,7 +13,7 @@ import sys
 NAMES = ("build", "test", "lint")
 
 
-def tail(text, lines=8):
+def tail(text, lines=40):
     return "\n".join(text.strip().splitlines()[-lines:])
 
 

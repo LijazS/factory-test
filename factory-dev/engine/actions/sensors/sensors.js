@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { applyStatus, parseMeta, trustedBodyMeta, isStatusComment, labelSpec } = require('../set-status/set_status.js');
+const { applyStatus, parseMeta, parseMessage, trustedBodyMeta, isTrustedStatus, labelSpec } = require('../set-status/set_status.js');
 const sync = require('../../bundles/vuln-scan/sync.js');
 
 const SENSOR_LABEL = 'source:sensor';
@@ -176,12 +176,27 @@ async function listSensorIssues(github, repo) {
     .filter((i) => i.meta.sensor === 'failed-runs');
 }
 
-// Factory PRs recorded in the status comment's meta: ["owner/repo#n", ...].
-async function factoryPrs(github, repo, issue) {
+// The factory's status comment of an issue: {prs, message}. prs are the factory PRs recorded in its meta
+// (["owner/repo#n", ...]); message is the text under its table (for example a needs-human explanation).
+async function statusInfo(github, repo, issue) {
   const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: issue, per_page: 100 });
-  const status = comments.find((c) => c.user && c.user.type === 'Bot' && isStatusComment(c.body));
+  const status = comments.find((c) => isTrustedStatus(c));
   const prs = status ? parseMeta(status.body).prs : [];
-  return Array.isArray(prs) ? prs : [];
+  return { prs: Array.isArray(prs) ? prs : [], message: status ? parseMessage(status.body) : '' };
+}
+
+// The stage the issue is in now (intake when it has none): a sensor close keeps it, it never claims "released".
+function currentStage(labels) {
+  const stages = (labels || []).filter((n) => n.startsWith('stage:') && n !== 'stage:blocked' && n !== 'stage:needs-human');
+  return stages.length ? stages[0].slice('stage:'.length) : 'intake';
+}
+
+// Closes an issue the sensor owns, keeping its stage and its status text (the needs-human explanation stays; the note is appended).
+async function closeWithNote({ github, repo, issue, note, reason, deps, core }) {
+  const info = await statusInfo(github, repo, issue.number);
+  const message = info.message ? `${info.message}\n\n---\n${note}` : note;
+  await (deps.applyStatus || applyStatus)({ github, repo, issue: issue.number, stage: currentStage(issue.labels), message, meta: {}, labels: '', runUrl: '', core });
+  await github.rest.issues.update({ ...repo, issue_number: issue.number, state: 'closed', state_reason: reason });
 }
 
 const { dispatchIntake } = sync; // shared with engine-scan: intake does not run for issues opened by bots
@@ -196,7 +211,7 @@ async function failingJobs(api, repo, run, token, fetchFn) {
 async function runFailedRuns({ github, repo, config, targets, readToken, core, paused, now = new Date().toISOString(), deps = {} }) {
   const fetchFn = deps.fetch || fetch;
   const api = process.env.GITHUB_API_URL || 'https://api.github.com';
-  const result = { opened: 0, commented: 0, passed: 0, closed: 0, failures: 0, created: [] };
+  const result = { opened: 0, commented: 0, passed: 0, removed: 0, closed: 0, failures: 0, created: [] };
   if (!targets.length) return result;
   const issues = await listSensorIssues(github, repo);
   let warned = false;
@@ -215,6 +230,27 @@ async function runFailedRuns({ github, repo, config, targets, readToken, core, p
     const runs = [...(failed.data.workflow_runs || []), ...(passed.data.workflow_runs || [])];
     const actions = planFailedRuns({ runs, issues: issues.filter((i) => i.meta.repo === target.repo), now });
     core.info(`${target.repo}: ${actions.length} failed-runs action(s).`);
+    // An open issue whose workflow file is gone can never see a passing run: say so and close it.
+    if (!paused) {
+      for (const issue of issues.filter((i) => i.meta.repo === target.repo && i.meta.workflow && !i.meta.workflow_removed)) {
+        const res = await getJson(`${api}/repos/${target.repo}/contents/.github/workflows/${encodeURIComponent(issue.meta.workflow)}?ref=${encodeURIComponent(branch)}`, readToken, fetchFn);
+        if (res.status !== 404) continue;
+        try {
+          await github.rest.issues.createComment({ ...repo, issue_number: issue.number, body: `Workflow removed: \`${issue.meta.workflow}\` no longer exists on \`${branch}\`.` });
+          if (canClose({ labels: issue.labels, prs: (await statusInfo(github, repo, issue.number)).prs })) {
+            await closeWithNote({ github, repo, issue, note: 'Closed by the sensor: the workflow was removed.', reason: 'not_planned', deps, core });
+            result.closed++;
+          } else {
+            await github.rest.issues.update({ ...repo, issue_number: issue.number, body: replaceMeta(issue.body, { ...issue.meta, workflow_removed: true }) });
+          }
+          issue.meta.workflow_removed = true;
+          result.removed++;
+        } catch (e) {
+          result.failures++;
+          core.warning(`workflow removed ${issue.meta.workflow} in ${target.repo}: ${e.message}`);
+        }
+      }
+    }
     for (const a of actions) {
       if (paused) {
         core.info(`  would ${a.type} ${a.workflow}${a.issue ? ` on #${a.issue.number}` : ''} (run ${a.run.id})`);
@@ -239,12 +275,12 @@ async function runFailedRuns({ github, repo, config, targets, readToken, core, p
           await github.rest.issues.update({ ...repo, issue_number: a.issue.number, body: replaceMeta(a.issue.body, meta) });
           result.commented++;
         } else {
+          // One "Passing again" comment (the status text only says the sensor closed it, so the two never repeat each other).
           const text = `Passing again in ${a.run.html_url}`;
-          const close = canClose({ labels: a.issue.labels, prs: await factoryPrs(github, repo, a.issue.number) });
+          const close = canClose({ labels: a.issue.labels, prs: (await statusInfo(github, repo, a.issue.number)).prs });
           await github.rest.issues.createComment({ ...repo, issue_number: a.issue.number, body: text });
           if (close) {
-            await (deps.applyStatus || applyStatus)({ github, repo, issue: a.issue.number, stage: 'released', message: text, meta: {}, labels: '', runUrl: '', core });
-            await github.rest.issues.update({ ...repo, issue_number: a.issue.number, state: 'closed', state_reason: 'completed' });
+            await closeWithNote({ github, repo, issue: a.issue, note: 'Closed by the sensor: the workflow is passing again.', reason: 'completed', deps, core });
             result.closed++;
           } else {
             const meta = { ...a.issue.meta, passed_run_id: a.run.id };

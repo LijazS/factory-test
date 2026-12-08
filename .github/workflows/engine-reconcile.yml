@@ -16,9 +16,9 @@ on:
         type: boolean
         default: false
       activity:
-        description: Write transitions to a jsonl file for record-activity ('true' or 'false')
+        description: Record an activity line on factory-data for every stage change ('true' or 'false')
         type: string
-        default: 'false'
+        default: 'true'
     secrets:
       FACTORY_APP_ID:
         description: GitHub App id (optional; without it the job uses GITHUB_TOKEN and reaches the factory repo only)
@@ -84,6 +84,26 @@ jobs:
           permission-checks: read
           permission-actions: write
 
+      # The activity lines go to the factory repo only, so they get their own token (the main one also reads the app repos).
+      - name: Get activity token
+        id: activity-app
+        if: env.HAS_APP == 'true' && inputs.activity == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot
+        if: steps.app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+
       - name: Reconcile
         uses: ./factory-dev/engine/actions/reconcile
         with:
@@ -91,4 +111,5 @@ jobs:
           token: ${{ steps.app.outputs.token || github.token }}
           dry_run: ${{ inputs.dry_run }}
           activity: ${{ inputs.activity }}
+          activity_token: ${{ steps.activity-app.outputs.token || (inputs.activity == 'true' && github.token) || '' }}
           stop: ${{ vars.FACTORY_STOP }}

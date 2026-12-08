@@ -369,10 +369,14 @@ def run_checks(manifest, bundle_dir, workspace, out_dir, result_path, input_file
             proc = subprocess.run([sys.executable, str(script)], env=env, cwd=str(workspace),
                                   capture_output=True, text=True, timeout=900)
             passed = proc.returncode == 0
-            detail = (proc.stdout + proc.stderr).strip()[-500:]
+            full = (proc.stdout + proc.stderr).strip()
+            detail = "\n".join(full.splitlines()[-15:])[-1500:]   # short tail for the status comment
             summary = proof_summary(proc.stdout)
+            # The Actions log gets more (the last 40 lines), so a failed check can be read there.
+            print(f"check {name}: {'passed' if passed else 'FAILED'}" + ("\n" + "\n".join(full.splitlines()[-40:]) if not passed and full else ""))
         except subprocess.TimeoutExpired:
             passed, detail, summary = False, "timed out after 15 minutes", ""
+            print(f"check {name}: FAILED ({detail})")
         results.append({"name": name, "passed": passed, "detail": detail, **({"summary": summary} if summary else {})})
     return results
 

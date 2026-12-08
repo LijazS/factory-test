@@ -190,7 +190,7 @@ test('main updates the existing status comment and merges meta (new wins)', asyn
     existingLabels: ['stage:building'],
     comments: [
       { id: 1, body: 'a human comment', user: { type: 'User' } },
-      { id: 2, body: old, user: { type: 'Bot' } },
+      { id: 2, body: old, user: { type: 'Bot', login: 'github-actions[bot]' } },
     ],
   });
   await withEnv({ ISSUE: '5', STAGE: 'building', META: '{"tier":2,"prs":["x"]}' }, () => s.main(f));
@@ -284,8 +284,84 @@ test('main fails on an unknown stage label in labels input', async () => {
 
 test('trustedBodyMeta reads the issue body meta only for a Bot author', () => {
   const body = 'text\n<!-- factory:meta {"fingerprint":"abc"} -->';
-  assert.deepStrictEqual(s.trustedBodyMeta({ body, user: { type: 'Bot' } }), { fingerprint: 'abc' });
+  assert.deepStrictEqual(s.trustedBodyMeta({ body, user: { type: 'Bot', login: 'github-actions[bot]' } }), { fingerprint: 'abc' });
   assert.deepStrictEqual(s.trustedBodyMeta({ body, user: { type: 'User' } }), {});
   assert.deepStrictEqual(s.trustedBodyMeta({ body }), {});
   assert.deepStrictEqual(s.trustedBodyMeta(null), {});
+});
+
+test('renderComment shows "needs a person" only when the overlay is set, and the stage row stays parseable', () => {
+  const on = s.renderComment({ stage: 'building', needsHuman: true });
+  assert.match(on, /\| State \| needs a person \|/);
+  assert.strictEqual(s.parseStage(on), 'building');
+  assert.doesNotMatch(s.renderComment({ stage: 'building' }), /needs a person/);
+});
+
+test('needsPersonMessage: fixed line, quoted summary, failed check tail, patch link', () => {
+  const detail = Array.from({ length: 30 }, (_, i) => `out ${i}`).join('\n');
+  const msg = s.needsPersonMessage({
+    result: {
+      status: 'needs_human',
+      summary: 'I need you to grant permission @alice',
+      checks: [{ name: 'repo_commands', passed: false, detail }, { name: 'slop_guard', passed: true }],
+    },
+    next: 'comment `/factory build` on this issue',
+    patch: { name: 'factory-agent-1-0', url: 'https://x/runs/1' },
+  });
+  const lines = msg.split('\n');
+  assert.strictEqual(lines[0], 'Needs a person: check(s) failed: repo_commands. Next: comment `/factory build` on this issue, or take over.');
+  assert.match(msg, /^> I need you to grant permission @\u200balice$/m);
+  assert.match(msg, /out 29/);
+  assert.doesNotMatch(msg, /out 14\n/);
+  assert.match(msg, /factory-agent-1-0.*https:\/\/x\/runs\/1/);
+});
+
+test('needsPersonMessage: no checks, uses the first question and leaves out the patch line without a patch', () => {
+  const msg = s.needsPersonMessage({ result: { status: 'needs_human', summary: '', questions: ['Which repo?'] } });
+  assert.match(msg, /^Needs a person: Which repo\?\./);
+  assert.doesNotMatch(msg, /artifact/);
+});
+
+test('factory bot trust: only the factory App login, or github-actions[bot] when none is set', () => {
+  const app = { type: 'Bot', login: 'lumen-acme[bot]' };
+  const actions = { type: 'Bot', login: 'github-actions[bot]' };
+  const other = { type: 'Bot', login: 'dependabot[bot]' };
+  assert.strictEqual(s.isFactoryBot(actions, {}), true);
+  assert.strictEqual(s.isFactoryBot(app, {}), false);
+  assert.strictEqual(s.isFactoryBot(app, { FACTORY_BOT_LOGIN: 'lumen-acme[bot]' }), true);
+  assert.strictEqual(s.isFactoryBot(actions, { FACTORY_BOT_LOGIN: 'lumen-acme[bot]' }), false);
+  assert.strictEqual(s.isFactoryBot(other, { FACTORY_BOT_LOGIN: 'lumen-acme[bot]' }), false);
+  assert.strictEqual(s.isFactoryBot({ type: 'User', login: 'bob' }, {}), false);
+  assert.strictEqual(s.isFactoryBot(null, {}), false);
+  const body = '<!-- factory:status -->\n<!-- factory:meta {"a":1} -->';
+  assert.strictEqual(s.isTrustedStatus({ user: other, body }, {}), false);
+  assert.strictEqual(s.isTrustedStatus({ user: actions, body }, {}), true);
+});
+
+test('trustedBodyMeta ignores an issue opened by another bot', () => {
+  const body = '<!-- factory:meta {"fingerprint":"x"} -->';
+  assert.deepStrictEqual(s.trustedBodyMeta({ body, user: { type: 'Bot', login: 'evil-app[bot]' } }), {});
+});
+
+test('parseMessage returns the text under the table', () => {
+  const body = s.renderComment({ stage: 'fixing', message: 'Needs a person: x.\n\n> why', meta: { a: 1 }, needsHuman: true });
+  assert.strictEqual(s.parseMessage(body), 'Needs a person: x.\n\n> why');
+  assert.strictEqual(s.parseMessage(s.renderComment({ stage: 'fixing' })), '');
+});
+
+test('applyStatus records one activity line per stage change, never on a repeat, and a failure only warns', async () => {
+  const recorded = [];
+  const record = async (a) => { recorded.push(a.activity); };
+  const f = fake({ labels: ['stage:intake'] });
+  await s.applyStatus({ github: f.github, repo: { owner: 'o', repo: 'r' }, issue: 5, stage: 'fixing', message: 'Working.\nMore', meta: {}, labels: '', runUrl: 'https://x/runs/1', core: f.core, deps: { recordActivity: record } });
+  assert.strictEqual(recorded.length, 1);
+  assert.deepStrictEqual([recorded[0].issue, recorded[0].event, recorded[0].stage_from, recorded[0].stage_to, recorded[0].detail, recorded[0].run_url], [5, 'stage-changed', '', 'fixing', 'Working.', 'https://x/runs/1']);
+
+  const warnings = [];
+  const core = { info() {}, warning: (m) => warnings.push(m), setFailed: (m) => warnings.push(m) };
+  const g = fake({ labels: [] });
+  await s.applyStatus({ github: g.github, repo: { owner: 'o', repo: 'r' }, issue: 6, stage: 'intake', message: '', meta: {}, labels: '', runUrl: '', core, deps: { recordActivity: async () => { throw new Error('403'); } } });
+  assert.strictEqual(warnings.length, 1);
+  assert.match(warnings[0], /not recorded: 403/);
+  assert.strictEqual(named(g.calls, 'createComment').length, 1); // the status still went out
 });

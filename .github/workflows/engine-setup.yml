@@ -67,7 +67,9 @@ jobs:
     env:
       REASON: ${{ vars.FACTORY_STOP }}
     steps:
-      - run: echo "::notice::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+      - run: |
+          echo "::warning::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+          echo "Factory stopped: FACTORY_STOP=$REASON, nothing ran. Clear the variable to resume." >> "$GITHUB_STEP_SUMMARY"
 
   setup:
     runs-on: ubuntu-latest
@@ -121,6 +123,14 @@ jobs:
           permission-issues: ${{ inputs.mode == 'apply' && 'write' || 'read' }}
 
       # Read-only (contents: read) and unscoped on purpose: setup lists the installation's repos to draft factory.yml.
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (factory-app)
+        if: steps.factory-app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.factory-app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+
       - name: Create the read token
         id: read-app
         if: env.HAS_APP == 'true'
@@ -133,6 +143,14 @@ jobs:
 
       # ADR-038: the only token that asks for pages: write, on the factory repo alone. If the org owner has not approved the
       # new permission yet this step fails softly and setup reports Pages as a manual step.
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (read-app)
+        if: steps.read-app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.read-app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+
       - name: Create the Pages token
         id: pages-app
         if: env.HAS_APP == 'true'
@@ -144,6 +162,13 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-pages: ${{ inputs.mode == 'apply' && 'write' || 'read' }}
+
+      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
+      - name: Name the factory bot (pages-app)
+        if: steps.pages-app.outputs.app-slug != ''
+        env:
+          APP_SLUG: ${{ steps.pages-app.outputs.app-slug }}
+        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
 
       - name: Pick the tokens
         id: token

@@ -9,7 +9,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { applyStatus, isStatusComment, parseMeta } = require('../set-status/set_status.js');
+const { applyStatus, isStatusComment, isTrustedStatus, parseMeta } = require('../set-status/set_status.js');
 const { writeData, appendLine, activityPath, buildActivityRecord } = require('../record-activity/record_activity.js');
 const { PENTEST_WORKFLOW, rerunInputs } = require('../reconcile/pentest-rerun.js');
 const { parsePrRef } = require('../reconcile/reconcile.js');
@@ -145,7 +145,7 @@ const runUrlOf = (context) => `${context.serverUrl}/${context.repo.owner}/${cont
 
 async function statusMeta(github, repo, number) {
   const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: number, per_page: 100 });
-  const status = comments.find((c) => c.user && c.user.type === 'Bot' && isStatusComment(c.body));
+  const status = comments.find((c) => isTrustedStatus(c));
   return status ? parseMeta(status.body) : {};
 }
 
@@ -260,7 +260,7 @@ async function finish({ github, context, core, env = process.env, now = new Date
   const message = `Released as ${plan.version} (${plan.app}). Release record: ${recordPath(plan.app, plan.version)} on branch ${DATA_BRANCH}.`;
   for (const item of items) {
     try {
-      await applyStatus({ github, repo, issue: item.number, stage: STAGE_DONE, message, meta: { release: plan.version }, labels: '', runUrl, core });
+      await applyStatus({ github, repo, issue: item.number, stage: STAGE_DONE, message, meta: { release: plan.version }, labels: '', runUrl, core, activity: false }); // release records its own line
       await github.rest.issues.update({ ...repo, issue_number: item.number, state: 'closed', state_reason: 'completed' });
     } catch (e) {
       failures.push(`#${item.number}: ${e.message}`);
