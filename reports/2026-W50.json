@@ -1,16 +1,16 @@
 {
   "version": 1,
   "week": "2026-W50",
-  "generated_at": "2026-12-08T18:15:40.971Z",
+  "generated_at": "2026-12-08T18:21:12.072Z",
   "window": {
-    "from": "2026-12-01T18:15:40.971Z",
-    "to": "2026-12-08T18:15:40.971Z"
+    "from": "2026-12-01T18:21:12.072Z",
+    "to": "2026-12-08T18:21:12.072Z"
   },
   "metrics": {
     "spec_acceptance": {
       "value": 1,
-      "numerator": 1,
-      "denominator": 1,
+      "numerator": 2,
+      "denominator": 2,
       "note": "",
       "window_days": 7,
       "previous": null
@@ -42,8 +42,8 @@
     "median_fix_days": {
       "value": null,
       "numerator": 0,
-      "denominator": 0,
-      "note": "There is no findings index on factory-data yet.",
+      "denominator": 31,
+      "note": "No high or critical vulnerability was fixed in the last 7 days (31 still open).",
       "window_days": 7,
       "previous": null
     },
@@ -66,8 +66,11 @@
   },
   "stages": {
     "building": 1,
-    "fixing": 1,
-    "needs-human": 2
+    "fixing": 7,
+    "needs-human": 11,
+    "released": 1,
+    "spec-drafting": 3,
+    "spec-review": 2
   },
   "activity": {}
 }
