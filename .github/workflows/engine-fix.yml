@@ -675,9 +675,8 @@ jobs:
 
       - name: Lock egress
         id: lock
-        if: steps.prepare.outputs.proceed == 'true' && runner.os == 'Linux'
-        continue-on-error: true
-        uses: ./factory-dev/engine/actions/egress-lock
+        if: steps.prepare.outputs.proceed == 'true'
+        uses: ./factory-dev/engine/actions/egress-lock   # no lock, no run: the agent may run any command
         with:
           agent-input-file: ${{ runner.temp }}/fix-input.json
 

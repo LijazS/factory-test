@@ -25,11 +25,11 @@ RUNNER_CONTROL_HOSTS = [
     "broker.actions.githubusercontent.com",
     "vstoken.actions.githubusercontent.com",
 ]
-# Agent jobs (dev, bugfix, sec-fix run any Bash): the model endpoint, the repo's package registries, and GitHub. github.com is
-# allowed here because the agent job holds no token, and git and the Actions toolkit need it. Wildcards are not possible (the
-# lock works on resolved IPs), so only exact names are listed. A host that is missing shows up in the drops: add it with
-# network.allow_extra in factory.yml.
-AGENT_HOSTS = ["api.anthropic.com", "github.com", "api.github.com", "objects.githubusercontent.com"]
+# Agent jobs (dev, bugfix, sec-fix run any Bash): the model endpoint and the repo's package registries only. GitHub is NOT
+# allowed: an agent with any command could push or post what it read to another account's repo. The checkout happens before
+# the lock and the publish job does the pushing, so the agent never needs GitHub. Wildcards are not possible (the lock works on
+# resolved IPs), so only exact names are listed. A missing host shows up in the drops: add it with network.allow_extra.
+AGENT_HOSTS = ["api.anthropic.com"]
 REGISTRIES = {
     "node": ["registry.npmjs.org", "registry.yarnpkg.com"],
     "python": ["pypi.org", "files.pythonhosted.org"],
