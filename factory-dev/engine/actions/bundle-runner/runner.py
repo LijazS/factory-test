@@ -57,7 +57,7 @@ CHECK_ENV = ("WORKSPACE", "OUTPUT_DIR", "RESULT_PATH", "INPUT_JSON", "ENGINE_PAT
              "FACTORY_COMMAND_TIMEOUT_S", "BASE_SHA")
 # Model credentials, adapter only. Bedrock users add AWS_* (set by their credentials step); nothing is passed when absent.
 MODEL_ENV = {
-    "claude-code": {"names": ("ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "ANTHROPIC_MODEL"), "prefixes": ("AWS_",)},
+    "claude-code": {"names": ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "ANTHROPIC_MODEL"), "prefixes": ("AWS_",)},
 }
 TEST_PREFIXES = ("FACTORY_FAKE_", "FAKE_SCAN_")   # test-only knobs (fake adapter, fake pentest engine, fake scanner); never secrets
 # A bundle's runtime.env may not name these, whatever the manifest says.

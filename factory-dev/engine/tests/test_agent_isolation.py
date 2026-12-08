@@ -49,7 +49,7 @@ class IsolationTests(unittest.TestCase):
                 self.assertFalse(forbidden in body, f"the agent job must not reference {forbidden}")
             # The only secret the agent job may name besides the App id (a plain id, used to say whether the App exists) is the model key.
             secrets = set(re.findall(r"secrets\.([A-Z_]+)", body))
-            self.assertLessEqual(secrets, {"ANTHROPIC_API_KEY", "FACTORY_APP_ID"})
+            self.assertLessEqual(secrets, {"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "FACTORY_APP_ID"})
 
     def test_agent_never_publishes_or_writes_leg_files(self):
         for _, jobs in self.each():
@@ -84,7 +84,7 @@ class IsolationTests(unittest.TestCase):
         for _, jobs in self.each():
             publish = jobs["publish"]
             body = text_of(publish)
-            for forbidden in ("runner.py", "claude-code", "ANTHROPIC_API_KEY", "npm install", "factory-run", "repo_commands", "setup-node"):
+            for forbidden in ("runner.py", "claude-code", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "npm install", "factory-run", "repo_commands", "setup-node"):
                 self.assertFalse(forbidden in body, f"the publish job must not contain {forbidden}")
             self.assertFalse("factory-target" in body)
 
@@ -190,7 +190,7 @@ class ReviewIsolationTests(unittest.TestCase):
         for forbidden in ("create-github-app-token", "FACTORY_APP", "JIRA", "github.token", "GITHUB_TOKEN", "github-token", "steps.app", "steps.token",
                           "app-token", "permission-", "id-token", "HAS_APP", "publish.js", "set_status.js", "record_activity.js"):
             self.assertFalse(forbidden in body, f"the review agent job must not reference {forbidden}")
-        self.assertEqual(set(re.findall(r"secrets\.([A-Z_]+)", body)), {"ANTHROPIC_API_KEY"})
+        self.assertEqual(set(re.findall(r"secrets\.([A-Z_]+)", body)), {"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"})
 
     def test_fetch_job_has_the_read_token_only_and_no_agent(self):
         fetch = self.jobs["fetch"]
@@ -198,7 +198,7 @@ class ReviewIsolationTests(unittest.TestCase):
         body = text_of(fetch)
         self.assertIn("permission-contents: read", body)
         self.assertNotIn("permission-contents: write", body)
-        for forbidden in ("runner.py", "ANTHROPIC_API_KEY", "JIRA_", "npm install", "setup-node"):
+        for forbidden in ("runner.py", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "JIRA_", "npm install", "setup-node"):
             self.assertNotIn(forbidden, body, forbidden)
         # the key is only in the token step's `with:`
         for step in fetch["steps"]:

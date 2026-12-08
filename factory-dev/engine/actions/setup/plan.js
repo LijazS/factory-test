@@ -7,7 +7,8 @@
 const SECRETS = [
   { name: 'FACTORY_APP_ID', need: 'required', fix: 'Create the factory GitHub App and add its App ID as the repository secret FACTORY_APP_ID (CLIENT-SETUP.md step 2).' },
   { name: 'FACTORY_APP_PRIVATE_KEY', need: 'required', fix: 'Add the contents of the App .pem file as the repository secret FACTORY_APP_PRIVATE_KEY (CLIENT-SETUP.md step 4).' },
-  { name: 'ANTHROPIC_API_KEY', need: 'model', fix: 'Add ANTHROPIC_API_KEY, or FACTORY_AWS_ROLE_ARN for Bedrock over OIDC (CLIENT-SETUP.md step 4).' },
+  { name: 'ANTHROPIC_API_KEY', need: 'model', fix: 'Add ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN (personal testing with a Claude subscription), or FACTORY_AWS_ROLE_ARN for Bedrock over OIDC (CLIENT-SETUP.md step 4).' },
+  { name: 'CLAUDE_CODE_OAUTH_TOKEN', need: 'model', fix: '' },
   { name: 'FACTORY_AWS_ROLE_ARN', need: 'model', fix: '' },
   { name: 'FACTORY_APP_CLIENT_ID', need: 'optional', fix: 'Dashboard sign-in (CLIENT-SETUP.md step 4b).' },
   { name: 'FACTORY_APP_CLIENT_SECRET', need: 'optional', fix: 'Dashboard sign-in (CLIENT-SETUP.md step 4b).' },
