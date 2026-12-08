@@ -34,4 +34,6 @@ jobs:
     with:
       pr: ${{ inputs.pr || github.event.pull_request.number }}
       repo: ${{ inputs.repo || '' }}
-    secrets: inherit
+    secrets:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}

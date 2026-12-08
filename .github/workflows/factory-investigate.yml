@@ -10,7 +10,7 @@ on:
         description: Incident issue to investigate
         type: string
         required: true
-  issue_comment:
+  issue_comment:  # zizmor: ignore[dangerous-triggers] -- /factory commands; the engine checks the commenter has write access and runs no PR code
     types: [created]
   issues:
     types: [labeled]
@@ -36,4 +36,8 @@ jobs:
       # Dispatch already needs write access; a comment can come from anyone, so the engine checks the commenter.
       requested_by: ${{ github.event_name == 'issue_comment' && github.actor || '' }}
       config_path: factory-dev/dogfood/factory.yml
-    secrets: inherit
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}

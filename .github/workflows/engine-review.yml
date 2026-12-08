@@ -84,7 +84,7 @@ jobs:
     steps:
       # The engine comes from the default branch, never from the pull request, because the PR is what we review.
       - name: Check out the engine
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
@@ -111,7 +111,7 @@ jobs:
       - name: Get the read token
         id: app
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -128,7 +128,7 @@ jobs:
           config-path: ${{ inputs.config_path }}
 
       - name: Check out the pull request
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ steps.target.outputs.repo }}
           ref: refs/pull/${{ inputs.pr }}/head
@@ -138,7 +138,7 @@ jobs:
 
       - name: Build bundle input
         id: input
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           PR_NUMBER: ${{ inputs.pr }}
           TARGET_REPO: ${{ steps.target.outputs.repo }}
@@ -211,7 +211,7 @@ jobs:
         run: tar -cf "$RUNNER_TEMP/review-input.tar" -C "$GITHUB_WORKSPACE" pr-head -C "$RUNNER_TEMP" review-in
 
       - name: Upload the review input
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: factory-review-input-${{ github.run_attempt }}
           path: ${{ runner.temp }}/review-input.tar
@@ -236,7 +236,7 @@ jobs:
     steps:
       # The engine comes from the default branch, never from the pull request, because the PR is what we review.
       - name: Check out the engine
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
@@ -254,7 +254,7 @@ jobs:
           fi
 
       - name: Download the review input
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: factory-review-input-${{ github.run_attempt }}
           path: ${{ runner.temp }}/review-tar
@@ -278,7 +278,7 @@ jobs:
           rm -rf pr-head/bundles/review
           rm -rf pr-head/.claude pr-head/.mcp.json "$GITHUB_WORKSPACE/.claude" "$GITHUB_WORKSPACE/.mcp.json"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         if: needs.fetch.outputs.runtime == 'claude-code'
         with:
           node-version: '22'
@@ -316,7 +316,7 @@ jobs:
 
       - name: Upload the agent result
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: factory-review-agent-${{ inputs.pr }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-artifact
@@ -325,7 +325,7 @@ jobs:
 
       - name: Upload run files
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: factory-review-${{ inputs.pr }}-${{ github.run_attempt }}
           path: |
@@ -353,7 +353,7 @@ jobs:
       HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     steps:
       - name: Check out the engine
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
@@ -393,7 +393,7 @@ jobs:
       # Missing is fine: the check below turns it into a needs_human result.
       - name: Download the agent result
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: factory-review-agent-${{ inputs.pr }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-in
@@ -414,7 +414,7 @@ jobs:
       - name: Get App token
         id: app
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -427,7 +427,7 @@ jobs:
       # The work item comes from the pull request's branch name (factory/<issue>-<slug>), read here with the trusted token.
       - name: Find the work item
         id: item
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           PR_NUMBER: ${{ inputs.pr }}
           TARGET_REPO: ${{ steps.target.outputs.repo }}
@@ -445,7 +445,7 @@ jobs:
       - name: Post the review
         id: publish
         if: steps.verify.outputs.status == 'success'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           RESULT: ${{ steps.verify.outputs.result_path }}
           KIND: review
@@ -460,7 +460,7 @@ jobs:
       # Labels show status; only a request for changes with a high severity finding needs a person.
       - name: Flag the work item for a person
         if: steps.item.outputs.has_issue == 'true' && (steps.publish.outputs.needs_human == 'true' || steps.verify.outputs.status != 'success')
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           ISSUE: ${{ steps.item.outputs.issue }}
           STAGE: code-review
@@ -477,7 +477,7 @@ jobs:
       - name: Record activity
         if: always() && steps.verify.outcome == 'success' && steps.item.outputs.has_issue == 'true'
         continue-on-error: true
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           EVENT: review
           ISSUE: ${{ steps.item.outputs.issue }}

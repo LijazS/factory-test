@@ -19,4 +19,9 @@ jobs:
     uses: acme/factory-engine/.github/workflows/jira.yml@v1
     with:
       payload: ${{ toJSON(github.event.client_payload) }}
-    secrets: inherit
+    secrets:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+      JIRA_USER: ${{ secrets.JIRA_USER }}
+      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}

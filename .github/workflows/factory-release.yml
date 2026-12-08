@@ -28,4 +28,6 @@ jobs:
       app: ${{ inputs.app }}
       issues: ${{ inputs.issues || '' }}
       config_path: factory-dev/dogfood/factory.yml
-    secrets: inherit
+    secrets:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}

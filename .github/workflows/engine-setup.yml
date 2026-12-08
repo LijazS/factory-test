@@ -102,7 +102,7 @@ jobs:
             *) echo "::error::mode must be apply or check, got '$MODE'"; exit 1 ;;
           esac
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
@@ -110,7 +110,7 @@ jobs:
       - name: Create the factory token
         id: factory-app
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -120,14 +120,15 @@ jobs:
           permission-pull-requests: ${{ inputs.mode == 'apply' && 'write' || 'read' }}
           permission-issues: ${{ inputs.mode == 'apply' && 'write' || 'read' }}
 
+      # Read-only (contents: read) and unscoped on purpose: setup lists the installation's repos to draft factory.yml.
       - name: Create the read token
         id: read-app
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
+          owner: ${{ github.repository_owner }}  # zizmor: ignore[github-app] -- read-only token; setup lists the installation's repos
           permission-contents: read
 
       # ADR-038: the only token that asks for pages: write, on the factory repo alone. If the org owner has not approved the
@@ -136,7 +137,7 @@ jobs:
         id: pages-app
         if: env.HAS_APP == 'true'
         continue-on-error: true
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -159,7 +160,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Run setup
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           CONFIG_PATH: ${{ inputs.config }}
           ENGINE_REF: ${{ inputs.engine_ref }}
@@ -177,7 +178,7 @@ jobs:
 
       - name: Upload setup-report.json
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: setup-report
           path: ${{ runner.temp }}/setup/setup-report.json

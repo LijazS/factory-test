@@ -24,4 +24,16 @@ jobs:
       mode: ${{ inputs.mode }}
       config: factory-dev/dogfood/factory.yml
       engine_ref: main
-    secrets: inherit
+    secrets:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      FACTORY_AWS_ROLE_ARN: ${{ secrets.FACTORY_AWS_ROLE_ARN }}
+      FACTORY_APP_CLIENT_ID: ${{ secrets.FACTORY_APP_CLIENT_ID }}
+      FACTORY_APP_CLIENT_SECRET: ${{ secrets.FACTORY_APP_CLIENT_SECRET }}
+      JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+      JIRA_USER: ${{ secrets.JIRA_USER }}
+      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+      FACTORY_SLACK_WEBHOOK: ${{ secrets.FACTORY_SLACK_WEBHOOK }}
+      FACTORY_SETUP_TOKEN: ${{ secrets.FACTORY_SETUP_TOKEN }}

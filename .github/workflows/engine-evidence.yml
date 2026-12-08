@@ -52,7 +52,7 @@ jobs:
       - name: Create the read token
         id: read-app
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -68,7 +68,7 @@ jobs:
           FALLBACK: ${{ github.token }}
         run: echo "read=${READ_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
@@ -84,14 +84,14 @@ jobs:
 
       - name: Check out factory-data
         if: steps.data.outputs.exists == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: factory-data
           path: data
           token: ${{ steps.token.outputs.read }}
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
 
@@ -108,7 +108,7 @@ jobs:
         run: python3 factory-dev/engine/actions/evidence/build_evidence.py
 
       - name: Upload the evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: evidence-${{ inputs.from }}-${{ inputs.to }}
           path: ${{ runner.temp }}/evidence/

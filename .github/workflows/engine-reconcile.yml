@@ -44,19 +44,40 @@ jobs:
       HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
     steps:
       # Checkout comes first because the local actions below live in the checked-out tree.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+
+      # The App token is scoped to the factory repo plus the repos named in the config (not the whole installation).
+      - name: List the repos to reconcile
+        id: repos
+        env:
+          CONFIG: ${{ inputs.config }}
+          OWNER: ${{ github.repository_owner }}
+          SELF: ${{ github.event.repository.name }}
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import os, yaml
+          cfg = yaml.safe_load(open(os.environ["CONFIG"])) or {}
+          names = {os.environ["SELF"]}
+          for app in cfg.get("apps") or []:
+              for repo in app.get("repos") or []:
+                  owner, _, name = str(repo.get("name", "")).partition("/")
+                  if owner == os.environ["OWNER"] and name:
+                      names.add(name)
+          print("names=" + ",".join(sorted(names)))
+          EOF
 
       # ADR-031: a token from the client's own App reaches the app repos; without the App, GITHUB_TOKEN reaches this repo only.
       - name: Get App token
         id: app
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.repos.outputs.names }}
           permission-contents: read
           permission-issues: write
           permission-pull-requests: write
