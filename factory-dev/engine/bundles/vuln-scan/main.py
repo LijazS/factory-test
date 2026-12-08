@@ -21,6 +21,10 @@ WORDS = {"critical": "critical", "high": "high", "moderate": "medium", "medium":
          "low": "low", "info": "low", "informational": "low"}
 SARIF_LEVEL = {"critical": "error", "high": "error", "medium": "warning", "low": "note"}
 MESSAGE_LIMIT = 500
+# Findings under these paths are dropped (test fixtures hold fake secrets and old dependencies on purpose).
+# bundles.vuln-scan.exclude_paths in factory.yml replaces this list; the repo's own .factory/scan-ignore adds to it.
+DEFAULT_EXCLUDES = ["**/tests/fixtures/**", "**/test/fixtures/**"]
+IGNORE_FILE = os.path.join(".factory", "scan-ignore")
 
 
 # ---------------------------------------------------------------- severity (never downgrades)
@@ -188,6 +192,9 @@ def sarif_findings(doc, tool, repo, now, root=""):
                     package, installed = match.group(1), match.group(2)
 
             if tool == "gitleaks":
+                # A live secret is always urgent, and gitleaks' SARIF carries no usable level (it ends up medium),
+                # so a leaked secret would never open an issue. Never lower than high.
+                severity = top(severity, "high")
                 # The secret never leaves this function: no snippet, no scanner message.
                 title = f"Hard-coded secret ({rule_id})"
                 message = f"gitleaks rule {rule_id} matched a secret. The value is not stored. Rotate the credential."
@@ -283,6 +290,58 @@ def code_scanning_findings(alerts, repo, now):
     return found
 
 
+# ---------------------------------------------------------------- path excludes
+
+def glob_regex(pattern):
+    """A repo-relative glob as a regex: `**` crosses folders (`**/` also matches no folder), `*` and `?` stay in one."""
+    pattern = str(pattern).strip().replace("\\", "/").lstrip("/")
+    out, i = [], 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile("".join(out))
+
+
+def read_ignore_file(root):
+    """Globs from <root>/.factory/scan-ignore: one per line, blank lines and # comments skipped."""
+    if not root:
+        return []
+    try:
+        with open(os.path.join(root, IGNORE_FILE), encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return []
+    return [line.strip() for line in lines if line.strip() and not line.strip().startswith("#")]
+
+
+def exclude_patterns(config, root=""):
+    """The configured list (else the default) plus the repo's ignore file."""
+    bundles = (config or {}).get("bundles") or {}
+    settings = bundles.get("vuln-scan") or bundles.get("vuln_scan") or {}
+    configured = settings.get("exclude_paths")
+    base = [p for p in configured if isinstance(p, str)] if isinstance(configured, list) else DEFAULT_EXCLUDES
+    return list(base) + read_ignore_file(root)
+
+
+def apply_excludes(findings, patterns):
+    """Drop findings whose path matches a glob. A finding without a path is never dropped."""
+    regexes = [glob_regex(p) for p in patterns or []]
+    return [f for f in findings if not (f["path"] and any(r.fullmatch(f["path"]) for r in regexes))]
+
+
 # ---------------------------------------------------------------- merge, outputs
 
 def merge(findings):
@@ -324,8 +383,9 @@ def read_json(path):
         return json.load(handle)
 
 
-def collect(sarif_dir, repo, now, root=""):
-    """Normalise everything in sarif_dir. Returns (findings, tools_ok, tool_failures)."""
+def collect(sarif_dir, repo, now, root="", exclude=None):
+    """Normalise everything in sarif_dir; `exclude` is a list of path globs to drop.
+    Returns (findings, tools_ok, tool_failures)."""
     findings, tools_ok, failures = [], [], {}
     names = sorted(os.listdir(sarif_dir)) if os.path.isdir(sarif_dir) else []
     for name in names:
@@ -359,7 +419,7 @@ def collect(sarif_dir, repo, now, root=""):
             tools_ok.append(stem)
         else:
             failures[stem] = "not SARIF and not osv-scanner JSON"
-    return merge(findings), sorted(tools_ok), failures
+    return merge(apply_excludes(findings, exclude)), sorted(tools_ok), failures
 
 
 def summarise(repo, findings, tools_ok, failures):
@@ -395,7 +455,9 @@ def main():
     os.makedirs(out, exist_ok=True)
     repo = data["repo"]
     now = data.get("now") or now_iso()
-    findings, tools_ok, failures = collect(data["sarif_dir"], repo, now, data.get("root") or "")
+    root = data.get("root") or ""
+    findings, tools_ok, failures = collect(data["sarif_dir"], repo, now, root,
+                                           exclude_patterns(data.get("config"), root))
 
     sarif_path = os.path.join(out, "merged.sarif")
     with open(sarif_path, "w", encoding="utf-8") as handle:

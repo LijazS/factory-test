@@ -33,6 +33,37 @@ function summariseRuns(runs) {
   return { readable: true, success, failure, latest };
 }
 
+// The repo's entry in factory.yml (config as parsed JSON): {stack, build, test, lint}, or null when it has none.
+function configRepoEntry(config, target) {
+  for (const app of (config && config.apps) || []) {
+    for (const repo of (app && app.repos) || []) {
+      if (repo && repo.name === target) return repo;
+    }
+  }
+  return null;
+}
+
+// What factory.yml says wins, field by field; a field it leaves out keeps the guess.
+function applyConfigStack(guessed, entry) {
+  const out = { ...guessed };
+  if (!entry) return out;
+  for (const key of ['stack', 'build', 'test', 'lint']) {
+    if (typeof entry[key] === 'string' && entry[key].trim()) out[key] = entry[key].trim();
+  }
+  return out;
+}
+
+// CONFIG_JSON (the whole factory.yml as JSON) when the workflow passes it; null when it is unset or unreadable.
+function parseConfig(text) {
+  if (!text) return null;
+  try {
+    const config = JSON.parse(text);
+    return config && typeof config === 'object' ? config : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 // The file for one app: {version, app, updated_at, repos: {owner/name: report}}. Reports of other repos stay.
 function mergeAppFile(existingText, report, now) {
   let file = { version: 1, app: report.app, updated_at: now, repos: {} };
@@ -66,7 +97,7 @@ async function readText(github, repo, filePath) {
   }
 }
 
-async function gather({ github, repo, app }) {
+async function gather({ github, repo, app, config = null }) {
   const info = (await github.rest.repos.get(repo)).data;
   const branch = info.default_branch;
   const facts = { repo: `${repo.owner}/${repo.repo}`, app, default_branch: branch, private: !!info.private, archived: !!info.archived };
@@ -82,7 +113,7 @@ async function gather({ github, repo, app }) {
   } catch (e) {
     files = []; // an empty or unreadable repo has no stack
   }
-  facts.stack = guessStack({ language: info.language, files, scripts });
+  facts.stack = applyConfigStack(guessStack({ language: info.language, files, scripts }), configRepoEntry(config, facts.repo));
 
   try {
     const res = await github.rest.actions.listWorkflowRunsForRepo({ ...repo, branch, status: 'completed', per_page: HISTORY });
@@ -120,7 +151,7 @@ async function mainGather({ github, context, core }) {
     const env = process.env;
     const [owner, name] = String(env.TARGET || '').split('/');
     if (!owner || !name) throw new Error(`TARGET must be owner/name, got "${env.TARGET}"`);
-    const facts = await gather({ github, repo: { owner, repo: name }, app: env.APP });
+    const facts = await gather({ github, repo: { owner, repo: name }, app: env.APP, config: parseConfig(env.CONFIG_JSON) });
     fs.mkdirSync(path.dirname(env.FACTS_PATH), { recursive: true });
     fs.writeFileSync(env.FACTS_PATH, JSON.stringify(facts, null, 2) + '\n');
     core.info(`Gathered facts for ${facts.repo}: stack ${facts.stack.stack || 'unknown'}, ${facts.runs.readable ? 'CI history read' : 'CI history unreadable'}`);
@@ -155,4 +186,4 @@ async function mainWrite({ github, context, core }) {
   }
 }
 
-module.exports = { summariseRuns, mergeAppFile, appFilePath, gather, write, mainGather, mainWrite };
+module.exports = { configRepoEntry, applyConfigStack, parseConfig, summariseRuns, mergeAppFile, appFilePath, gather, write, mainGather, mainWrite };

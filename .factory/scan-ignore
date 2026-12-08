@@ -1,0 +1,3 @@
+# Paths the scanners skip (globs, one per line). The engine tests hold fake secrets and old dependencies on purpose.
+factory-dev/engine/tests/**
+factory-dev/engine/bundles/*/tests/**

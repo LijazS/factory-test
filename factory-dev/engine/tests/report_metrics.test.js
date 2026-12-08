@@ -214,8 +214,10 @@ test('stageCounts: open items and items closed in the window, per stage label', 
     { number: 2, state: 'open', labels: ['stage:building', 'stage:needs-human'] },
     { number: 3, state: 'closed', closed_at: D('12-03'), labels: ['stage:released'] },
     { number: 4, state: 'closed', closed_at: D('10-03'), labels: ['stage:released'] },
+    { number: 5, state: 'open', labels: ['stage:blocked', 'stage:fixing'] },
   ];
-  assert.deepStrictEqual(m.stageCounts(issues, from, to), { building: 1, intake: 1, 'needs-human': 1, released: 1 });
+  assert.deepStrictEqual(m.stageCounts(issues, from, to), { building: 1, fixing: 1, intake: 1, released: 1 });
+  assert.deepStrictEqual(m.overlayCounts(issues, from, to), { needs_human: 1, blocked: 1 });
   assert.deepStrictEqual(m.activityCounts([{ ts: D('12-02'), event: 'review' }, { ts: D('12-03'), event: 'review' }, { ts: D('11-01'), event: 'review' }, { ts: D('12-03'), event: 'pr-opened' }], from, to), { 'pr-opened': 1, review: 2 });
 });
 

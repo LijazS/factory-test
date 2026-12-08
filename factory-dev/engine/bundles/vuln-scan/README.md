@@ -36,7 +36,7 @@ Scanner severity is kept; the bundle never lowers it. Each finding takes the **h
 | Severity words in rule tags and trivy messages, osv `database_specific.severity`, Dependabot and code-scanning severities | `critical`, `high`, `moderate` or `medium`, `low` |
 | osv-scanner `groups[].max_severity` (score) | same score bands |
 
-So a `note` result with `security-severity` 9.8 is `critical`, and an `error` with score 2.0 stays `high`. Gitleaks results are `error`, so secrets are at least `high`. Triage by a model (and any severity proposal) comes later.
+So a `note` result with `security-severity` 9.8 is `critical`, and an `error` with score 2.0 stays `high`. Gitleaks findings are always at least `high`: a live secret is urgent, and gitleaks' SARIF level alone would give `medium`, which never opens an issue. Triage by a model (and any severity proposal) comes later.
 
 ## Fingerprint
 
@@ -75,6 +75,7 @@ bundles:
     scanners: [semgrep, osv-scanner, gitleaks, trivy-config]   # the default
     file_min_severity: high                       # critical | high | medium | low
     semgrep_config: p/default
+    exclude_paths: ["**/tests/fixtures/**", "**/test/fixtures/**"]   # the default; findings under these globs are dropped
 runners:
   verify: factory-verify                          # optional; default ubuntu-latest
 ```
@@ -84,3 +85,7 @@ runners:
 - Phase 4 part A: no model triage, no container image scans (`trivy-config` scans IaC only), no CodeQL runs (existing code-scanning alerts are imported).
 - Gitleaks scans the working tree, not git history.
 - Fixed-detection works per tool: a tool is trusted only when it ran in that scan.
+
+## Ignoring paths
+
+Findings whose path matches a glob are dropped before merging (`**` crosses folders, `*` and `?` stay in one). The globs are `bundles.vuln-scan.exclude_paths` (replaces the default `**/tests/fixtures/**`, `**/test/fixtures/**`) plus the optional repo file `.factory/scan-ignore` in the scanned repo (one glob per line, `#` comments). Onboard's secrets check uses the same rules. A finding that drops out of the scan is closed like a fixed one.

@@ -113,6 +113,29 @@ class OnboardChecksTest(unittest.TestCase):
         _, report, _ = run_main(good_facts(), sarif_files=["gitleaks.sarif", "semgrep.sarif", "trivy.sarif", "osv-scanner.json", "alerts.json"])
         self.assertEqual(len(report["secret_findings"]), 1)
 
+    def test_ignore_file_applies_to_the_secrets_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.join(tmp, "repo")
+            os.makedirs(os.path.join(root, ".factory"))
+            with open(os.path.join(root, ".factory", "scan-ignore"), "w", encoding="utf-8") as handle:
+                handle.write("config/**\n")
+            sarif = os.path.join(tmp, "sarif")
+            os.makedirs(sarif)
+            shutil.copy(os.path.join(FIXTURES, "gitleaks.sarif"), sarif)
+            facts = os.path.join(tmp, "facts.json")
+            with open(facts, "w", encoding="utf-8") as handle:
+                json.dump(good_facts(), handle)
+            inp = os.path.join(tmp, "input.json")
+            with open(inp, "w", encoding="utf-8") as handle:
+                json.dump({"repo": "acme/web", "app": "shop", "facts_path": facts, "sarif_dir": sarif, "root": root, "now": NOW}, handle)
+            out = os.path.join(tmp, "out")
+            env = dict(os.environ, INPUT_JSON=inp, OUTPUT_DIR=out)
+            subprocess.run([sys.executable, os.path.join(BUNDLE, "main.py")], env=env, check=True, capture_output=True)
+            with open(os.path.join(out, "onboarding.json"), encoding="utf-8") as handle:
+                report = json.load(handle)
+        self.assertEqual(report["secret_findings"], [])
+        self.assertEqual(status_of(report, "secrets"), "ok")
+
     def test_stack_and_tests(self):
         self.assertEqual(onboard.check_stack(good_facts())["status"], "ok")
         self.assertEqual(onboard.check_stack(good_facts(stack={}))["status"], "warn")

@@ -162,16 +162,35 @@ function costPerMergedItem(prs, receipts, from, to) {
   return metric({ numerator: cost, denominator: items.size, note });
 }
 
-// stage label -> count, over open work items and the ones closed in the window.
+// needs-human and blocked sit on top of a stage: an item in them still has its real stage, so they are not stages.
+const OVERLAYS = { 'needs-human': 'needs_human', blocked: 'blocked' };
+
+// Open work items and the ones closed in the window.
+function inWindow(issues, from, to) {
+  return issues.filter((issue) => issue.state === 'open' || inRange(issue.closed_at, from, to));
+}
+
+// stage label -> count; overlays are left out (see overlayCounts).
 function stageCounts(issues, from, to) {
   const counts = {};
-  for (const issue of issues) {
-    if (issue.state !== 'open' && !inRange(issue.closed_at, from, to)) continue;
+  for (const issue of inWindow(issues, from, to)) {
     for (const name of issue.labels || []) {
-      if (name.startsWith('stage:')) counts[name.slice('stage:'.length)] = (counts[name.slice('stage:'.length)] || 0) + 1;
+      const stage = name.startsWith('stage:') ? name.slice('stage:'.length) : '';
+      if (stage && !(stage in OVERLAYS)) counts[stage] = (counts[stage] || 0) + 1;
     }
   }
   return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+// {needs_human, blocked}: how many items carry each overlay.
+function overlayCounts(issues, from, to) {
+  const counts = { needs_human: 0, blocked: 0 };
+  for (const issue of inWindow(issues, from, to)) {
+    for (const [label, key] of Object.entries(OVERLAYS)) {
+      if ((issue.labels || []).includes(`stage:${label}`)) counts[key] += 1;
+    }
+  }
+  return counts;
 }
 
 function activityCounts(activity, from, to) {
@@ -200,6 +219,7 @@ function computeReport({ now, prs = [], issues = [], receipts = [], findings = n
       cost_per_merged_item: costPerMergedItem(prs, receipts, from, to),
     },
     stages: stageCounts(issues, from, to),
+    overlays: overlayCounts(issues, from, to),
     activity: activityCounts(activity, from, to),
   };
 }
@@ -242,6 +262,7 @@ function metricLine(key, m) {
 }
 
 const stageText = (stages) => Object.entries(stages).map(([k, n]) => `${k} ${n}`).join(', ') || 'none';
+const overlayText = (o) => `${(o && o.needs_human) || 0} need a person, ${(o && o.blocked) || 0} blocked`;
 
 // Markdown for the issue comment.
 function renderMarkdown(report) {
@@ -259,6 +280,7 @@ function renderMarkdown(report) {
     ...rows,
     '',
     `Work items by stage: ${stageText(report.stages)}.`,
+    `Of these: ${overlayText(report.overlays)}.`,
   ].join('\n');
 }
 
@@ -268,10 +290,10 @@ function renderText(report) {
     const line = metricLine(key, m);
     return `${line.label}: ${line.text}${line.note ? ` - ${line.note}` : ''}`;
   });
-  return [`Factory weekly report ${report.week}`, ...lines, `Work items by stage: ${stageText(report.stages)}.`].join('\n');
+  return [`Factory weekly report ${report.week}`, ...lines, `Work items by stage: ${stageText(report.stages)}.`, `Of these: ${overlayText(report.overlays)}.`].join('\n');
 }
 
 module.exports = {
   WINDOW_DAYS, REVERT_DAYS, MINOR_EDIT_LINES, isSpec, isCode, isoWeek, weekName, reportPath, splitLines, specAcceptance, prMergeRate, reworkRate,
-  revertRate, medianFixDays, slopPer1000, costPerMergedItem, stageCounts, activityCounts, computeReport, withPrevious, renderMarkdown, renderText,
+  revertRate, medianFixDays, slopPer1000, costPerMergedItem, stageCounts, overlayCounts, activityCounts, computeReport, withPrevious, renderMarkdown, renderText,
 };

@@ -203,6 +203,71 @@ class RedactionTests(unittest.TestCase):
                     self.assertNotIn(LEAK, handle.read(), name)
 
 
+class SecretSeverityTests(unittest.TestCase):
+    def test_gitleaks_without_a_level_is_still_high(self):
+        doc = load("gitleaks.sarif")
+        for run in doc["runs"]:
+            for res in run["results"]:
+                res.pop("level", None)
+            for rule in run["tool"]["driver"].get("rules", []):
+                rule.pop("defaultConfiguration", None)
+        found = scan.sarif_findings(doc, "gitleaks", REPO, NOW)
+        self.assertTrue(found)
+        self.assertEqual({f["severity"] for f in found}, {"high"})
+
+    def test_gitleaks_never_lowered_and_other_tools_unchanged(self):
+        doc = {"runs": [{"tool": {"driver": {"rules": []}}, "results": [{"ruleId": "r", "level": "note", "message": {"text": "x"}}]}]}
+        self.assertEqual(scan.sarif_findings(doc, "gitleaks", REPO, NOW)[0]["severity"], "high")
+        self.assertEqual(scan.sarif_findings(doc, "semgrep", REPO, NOW)[0]["severity"], "low")
+
+
+class ExcludeTests(unittest.TestCase):
+    def finding(self, path):
+        return scan.make_finding(tool="semgrep", rule_id="r", severity="high", title="t", repo=REPO, now=NOW, path=path, line=1)
+
+    def kept(self, paths, patterns):
+        return [f["path"] for f in scan.apply_excludes([self.finding(p) for p in paths], patterns)]
+
+    def test_glob_rules(self):
+        pats = ["**/tests/fixtures/**", "engine/bundles/*/tests/**", "a?.py"]
+        self.assertEqual(self.kept(["tests/fixtures/x.txt", "pkg/tests/fixtures/deep/x.txt", "src/app.py", "tests/real.py",
+                                    "engine/bundles/spec/tests/a/b.json", "engine/bundles/spec/x/tests/b", "ab.py", "abc.py"], pats),
+                         ["src/app.py", "tests/real.py", "engine/bundles/spec/x/tests/b", "abc.py"])
+
+    def test_no_path_is_never_dropped(self):
+        self.assertEqual(len(scan.apply_excludes([self.finding("")], ["**"])), 1)
+
+    def test_defaults_config_and_ignore_file(self):
+        self.assertEqual(scan.exclude_patterns(None), scan.DEFAULT_EXCLUDES)
+        cfg = {"bundles": {"vuln-scan": {"use": "core/vuln-scan@1", "exclude_paths": ["vendor/**"]}}}
+        self.assertEqual(scan.exclude_patterns(cfg), ["vendor/**"])
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, ".factory"))
+            with open(os.path.join(root, ".factory", "scan-ignore"), "w", encoding="utf-8") as handle:
+                handle.write("# comment\n\nengine/tests/**\n  docs/**  \n")
+            self.assertEqual(scan.read_ignore_file(root), ["engine/tests/**", "docs/**"])
+            self.assertEqual(scan.exclude_patterns(None, root), scan.DEFAULT_EXCLUDES + ["engine/tests/**", "docs/**"])
+        self.assertEqual(scan.read_ignore_file("/no/such/dir"), [])
+
+    def test_main_drops_ignored_findings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.join(tmp, "repo")
+            os.makedirs(os.path.join(root, ".factory"))
+            with open(os.path.join(root, ".factory", "scan-ignore"), "w", encoding="utf-8") as handle:
+                handle.write("config/**\n")
+            sarif = os.path.join(tmp, "sarif")
+            os.makedirs(sarif)
+            shutil.copy(os.path.join(FIXTURES, "gitleaks.sarif"), sarif)  # one finding in config/settings.py
+            inp = os.path.join(tmp, "input.json")
+            with open(inp, "w", encoding="utf-8") as handle:
+                json.dump({"repo": REPO, "sarif_dir": sarif, "root": root, "now": NOW}, handle)
+            out = os.path.join(tmp, "out")
+            env = dict(os.environ, INPUT_JSON=inp, OUTPUT_DIR=out)
+            subprocess.run([sys.executable, os.path.join(BUNDLE, "main.py")], env=env, check=True, capture_output=True)
+            with open(os.path.join(out, "result.json"), encoding="utf-8") as handle:
+                self.assertEqual(json.load(handle)["outputs"]["findings"], [])
+
+
 class GroupingTests(unittest.TestCase):
     def test_sca_findings_of_one_package_share_a_group_across_tools(self):
         findings, _, _ = collect(["osv-scanner.json", "alerts.json"])

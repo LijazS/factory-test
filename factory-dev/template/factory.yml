@@ -45,6 +45,7 @@ runners:
 #   vuln-scan:
 #     use: core/vuln-scan@1
 #     scanners: [semgrep, osv-scanner, gitleaks, trivy-config]   # the default set
+#     exclude_paths: ["**/tests/fixtures/**"]   # drop findings under these globs (default shown); .factory/scan-ignore in a repo adds more
 #     file_min_severity: high      # open type:vuln issues from this severity up (critical | high | medium | low)
 #   release:
 #     use: core/release@1

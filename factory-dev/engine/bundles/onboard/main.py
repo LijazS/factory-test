@@ -166,7 +166,10 @@ def main():
     os.makedirs(out, exist_ok=True)
     now = data.get("now") or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     scan = load_vuln_scan()
-    findings, tools_ok, failures = scan.collect(data["sarif_dir"], data["repo"], now, data.get("root") or "")
+    root = data.get("root") or ""
+    # The same ignore rules as vuln-scan: the default fixture paths and the repo's .factory/scan-ignore.
+    findings, tools_ok, failures = scan.collect(data["sarif_dir"], data["repo"], now, root,
+                                                scan.exclude_patterns(data.get("config"), root))
     findings = [f for f in findings if f["tool"] == "gitleaks"]
     report = build_report(data["repo"], data["app"], facts, findings, tools_ok, failures, now, data.get("run_url") or "")
     with open(os.path.join(out, "onboarding.json"), "w", encoding="utf-8") as handle:

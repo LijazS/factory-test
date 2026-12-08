@@ -141,3 +141,28 @@ test('mainWrite: appends the summary, writes the file, and fails the run for a b
   assert.ok(git.state.files['onboarding/shop.json']);
   assert.ok(core.lines.some((l) => l.startsWith('FAILED') && l.includes('blocked')));
 });
+
+test('configRepoEntry and applyConfigStack: factory.yml wins field by field, the guess fills the rest', () => {
+  const config = { apps: [{ name: 'shop', repos: [{ name: 'acme/api' }, { name: 'acme/web', stack: 'python', test: 'make test' }] }] };
+  assert.strictEqual(o.configRepoEntry(config, 'acme/other'), null);
+  assert.strictEqual(o.configRepoEntry(null, 'acme/web'), null);
+  const guessed = { stack: 'javascript', build: 'npm ci', test: '', lint: 'npm run lint' };
+  assert.deepStrictEqual(o.applyConfigStack(guessed, o.configRepoEntry(config, 'acme/web')), { stack: 'python', build: 'npm ci', test: 'make test', lint: 'npm run lint' });
+  assert.deepStrictEqual(o.applyConfigStack(guessed, o.configRepoEntry(config, 'acme/api')), guessed);
+  assert.deepStrictEqual(o.applyConfigStack(guessed, null), guessed);
+});
+
+test('parseConfig: unset or broken CONFIG_JSON means no config', () => {
+  assert.strictEqual(o.parseConfig(undefined), null);
+  assert.strictEqual(o.parseConfig('{nope'), null);
+  assert.deepStrictEqual(o.parseConfig('{"apps":[]}'), { apps: [] });
+});
+
+test('gather: the repo entry in factory.yml sets stack and test; without config it guesses', async () => {
+  const config = { apps: [{ name: 'shop', repos: [{ name: 'acme/web', stack: 'node', test: 'npm run test:ci' }] }] };
+  const withConfig = await o.gather({ github: fakeGitHub({}), repo: REPO, app: 'shop', config });
+  assert.strictEqual(withConfig.stack.stack, 'node');
+  assert.strictEqual(withConfig.stack.test, 'npm run test:ci');
+  const without = await o.gather({ github: fakeGitHub({ files: [], language: 'JavaScript' }), repo: REPO, app: 'shop' });
+  assert.strictEqual(without.stack.test, '');
+});
