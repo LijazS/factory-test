@@ -1,5 +1,7 @@
 # Self-running factory (update, December 2026)
 
+> **Round 4 (December 2026):** "One GitHub App" below is replaced by the built-in token and the client's own optional identity (ADR-040); sensors already poll, so they need no App. See [TRUST-FIRST.md](TRUST-FIRST.md).
+
 The factory now creates its own work. It watches signals the client already has, turns them into **work orders**, does the work in the client's GitHub Actions, and hands people a finished change with **proof**. People approve; they don't drive.
 
 This adds to the existing design. Nothing in [ARCHITECTURE.md](ARCHITECTURE.md) is replaced: same GitHub App, same factory repo, same Pages dashboard, same bundles.

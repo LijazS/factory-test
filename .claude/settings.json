@@ -20,5 +20,10 @@
       "Read(./**/*.pem)",
       "Read(./**/*.key)"
     ]
-  }
+  },
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "includeCoAuthoredBy": false
 }

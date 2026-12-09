@@ -8,6 +8,7 @@ The GitHub-native design of the factory. Start at `software-factory/README.md` f
 |---|---|
 | `README.md` | Pitch, the gates, how it works in five steps, what the client installs |
 | `docs/ARCHITECTURE.md` | Components in depth: repo topology, `factory.yml`, work-item states, workflows, GitHub App, bundle runtime, Pages UI, runners, models, security, cost, governance (§19) |
+| `docs/TRUST-FIRST.md` | **Current direction:** no outside identity, dashboard without tokens, evidence packs, business report, migrate-ci first (ADR-040–042) |
 | `docs/SELF-RUNNING.md` | Latest direction: sensors create orders, proof gate, simplest shape, closest competitors |
 | `docs/FLOWS.md` | Flowcharts for every flow (Mermaid) |
 | `docs/BUNDLES.md` | Bundle format and each bundle's inputs, outputs, tools, guardrails |
@@ -31,4 +32,5 @@ The GitHub-native design of the factory. Start at `software-factory/README.md` f
 
 - Lights-on: people sign spec approval, code review and merge, release, and production actions; autonomy per change class is earned and can be revoked.
 - Everything runs in the client's GitHub and runners with their own model keys; no server or database of our own in v1.
+- No outside identity (ADR-040): the built-in token by default, a named person for workflow-file changes, the client's own identity only if they choose it. The dashboard holds no tokens (ADR-041).
 - Hidden tests the agents never see, secret scrubbing, a receipt per change, one **Stop the line** switch.

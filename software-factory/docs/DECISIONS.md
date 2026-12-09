@@ -11,7 +11,7 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 003 | Issues as state store; labels show status, events drive transitions | Decided |
 | 004 | Spec approval = merging a spec PR | Decided |
 | 005 | Release approval = GitHub environment reviewers | Decided |
-| 006 | Each client creates their own private GitHub App | Decided |
+| 006 | Each client creates their own private GitHub App | Superseded by 040 |
 | 007 | Engine distributed as a mirror in the client org | Decided (revisit with ADR-014) |
 | 008 | Claude Code headless as default agent runtime, behind an adapter | Decided |
 | 009 | Bring-your-own model, OIDC auth | Decided |
@@ -24,7 +24,7 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 016 | Air-gapped / GitHub Enterprise Server | Deferred |
 | 017 | GitLab / Bitbucket support | Deferred |
 | 018 | Dashboard is a full control surface, still backend-free | Decided |
-| 019 | Dashboard signs in with the factory's own GitHub App | Decided |
+| 019 | Dashboard signs in with the factory's own GitHub App | Superseded by 041 |
 | 020 | Autonomy ladder: kinds of work may pass code review on their own | Decided |
 | 021 | Hidden tests live in a separate holdout repo agents cannot read | Decided |
 | 022 | In-network tools (Argo CD, Grafana, PagerDuty…) via an ops runner and snapshots | Decided |
@@ -36,15 +36,18 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 028 | Development layout: engine reusable workflows in root `.github/workflows/engine-*.yml`; actions referenced by local path | Decided |
 | 029 | Dashboard v0 is plain HTML and ES modules, no framework or build step | Decided (revisit at v1) |
 | 030 | Phase 2 builds inside the factory repo only; other repos wait for the App in Phase 3 | Decided |
-| 031 | App tokens per job with GITHUB_TOKEN fallback; one PR per repo via a matrix; reconciler owns merge/deploy/stuck transitions | Decided |
+| 031 | App tokens per job with GITHUB_TOKEN fallback; one PR per repo via a matrix; reconciler owns merge/deploy/stuck transitions | Partly superseded by 040 (tokens); matrix and reconciler stand |
 | 032 | Factory review posts COMMENT reviews only; humans approve | Decided |
 | 033 | Phase 4: scanners on hosted runners by default (pinned installs), findings index on factory-data, rescan closes findings, no model triage yet | Decided |
 | 034 | Sensors poll hourly from a scheduled workflow (no webhooks, no server); opt-in per app; proof section on every factory PR | Decided |
 | 035 | Pen tests: merged-and-reviewed authorization file, iptables egress lock on the runner, PoC-or-drop, manual start only, both engines behind one adapter | Decided |
 | 036 | Phase 6: gate 3 is a GitHub environment; production actions only via named runbooks; metrics computed from GitHub + factory-data; ops integrations deferred | Decided |
 | 037 | Phase 7: package script + tag-driven release with attestations; FACTORY_STOP variable stops the line; setup and settings changes only via PRs | Decided |
-| 038 | App permissions added: security alerts (read), variables, pages, workflows — not administration; each tied to a lane | Decided (owner, 2026-12-08) |
-| 039 | Private engine copy read with a contents:read App token; dashboard custom domain recommended, not required; PentAGI is the default pen-test engine | Decided (owner, 2026-12-08) |
+| 038 | App permissions added: security alerts (read), variables, pages, workflows — not administration; each tied to a lane | Superseded by 040 (applies only to the optional client-app mode) |
+| 039 | Private engine copy read with a contents:read App token; dashboard custom domain recommended, not required; PentAGI is the default pen-test engine | Part 1 superseded by 040; parts 2–3 stand |
+| 040 | No outside identity: built-in token by default, Person mode for workflow files, client's own identity optional | Decided (owner, 2026-12-10) |
+| 041 | Dashboard holds no tokens: reads a published snapshot, actions hand off to GitHub | Decided (owner, 2026-12-10) |
+| 042 | Trust-first positioning: evidence packs, business report, modernization lanes first, delivered as a UST accelerator | Decided (owner, 2026-12-10) |
 
 ---
 
@@ -472,3 +475,53 @@ GitHub-specific code is isolated in `app-token`, `checkout-targets`, `set-status
 
 **Decision.** (1) Workflows read a private engine copy with a `contents: read` App token scoped to that one repo (the App is installed on it). (2) A custom domain for the dashboard is recommended in setup and docs, not required; github.io keeps working. (3) PentAGI is the default pen-test engine (`pentest.engine` default); Strix stays available. PentAGI runs without the Docker socket, so the egress lock is a real control by default.
 **Trade-offs.** PentAGI needs a wrapper image and is heavier to set up (ISSUES #32).
+
+## ADR-040 — No outside identity
+
+**Status.** Decided (owner, 2026-12-10). Supersedes ADR-006, ADR-038 and ADR-039 part 1; supersedes the token part of ADR-031.
+
+**Context.** Enterprises won't approve a GitHub App they didn't build, and many won't approve one even when they create it from our manifest. A factory that needs an App doesn't get past security review, so it can't be pitched.
+
+**Options.**
+1. Keep the client-created private App (ADR-006).
+2. Personal tokens or a machine user from us.
+3. The workflow's built-in token by default. Workflow-file changes are made by a named person in Claude Code. The client's own identity (service account or their own App) is an optional mode for cross-repo work and unattended merges.
+
+**Decision.** Option 3. `factory.yml` gets `identity.mode: github-token | client-app | client-token` (default `github-token`). An `identity` action replaces `app-token`. The default topology is the factory in the app repo. Jobs needing what the built-in token can't do fail early with a clear message.
+
+**Why.** Nothing is installed from outside the client, so there is nothing for security to approve beyond the workflows they can read. Every write is either a named person or a token that dies with the job.
+
+**Trade-offs.**
+- Multi-repo apps, workflow-file writes and auto-pass merges need the optional client identity.
+- PRs opened by the built-in token don't trigger other workflows, so the factory runs its own verify and dispatches what it needs.
+
+## ADR-041 — Dashboard holds no tokens
+
+**Status.** Decided (owner, 2026-12-10). Supersedes ADR-019.
+
+**Context.** Without an App there is no "Sign in with" flow. A token in the browser would be worse.
+
+**Decision.** `factory-pages` publishes a snapshot JSON with each deploy, and the dashboard reads only that. Every action is a link that opens GitHub pre-filled: an issue comment with a `/factory` command, an issue form, or the "Run workflow" screen. A `factory-command` workflow accepts only a fixed grammar, from people with write access, and never passes comment text to a model as instructions. The sign-in helper is archived.
+
+**Why.** No secrets or helper to deploy, and GitHub records each action under the person who confirmed it.
+
+**Trade-offs.**
+- Each action takes one more click, to confirm on GitHub.
+- Data lags until the next snapshot (each factory run republishes; Refresh dispatches `factory-pages`).
+- Private data on Pages needs private Pages or the ADR-027 hosting options.
+
+## ADR-042 — Trust-first positioning and delivery
+
+**Status.** Decided (owner, 2026-12-10). Sets the direction for ADR-014 (business model) and ADR-015 (first bundle).
+
+**Decision.**
+- Lead with modernization lanes where proof is clear: CI migration (`migrate-ci`, from the owner's migration harness) first, then the CVE loop.
+- Receipts become evidence packs mapped to change-management controls (SOC 2 CC8.1, ISO 27001 A.8.32, ITIL change record).
+- The weekly report adds business numbers (hours saved, cost per change, CVE exposure window, migrations done).
+- Learnings live in the client's repo.
+- Delivered as a UST delivery accelerator per engagement, not a product clients buy and install.
+
+**Why.** Speaks to the people who approve and pay (CIO, CISO, compliance), and avoids vendor-software approval entirely.
+
+**Trade-offs.** The feature and bug lanes are kept but not pitched first. Business numbers depend on baselines the client sets.
+

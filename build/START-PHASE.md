@@ -4,10 +4,11 @@ Bootstrap prompt for building the factory one phase at a time. In Claude Code ru
 
 ## 1. Get your bearings (read only these)
 
-1. `build/PROGRESS.md`: which phase is current, what's done, where the last session stopped.
-2. `build/ISSUES.md`: open issues that affect this phase.
-3. The phase's section in `software-factory/docs/PLAN.md`: its goal, checklist and exit test.
-4. `context/factory-design.md`, then only the docs the phase's tasks name.
+1. `build/PLAN-ROUND4.md` and `software-factory/docs/TRUST-FIRST.md`: the current round (phases T0–T7) and its direction.
+2. `build/PROGRESS.md`: which phase is current, what's done, where the last session stopped.
+3. `build/ISSUES.md`: open issues that affect this phase.
+4. The phase's section in `build/PLAN-ROUND4.md` (round 4) or `software-factory/docs/PLAN.md` (earlier phases): its goal, checklist and exit test.
+5. `context/factory-design.md`, then only the docs the phase's tasks name.
 
 If no phase was given, take the first one in `PROGRESS.md` that isn't Done. Don't start a phase while the previous phase's exit test hasn't passed, unless the user says so.
 

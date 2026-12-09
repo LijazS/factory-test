@@ -6,6 +6,7 @@ Headings: Added, Changed, Fixed, Breaking, Permission changes, Template changes 
 
 ## [Unreleased]
 
+- Direction (round 4, docs only so far): trust-first. No GitHub App by default (ADR-040), a dashboard that holds no tokens (ADR-041), evidence packs and business reporting, CI migration as the first lane (ADR-042). See `software-factory/docs/TRUST-FIRST.md` and `build/PLAN-ROUND4.md`. Nothing in the engine has changed yet.
 - Agents that can work: `tools.shell: open` (any Bash) for dev, bugfix and sec-fix; their agent jobs run behind the egress lock (model, GitHub, the repo stack's package registries, `network.allow_extra` in factory.yml). Drops are listed in the run summary, never fail the run.
 - Scans: findings under `bundles.vuln-scan.exclude_paths` (default test fixtures) or the repo's `.factory/scan-ignore` are dropped, onboard included; gitleaks findings are always `high`. Onboard uses stack, test, build and lint from factory.yml when `CONFIG_JSON` is passed. Spec prompt: `never_edit` paths are out of scope, never a question. Weekly report counts the needs-human and blocked overlays separately from stages.
 - Security N1/N2/N5: spec, review, qa and investigate split into an agent job (no write token, no Jira secret) and a publish job that re-checks the uploaded result as untrusted; the runner deletes the workspace `.claude/` and `.mcp.json` before an agent runs and the claude-code adapter ignores project hooks and MCP servers; intake loads its filter and set-status from the staged engine.

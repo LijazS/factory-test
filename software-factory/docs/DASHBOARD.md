@@ -1,5 +1,7 @@
 # Dashboard (GitHub Pages)
 
+> **Round 4 (December 2026):** sign-in through the factory App is replaced by a token-free dashboard: it reads a published snapshot and every action hands off to GitHub (ADR-041). Rewritten in phase T2.
+
 The dashboard is the factory's control room. **Every action in the factory can be done from it** — setup, intake, specs, builds, reviews, merges, scans, pen tests, fixes, releases, settings, upgrades and reports. Nobody has to open GitHub, Jira or a terminal for day-to-day work.
 
 It is still a static site on GitHub Pages: no backend, no database. It talks straight to the GitHub API with the signed-in person's own permissions, so GitHub stays the single source of truth and the single place permissions are enforced.

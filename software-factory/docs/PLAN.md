@@ -1,5 +1,7 @@
 # Plan
 
+> **Round 4 (December 2026):** phases 0–7 below are built offline (see `build/PROGRESS.md`). The current plan is [build/PLAN-ROUND4.md](../../build/PLAN-ROUND4.md) (T0–T7), which removes the GitHub App. The Phase 0 App spike is dropped.
+
 A phased build plan. Each phase ends with something that works end-to-end and an **exit test** — a measurable check that decides whether to move on. Durations assume one person working part-time with AI help; adjust to reality.
 
 ---

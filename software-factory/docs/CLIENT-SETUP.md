@@ -1,5 +1,7 @@
 # Client setup
 
+> **Round 4 (December 2026):** steps 2–4b (create and install the App, App secrets, sign-in helper) are dropped by ADR-040 and ADR-041. This guide is rewritten in phase T7 of [build/PLAN-ROUND4.md](../../build/PLAN-ROUND4.md).
+
 How a client goes from nothing to a working factory. Target: **under one day**, most of it waiting for approvals inside their own company.
 
 Who should do it: a GitHub organisation owner (for the App) plus a platform engineer (for runners and model access).

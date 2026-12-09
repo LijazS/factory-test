@@ -1,5 +1,7 @@
 # Software Factory
 
+> **Round 4 (December 2026):** the direction is now **trust-first**: no GitHub App, the built-in token by default, a dashboard with no sign-in, evidence packs and modernization lanes first. Read [docs/TRUST-FIRST.md](docs/TRUST-FIRST.md). Sections below that mention the GitHub App describe the optional `client-app` mode.
+
 **An agentic, "lights-on" software factory that runs a product's whole lifecycle — requirements, specs, code, tests, staging, vulnerability scanning, pen testing, fixes and releases — inside the client's own GitHub, with humans approving every decision that matters.**
 
 ---
@@ -50,14 +52,14 @@ flowchart LR
 Three things, all inside their GitHub organisation:
 
 1. **A factory repo** (created from our template) — the control room for one or more applications. It holds the issues, the config file, the specs, the workflow runs and the dashboard.
-2. **A private GitHub App** (created in one click from the dashboard) — the agents use it to open PRs in the app repos the client chooses, and people use it to sign in to the dashboard. Their app repos need no changes.
+2. **Nothing else by default.** The factory's workflows use GitHub's built-in token, and workflow-file changes are made by a named person in Claude Code. A client that wants cross-repo work or unattended merges can add **their own** identity (a service account or their own GitHub App); it's optional (ADR-040).
 3. **A config file, `factory.yml`** — lists the apps and repos, how to build and test them, where staging is, and which AI model to use.
 
 Monorepo or twenty microservices — it is the same factory repo; a microservice app is just one app entry with several repos.
 
 ## One dashboard for everything
 
-Each factory has a dashboard on GitHub Pages, built to the design of the clickable prototype in `lumen-factory-ui/`. From it you can see every application's line, sign everything assigned to you, review PRs with their receipts, watch live agent runs (and pause, take over or stop them), manage hidden tests, fix security findings, follow canaries and incidents, approve releases and production actions, connect tools, set each app's gates and autonomy, add new applications, export audit evidence, and stop the line. It has no server of its own. You sign in with the **same GitHub App** the factory uses ("Sign in with Acme Factory"), so the dashboard acts *as you*: you can only do what you are already allowed to do in GitHub, and GitHub records every approval under your name. The agents use that same App *as itself* inside workflows to write specs and code.
+Each factory has a dashboard on GitHub Pages, built to the design of the clickable prototype in `lumen-factory-ui/`. From it you can see every application's line, sign everything assigned to you, review PRs with their receipts, watch live agent runs (and pause, take over or stop them), manage hidden tests, fix security findings, follow canaries and incidents, approve releases and production actions, connect tools, set each app's gates and autonomy, add new applications, export audit evidence, and stop the line. It has no server and holds no tokens (ADR-041). It shows a snapshot the factory publishes, and every button opens GitHub pre-filled, so you confirm the action on GitHub as yourself: you can only do what you are already allowed to do, and GitHub records every approval under your name.
 
 ```mermaid
 flowchart LR
@@ -104,6 +106,7 @@ Bundles are swappable. A client can pin versions, replace one with their own, or
 
 | Document | What's in it |
 |---|---|
+| [docs/TRUST-FIRST.md](docs/TRUST-FIRST.md) | **Current direction (round 4):** no outside identity, token-free dashboard, evidence packs for auditors, business report, CI migration first, delivered as a UST accelerator |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Every component in depth: repos, GitHub App, workflows, state model, bundle runtime, UI, runners, models, security |
 | [docs/UI-FEATURE-MAP.md](docs/UI-FEATURE-MAP.md) | Every feature of the clickable prototype (`lumen-factory-ui/`) and how the Pages dashboard delivers it |
 | [docs/DASHBOARD.md](docs/DASHBOARD.md) | The Pages dashboard: how to use it (walkthrough), sign-in with the factory App, every screen and action, roles, security, build order |

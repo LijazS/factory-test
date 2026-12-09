@@ -1,5 +1,7 @@
 # github-app/
 
+> **Round 4 (December 2026):** no longer part of the default install (ADR-040). Kept only for the optional `client-app` mode; the sign-in helper moves to `archive/` in phase T2.
+
 Everything the client needs to create and use **their own private** factory GitHub App (ADR-006, ADR-019; ARCHITECTURE.md §7).
 
 ## Contents

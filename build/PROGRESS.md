@@ -2,7 +2,24 @@
 
 The single place to see where the build is. Updated at the end of every phase and whenever a session stops mid-phase. The plan itself is `software-factory/docs/PLAN.md`.
 
-**Current phase:** 2 — Build in a single repo + read-only UI
+**Current round:** 4 — trust-first, no GitHub App (`build/PLAN-ROUND4.md`). **Current phase:** T0 done, waiting for the owner's sign-off; next T1 (identity layer).
+
+## Round 4 (trust-first)
+
+| Phase | Name | Status | Started | Finished | Exit test |
+|---|---|---|---|---|---|
+| T0 | Re-baseline docs | Done; waiting for owner sign-off | 2026-12-10 | 2026-12-10 | Owner sign-off |
+| T1 | Identity layer | Not started | | | |
+| T2 | Dashboard without sign-in | Not started | | | |
+| T3 | migrate-ci lane | Not started | | | |
+| T4 | Evidence packs | Not started | | | |
+| T5 | Business report | Not started | | | |
+| T6 | Trust ladder and learnings | Not started | | | |
+| T7 | Pilot kit and pitch | Not started | | | |
+
+Round 3 (`build/PLAN-NEXT.md`) is committed locally and waiting for the owner to push.
+
+## Rounds 1–3 (PLAN.md phases)
 
 ## Phases
 

@@ -1,5 +1,7 @@
 # Architecture
 
+> **Round 4 (December 2026):** §7 (GitHub App) and the sign-in parts of §9 describe the optional `client-app` mode; the default is the built-in token (ADR-040, ADR-041). See [TRUST-FIRST.md](TRUST-FIRST.md).
+
 This document describes every part of the Software Factory in depth. Design principles first, then the components one by one, then cross-cutting concerns (security, reliability, cost, observability).
 
 > Diagrams use Mermaid and render directly on GitHub.

@@ -4,15 +4,24 @@ Single source of truth for every coding agent (Claude Code, Codex, Copilot, Curs
 
 ## Intent
 
-This repo holds the design and clickable prototype for **Lumen Factory**: a "lights-on" software factory that runs a product's lifecycle (specs, code, tests, security fixes, pen tests, releases) inside the client's own GitHub, with people approving at gates.
+This repo holds **Lumen Factory**: a "lights-on" software factory that runs a product's lifecycle inside the client's own GitHub, with people approving at gates. The engine, bundles, dashboard and template are built in `factory-dev/` (rounds 1–3).
 
-Current direction (December 2026):
-- **Self-running.** Sensors (security alerts, failed runs, issues, a nightly check) create work orders; people can also place orders from the dashboard. See `software-factory/docs/SELF-RUNNING.md`.
-- **Simple shape.** One GitHub App, a factory repo per client, work runs in the client's GitHub Actions with their own model keys, memory in files and issues, a GitHub Pages dashboard as the factory floor.
-- **Packaged per organisation.** Each client creates a private GitHub App from our manifest, makes a factory repo from `factory-template`, keeps a private copy of the engine pinned to a version (e.g. `v1.4.0`), adds model keys as secrets and turns on Pages; a small sign-in helper serves the dashboard. One factory repo per org or product line, connected to many app repos. Details: `software-factory/docs/CLIENT-SETUP.md`, `ARCHITECTURE.md` §3 and §7, `DECISIONS.md`.
-- **Proof on every change.** Each order ends with evidence a person can check without reading code.
+Current direction (round 4, December 2026) — **trust-first**. Read `software-factory/docs/TRUST-FIRST.md`; plan in `build/PLAN-ROUND4.md`.
+- **No outside identity (ADR-040).** Nothing installed from outside the client's organisation: no GitHub App of ours, no OAuth app, no server.
+  - CI uses the workflow's built-in token by default.
+  - Workflow-file changes (CI migrations, engine upgrades) are made by a named person in Claude Code.
+  - The client's own identity is optional, for cross-repo work and unattended merges.
+  - Default topology: the factory lives in the app repo.
+- **Dashboard holds no tokens (ADR-041).** It reads a snapshot published by the factory's workflows; every action hands off to GitHub (pre-filled `/factory` comment, issue form or "Run workflow").
+- **Proof for auditors and executives (ADR-042).** Receipts become attested evidence packs mapped to change-management controls; the weekly report shows hours saved, cost per change, CVE exposure window and migrations done.
+- **Modernization first.** CI migration (`migrate-ci`, GitLab to GitHub Actions) is the first lane, then the CVE loop; delivered as a UST delivery accelerator per engagement.
+- **Still true:**
+  - self-running sensors
+  - agents never hold write tokens (agent/publish split)
+  - receipts and the hash-chained activity log
+  - hidden tests, Stop the line, the autonomy ladder, bring-your-own model
 
-There is no product code yet: this is docs, diagrams, examples and a static HTML prototype.
+Docs written before round 4 that describe the GitHub App or dashboard sign-in carry a banner and are rewritten in the phase that changes them.
 
 ## Rules
 
@@ -21,7 +30,8 @@ There is no product code yet: this is docs, diagrams, examples and a static HTML
 - **Keep docs consistent.** A design change usually touches several docs; the context file for that area lists which ones.
 - **Don't invent facts.** Competitor claims and numbers need a source link.
 - **Plain, short writing.** Tables for comparisons, numbered lists for steps, no filler.
-- **Plain git only.** Don't use the `gh` CLI.
+- **Plain git only.** Don't use the `gh` CLI to write anything; it may only read workflow runs and logs. Claude commits locally; the owner pushes with `git push origin`.
+- **Authorship.** Every commit is authored by the owner only (the repo's `git config user.name`/`user.email`). No Claude author, no `Co-Authored-By` trailer, no session links or "Generated with" lines in commits, PRs or files.
 - **Big docs: read by section.** `ARCHITECTURE.md`, `DASHBOARD.md`, `UI-FEATURE-MAP.md` and both workbooks are long; list their headings first (`grep -n '^#'`) and open only the section you need.
 - **Same words everywhere.** Use the terms in the glossary at the end of `software-factory/README.md`.
 - **Check your own work.** Run the lint and test commands below before every commit; if a part has none yet, add them.
@@ -32,12 +42,13 @@ There is no product code yet: this is docs, diagrams, examples and a static HTML
 | Area | Load this | When |
 |---|---|---|
 | Clickable prototype (`lumen-factory-ui/`) | `context/ui-prototype.md` | Changing or reviewing any HTML page, CSS or JS; mapping UI to features |
+| Current direction | `software-factory/docs/TRUST-FIRST.md`, `build/PLAN-ROUND4.md` | Anything touching identity, the dashboard, evidence, reports or the migrate-ci lane |
 | Factory design (`software-factory/`) | `context/factory-design.md` | Architecture, flows, bundles, dashboard behaviour, plan, setup, examples, diagrams |
 | Workbooks (root `*.md`) | `context/workbooks.md` | Product strategy, positioning, autonomy model, open design decisions |
 | Building the factory | `build/START-PHASE.md` | Starting or resuming implementation (`/phase` in Claude Code) |
 | Engine code | `factory-dev/engine/README.md` | Workflows, actions, bundles, schemas, runner images |
 | Dashboard code | `factory-dev/dashboard/README.md` | The GitHub Pages dashboard |
-| GitHub App code | `factory-dev/github-app/README.md` | App manifest, permissions, sign-in helper |
+| GitHub App code (being archived, ADR-040) | `factory-dev/github-app/README.md` | Only for the optional `client-app` mode |
 | Template code | `factory-dev/template/README.md` | The client factory repo template |
 | CI/CD and releases | `software-factory/docs/RELEASE.md` | Pipelines, versioning, release, upgrade, hotfix and permission-change SOPs |
 
@@ -45,7 +56,7 @@ Don't load more than you need; most tasks need one context file.
 
 ## Building
 
-- Build one phase of `software-factory/docs/PLAN.md` at a time, following `build/START-PHASE.md`.
+- Round 4: build one phase of `build/PLAN-ROUND4.md` (T0–T7) at a time, following `build/START-PHASE.md`. Earlier phases are in `software-factory/docs/PLAN.md`.
 - Where you are: `build/PROGRESS.md`. Problems found: `build/ISSUES.md`. Decisions: ADRs in `software-factory/docs/DECISIONS.md`.
 - Code goes in `factory-dev/`, four parts with a README each: `engine/`, `dashboard/`, `github-app/`, `template/` (ADR-026; overview in `factory-dev/README.md`).
 - CI/CD and releases: `software-factory/docs/RELEASE.md`.
@@ -55,7 +66,7 @@ Don't load more than you need; most tasks need one context file.
 ```
 AGENTS.md / CLAUDE.md               agent instructions (this file; CLAUDE.md imports it)
 context/                            per-area context files (index above)
-build/                              build tracking: START-PHASE.md, PROGRESS.md, ISSUES.md
+build/                              build tracking: START-PHASE.md, PROGRESS.md, ISSUES.md, PLAN-ROUND4.md
 factory-dev/                        build code: engine/, dashboard/, github-app/, template/
 .claude/commands/phase.md           /phase command for Claude Code
 lumen-factory-ui/                   static HTML prototype of the dashboard

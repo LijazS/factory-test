@@ -1,5 +1,7 @@
 # factory-dev — the build
 
+> **Round 4 (December 2026):** `github-app/` becomes optional (ADR-040); an `identity` action replaces `app-token` in phase T1. See [build/PLAN-ROUND4.md](../build/PLAN-ROUND4.md).
+
 All factory code lives here during development (ADR-026). Four parts, each in its own folder with its own README. Read the README of the part you're touching before you change it.
 
 | Folder | What it is | Ships as |
