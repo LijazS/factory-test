@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "about": "Which controls a receipt provides evidence for. A rule applies only when every field in `requires` is non-empty in the receipt; the receipt then lists the control with those fields as its evidence. Add a rule to claim another control; remove one to stop claiming it. Field paths use dots (spec_approval.approvers).",
+  "controls": [
+    {
+      "id": "SOC2-CC8.1",
+      "framework": "SOC 2 Trust Services Criteria",
+      "ref": "CC8.1",
+      "title": "Change management",
+      "why": "The change went through a pull request, and the receipt records the commits before and after.",
+      "requires": ["pr", "parent_sha", "head_sha"]
+    },
+    {
+      "id": "ISO27001-A.8.32",
+      "framework": "ISO/IEC 27001:2022 Annex A",
+      "ref": "A 8.32",
+      "title": "Change management",
+      "why": "The change is a pull request with recorded before and after commits, so it can be traced and reviewed.",
+      "requires": ["pr", "parent_sha", "head_sha"]
+    },
+    {
+      "id": "ITIL4-change-enablement",
+      "framework": "ITIL 4",
+      "ref": "Change enablement",
+      "title": "Change record",
+      "why": "The receipt is the change record: what changed (pr, commits), who ran it (run_url) and when.",
+      "requires": ["pr", "head_sha", "run_url", "created_at"]
+    },
+    {
+      "id": "ISO27001-A.8.25",
+      "framework": "ISO/IEC 27001:2022 Annex A",
+      "ref": "A 8.25",
+      "title": "Secure development life cycle",
+      "why": "The spec this change implements was approved by a named person before the build.",
+      "requires": ["spec_approval.approvers"]
+    },
+    {
+      "id": "ISO27001-A.8.29",
+      "framework": "ISO/IEC 27001:2022 Annex A",
+      "ref": "A 8.29",
+      "title": "Security testing in development and acceptance",
+      "why": "Automated checks ran on the change and their results are recorded.",
+      "requires": ["checks"]
+    },
+    {
+      "id": "ISO27001-A.8.15",
+      "framework": "ISO/IEC 27001:2022 Annex A",
+      "ref": "A 8.15",
+      "title": "Logging",
+      "why": "The run is recorded in the append-only activity log, with the same run link and time.",
+      "requires": ["issue", "run_url", "created_at"]
+    }
+  ]
+}

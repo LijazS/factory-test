@@ -27,6 +27,7 @@ SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 SLUG_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 SPEC_DIR_RE = re.compile(r"^specs/[0-9]{4}-[a-z0-9-]+$")
 TYPE_RE = re.compile(r"^[a-z][a-z-]{0,19}$")
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 WORD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
 CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 STOP_STAGES = ("spec-review",)          # a stop may only name this stage; anything else becomes the working stage
@@ -74,7 +75,7 @@ def inspect_leg(leg_dir, out_dir, index, working_stage, allow_absent=False):
     out = {"state": "missing", "problem": "", "apply": "false", "status": "", "summary": "", "result_path": "", "absent": "false",
            "stop_message": "", "stop_stage": working_stage, "stop_labels": "", "parent_sha": "", "title": "",
            "type": "", "slug": "", "spec_dir": "", "bundle_name": "", "bundle_version": "", "bundle_runtime": "",
-           "bundle_model": ""}
+           "bundle_model": "", "bundle_hash": "", "bundle_prompt_sha256": "", "bundle_engine": ""}
     leg_dir = Path(leg_dir)
     leg, problem = read_json(leg_dir / "leg.json", MAX_LEG_BYTES)
     if leg is None:
@@ -106,6 +107,10 @@ def inspect_leg(leg_dir, out_dir, index, working_stage, allow_absent=False):
     info = leg.get("bundle") if isinstance(leg.get("bundle"), dict) else {}
     for key in ("name", "version", "runtime", "model"):
         out[f"bundle_{key}"] = pick(info.get(key), WORD_RE)
+    # What the receipt records about the code that ran (CONTRACTS section 14); like the name, the agent job wrote it.
+    out["bundle_hash"] = pick(info.get("hash"), SHA256_RE)
+    out["bundle_prompt_sha256"] = pick(info.get("prompt_sha256"), SHA256_RE)
+    out["bundle_engine"] = pick(info.get("engine"), WORD_RE)
 
     result, problem = read_json(leg_dir / "result.json", MAX_RESULT_BYTES)
     if result is None or not out["parent_sha"]:

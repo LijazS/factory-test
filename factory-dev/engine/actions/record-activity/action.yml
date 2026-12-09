@@ -24,7 +24,7 @@ inputs:
     description: Free text, or a JSON object, with more about the event.
     default: ""
   receipt:
-    description: Optional JSON object with the receipt fields (repo, pr, bundle, bundle_version, runtime, model, cost_usd, duration_s, checks, parent_sha, head_sha). Empty writes no receipt.
+    description: Optional JSON object with the receipt fields (repo, pr, bundle, bundle_version, runtime, model, versions, spec_approval, cost_usd, duration_s, checks, parent_sha, head_sha). The `controls` of the receipt are decided from these (schemas/controls.json). Empty writes no receipt.
     default: ""
   run-id:
     description: Run id used in the receipt file name.

@@ -4,6 +4,10 @@
 //   receipts/<issue>/<run_id>.json    one per bundle run that produced a PR
 // Files are written through the Git data API (no git push, no gh). A ref conflict re-reads and retries.
 
+const crypto = require('crypto');
+const fs = require('fs');
+const { controlsFor } = require('./controls.js');
+
 const DEFAULT_BRANCH = 'factory-data';
 const MAX_ATTEMPTS = 3;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -62,6 +66,50 @@ function appendLine(existing, record) {
   return base + JSON.stringify(record) + '\n';
 }
 
+// ---- hash chain (CONTRACTS.md section 14) ----
+// Every activity line carries `prev` (the `hash` of the line before it, 64 zeros for the very first) and `hash`
+// = sha256 of the canonical JSON of the line without `hash`. Canonical JSON: keys sorted at every level, no spaces,
+// UTF-8 (not \u-escaped). actions/evidence/verify_pack.py computes the same thing; tests/fixtures/chain.jsonl is
+// checked by both. Use integers and strings in `detail`: numbers like 1e21 are written differently by Python.
+const GENESIS = '0'.repeat(64);
+
+function canonicalJson(value) {
+  const sorted = (v) => {
+    if (Array.isArray(v)) return v.map(sorted);
+    if (v && typeof v === 'object') return Object.keys(v).sort().reduce((o, k) => { o[k] = sorted(v[k]); return o; }, {});
+    return v;
+  };
+  return JSON.stringify(sorted(value));
+}
+
+function chainHash(recordWithoutHash) {
+  return crypto.createHash('sha256').update(canonicalJson(recordWithoutHash), 'utf8').digest('hex');
+}
+
+// The record with `prev` and `hash` added at the end.
+function chainRecord(record, prev) {
+  const linked = { ...record, prev: prev || GENESIS };
+  return { ...linked, hash: chainHash(linked) };
+}
+
+// The `hash` of the last line of a JSONL text, or null (no text, or the last line has none: a line from before the chain).
+function lastHash(text) {
+  const lines = String(text || '').split('\n').filter((l) => l.trim());
+  if (!lines.length) return null;
+  const last = parseJsonOrNull(lines[lines.length - 1]);
+  return last && /^[0-9a-f]{64}$/.test(last.hash || '') ? last.hash : null;
+}
+
+function previousActivityPath(ts) {
+  const d = new Date(ts);
+  return activityPath(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString());
+}
+
+// The bytes of a receipt file on factory-data.
+function receiptText(receipt) {
+  return JSON.stringify(receipt, null, 2) + '\n';
+}
+
 function receiptPath(issue, runId) {
   return `receipts/${positiveInt(issue, 'issue')}/${positiveInt(runId, 'run id')}.json`;
 }
@@ -73,7 +121,23 @@ function buildReceipt({ issue, runUrl, createdAt, fields }) {
     ? f.checks.filter((c) => c && typeof c.name === 'string').map((c) => ({ name: c.name, passed: c.passed === true }))
     : [];
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-  return {
+  const text = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const v = f.versions && typeof f.versions === 'object' && !Array.isArray(f.versions) ? f.versions : {};
+  const vb = v.bundle && typeof v.bundle === 'object' ? v.bundle : {};
+  // What ran: the engine, the bundle (bundle.yml version and sha256), the prompt template sha256, the model and the adapter.
+  // Anything the workflow could not tell is null, never guessed.
+  const versions = {
+    engine: text(v.engine),
+    bundle: { name: text(vb.name) || text(f.bundle), version: text(vb.version) || text(f.bundle_version), hash: text(vb.hash) },
+    prompt_sha256: text(v.prompt_sha256),
+    model: text(v.model) || text(f.model),
+    adapter: text(v.adapter) || text(f.runtime),
+  };
+  const sa = f.spec_approval && typeof f.spec_approval === 'object' ? f.spec_approval : null;
+  const specApproval = sa
+    ? { pr: Number.isInteger(sa.pr) ? sa.pr : null, approvers: Array.isArray(sa.approvers) ? sa.approvers.filter((a) => typeof a === 'string' && a.trim()) : [] }
+    : null;
+  const receipt = {
     issue: positiveInt(issue, 'issue'),
     repo: f.repo || '',
     pr: f.pr === undefined ? null : f.pr,
@@ -92,7 +156,11 @@ function buildReceipt({ issue, runUrl, createdAt, fields }) {
     head_sha: f.head_sha || '',
     run_url: runUrl || '',
     created_at: createdAt,
+    versions,
+    spec_approval: specApproval,
   };
+  receipt.controls = controlsFor(receipt);
+  return receipt;
 }
 
 // ---- Git data API ----
@@ -169,8 +237,11 @@ async function record({ github, repo, branch = DEFAULT_BRANCH, activity, receipt
     branch,
     message: `activity: ${activity.event} #${activity.issue}`,
     build: async (read) => {
-      const files = [{ path: logPath, content: appendLine(await read(logPath), activity) }];
-      if (receipt) files.push({ path: receiptFile, content: JSON.stringify(receipt, null, 2) + '\n' });
+      const existing = await read(logPath);
+      // A new month's file continues the chain of the month before.
+      const prev = lastHash(existing) || (existing ? null : lastHash(await read(previousActivityPath(activity.ts))));
+      const files = [{ path: logPath, content: appendLine(existing, chainRecord(activity, prev)) }];
+      if (receipt) files.push({ path: receiptFile, content: receiptText(receipt) });
       return files;
     },
   });
@@ -211,6 +282,8 @@ async function main({ github, context, core }) {
     const fields = parseJsonObject(env.RECEIPT, 'receipt');
     const receipt = fields ? buildReceipt({ issue: env.ISSUE, runUrl: env.RUN_URL, createdAt: now, fields }) : null;
     const sha = await record({ github, repo, branch: env.BRANCH || DEFAULT_BRANCH, activity, receipt, runId: env.RUN_ID });
+    // The exact bytes written to factory-data, so a later step can attest the receipt file (build/T4-WORKFLOW-CHANGES.md).
+    if (receipt && env.RECEIPT_FILE) fs.writeFileSync(env.RECEIPT_FILE, receiptText(receipt));
     core.setOutput('commit', sha);
     core.info(`Recorded ${activity.event} for #${activity.issue}${receipt ? ' with a receipt' : ''} in commit ${sha}`);
   } catch (e) {
@@ -223,7 +296,13 @@ module.exports = {
   parseDetail,
   activityPath,
   appendLine,
+  GENESIS,
+  canonicalJson,
+  chainHash,
+  chainRecord,
+  lastHash,
   receiptPath,
+  receiptText,
   buildReceipt,
   writeData,
   record,

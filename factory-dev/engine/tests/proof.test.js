@@ -150,3 +150,20 @@ test('proofBlock lists criterion -> tests -> outcome from outputs.tests, using t
   assert.strictEqual(proof.criteriaOf({ status: 'success', outputs }) [0].passed, false);
   assert.ok(!proof.proofBlock({ result: RESULT }).includes('Criteria and the tests'));
 });
+
+test('controlsLine lists the control ids of the receipt and says nothing without them', () => {
+  assert.strictEqual(proof.controlsLine([{ id: 'SOC2-CC8.1' }, { id: 'ISO27001-A.8.32' }, 'ITIL4-change-enablement']), 'Controls: SOC2-CC8.1, ISO27001-A.8.32, ITIL4-change-enablement (evidence in the receipt)');
+  assert.strictEqual(proof.controlsLine([]), '');
+  assert.strictEqual(proof.controlsLine(undefined), '');
+  assert.strictEqual(proof.controlsLine([{ id: 'bad id <x>' }, { name: 'no id' }]), ''); // only plain ids reach a PR body
+});
+
+test('proofBlock adds a Controls line only when the receipt has controls; appendProofLine keeps one per key', () => {
+  assert.ok(!proof.proofBlock({ result: RESULT, receipt: 'receipts/1/2.json' }).includes('Controls:'));
+  const block = proof.proofBlock({ result: RESULT, receipt: 'receipts/1/2.json', controls: [{ id: 'SOC2-CC8.1' }] });
+  assert.match(block, /\n- Controls: SOC2-CC8\.1 \(evidence in the receipt\)\n<!-- \/factory:proof -->$/);
+  const once = proof.appendProofLine(proof.withProof('Intro\n', proof.proofBlock({ result: RESULT })), 'controls', proof.controlsLine(['SOC2-CC8.1']));
+  const twice = proof.appendProofLine(once, 'controls', proof.controlsLine(['SOC2-CC8.1', 'ISO27001-A.8.15']));
+  assert.strictEqual((twice.match(/Controls:/g) || []).length, 1);
+  assert.match(proof.extractProof(twice), /Controls: SOC2-CC8\.1, ISO27001-A\.8\.15/);
+});

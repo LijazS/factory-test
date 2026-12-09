@@ -93,7 +93,7 @@ class EvidenceTests(unittest.TestCase):
         name, manifest = ev.run(self.env, now=NOW)
         self.assertEqual(name, "evidence-2026-12-01-2026-12-31.zip")
         paths = [f["path"] for f in manifest["files"]]
-        self.assertEqual(paths, ["activity/2026-12.jsonl", "findings/index.json", "pentest/index.json", "receipts/5/100.json", "releases/shop/v1.json", "reports/2026-W50.json"])
+        self.assertEqual(paths, ["AUDITOR.md", "activity/2026-12.jsonl", "controls/index.json", "findings/index.json", "pentest/index.json", "receipts/5/100.json", "releases/shop/v1.json", "reports/2026-W50.json"])
         with zipfile.ZipFile(os.path.join(self.out, name)) as zf:
             self.assertEqual(zf.namelist()[0], "manifest.json")
             lines = zf.read("activity/2026-12.jsonl").decode().splitlines()
@@ -122,8 +122,53 @@ class EvidenceTests(unittest.TestCase):
     def test_missing_data_branch_gives_an_empty_export_with_a_warning(self):
         env = dict(self.env, DATA_DIR=os.path.join(self.tmp.name, "nope"))
         _, manifest = ev.run(env, now=NOW)
-        self.assertEqual(manifest["files"], [])
+        self.assertEqual([f["path"] for f in manifest["files"]], ["AUDITOR.md", "controls/index.json"])
         self.assertTrue(any("factory-data branch does not exist" in w for w in manifest["warnings"]))
+
+    def receipt_with_controls(self):
+        controls = [
+            {"id": "SOC2-CC8.1", "framework": "SOC 2 Trust Services Criteria", "ref": "CC8.1", "title": "Change management", "why": "A PR.", "evidence": ["pr", "head_sha"]},
+            {"id": "ISO27001-A.8.15", "framework": "ISO/IEC 27001:2022 Annex A", "ref": "A 8.15", "title": "Logging", "why": "Logged.", "evidence": ["issue", "run_url"]},
+        ]
+        receipt = {"issue": 12, "pr": 9, "head_sha": "abc", "run_url": "https://x/run/1", "created_at": "2026-12-15T10:00:00Z", "controls": controls}
+        write(self.data, "receipts/12/1.json", json.dumps(receipt))
+        write(self.data, "activity/2026-12.jsonl", jline(ts="2026-12-01T00:00:00Z", issue=1, run_url="", event="in-first")
+              + jline(ts="2026-12-15T10:00:00Z", issue=12, run_url="https://x/run/1", event="pr-opened"))
+
+    def test_controls_index_and_pages_list_receipts_and_activity_lines(self):
+        self.receipt_with_controls()
+        name, manifest = ev.run(self.env, now=NOW)
+        with zipfile.ZipFile(os.path.join(self.out, name)) as zf:
+            index = json.loads(zf.read("controls/index.json"))
+            page = zf.read("controls/SOC2-CC8.1.md").decode()
+            self.assertIn("controls/ISO27001-A.8.15.md", zf.namelist())
+            auditor = zf.read("AUDITOR.md").decode()
+        self.assertEqual([c["id"] for c in index["controls"]], ["ISO27001-A.8.15", "SOC2-CC8.1"])
+        cc = index["controls"][1]
+        self.assertEqual(cc["file"], "controls/SOC2-CC8.1.md")
+        self.assertEqual([r["path"] for r in cc["receipts"]], ["receipts/12/1.json"])
+        self.assertEqual(cc["receipts"][0]["values"], {"pr": 9, "head_sha": "abc"})
+        self.assertEqual([(a["file"], a["line"], a["event"]) for a in cc["activity"]], [("activity/2026-12.jsonl", 2, "pr-opened")])
+        self.assertIn("`pr` = `9`", page)
+        self.assertIn("activity/2026-12.jsonl` line 2", page)
+        self.assertIn("2026-12-01 to 2026-12-31", auditor)
+        self.assertIn("2 control(s) with evidence", auditor)
+        self.assertIn("verify_pack.py", auditor)
+        self.assertIn("AUDITOR.md", [f["path"] for f in manifest["files"]])
+
+    def test_receipts_without_controls_are_not_counted_for_any_control(self):
+        _, manifest = ev.run(self.env, now=NOW)  # the receipt in setUp is from before controls
+        with zipfile.ZipFile(os.path.join(self.out, "evidence-2026-12-01-2026-12-31.zip")) as zf:
+            self.assertEqual(json.loads(zf.read("controls/index.json")), {"version": 1, "controls": []})
+
+    def test_pack_with_controls_is_reproducible(self):
+        self.receipt_with_controls()
+        name, _ = ev.run(self.env, now=NOW)
+        with open(os.path.join(self.out, name), "rb") as handle:
+            first = handle.read()
+        ev.run(self.env, now=NOW)
+        with open(os.path.join(self.out, name), "rb") as handle:
+            self.assertEqual(first, handle.read())
 
     def test_authorization_history_has_prs_and_approvers_without_the_author(self):
         env = dict(self.env, GITHUB_TOKEN="t")

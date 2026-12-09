@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import subprocess
@@ -191,7 +192,12 @@ class InputsAndPromptTest(RunnerTestCase):
         paths = runner.prepare_run(manifest(), {"work_item": {"title": "T"}}, folder, self.tmp / "run")
         data = json.loads(paths["input_file"].read_text())
         self.assertEqual(data["stage"], "spec")
-        self.assertEqual(data["bundle"], {"name": "demo", "version": "1.0.0", "runtime": "fake", "model": ""})
+        self.assertEqual({k: data["bundle"][k] for k in ("name", "version", "runtime", "model")},
+                         {"name": "demo", "version": "1.0.0", "runtime": "fake", "model": ""})
+        # what the receipt records about the code that ran (CONTRACTS section 14)
+        self.assertEqual(data["bundle"]["hash"], hashlib.sha256((folder / "bundle.yml").read_bytes()).hexdigest())
+        self.assertEqual(data["bundle"]["prompt_sha256"], hashlib.sha256((folder / "prompt.md").read_bytes()).hexdigest())  # the template, not the rendered prompt
+        self.assertEqual(set(data["bundle"]), {"name", "version", "runtime", "model", "hash", "prompt_sha256", "engine"})
         again = runner.prepare_run(manifest(), {"work_item": {}}, folder, self.tmp / "run2", "opus")
         self.assertEqual(json.loads(again["input_file"].read_text())["bundle"]["model"], "opus")
         prompt = paths["prompt_file"].read_text()

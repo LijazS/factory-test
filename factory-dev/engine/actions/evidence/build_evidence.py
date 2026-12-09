@@ -9,7 +9,9 @@ GITHUB_REPOSITORY (for the authorization history), AUTH_PATH (default security/p
 
 The zip holds, for the range: activity lines, receipts, releases and reports (picked by their own timestamps), the
 findings and pen-test indexes as they are now, the authorization file history (each version, with its PR and
-approvers) and manifest.json (every file with its sha256 and size). The zip is byte-for-byte reproducible.
+approvers), controls/index.json and controls/<control-id>.md (per control: the receipts and activity lines that support
+it), AUDITOR.md (what is inside and how to check it) and manifest.json (every file with its sha256 and size). The zip
+is byte-for-byte reproducible. `verify_pack.py` checks an exported zip offline.
 """
 import hashlib
 import importlib.util
@@ -113,6 +115,126 @@ def build_zip(files, manifest_bytes):
             info.external_attr = 0o644 << 16
             zf.writestr(info, data)
     return buffer.getvalue()
+
+
+# ---------------------------------------------------------------- controls and the auditor's note
+
+AUDITOR = """# Evidence pack {frm} to {to}
+
+This zip is a record of the changes the software factory made in this period, taken from the factory-data branch of
+{repository}. It was exported read-only; nothing in it was edited.
+
+## What is inside
+
+| Path | What it is |
+|---|---|
+| `manifest.json` | Every file in the pack with its sha256 and size. |
+| `controls/index.json` | For each control (SOC 2, ISO/IEC 27001:2022, ITIL 4) the receipts and activity lines that support it. |
+| `controls/<control-id>.md` | The same, one readable page per control. |
+| `receipts/<issue>/<run>.json` | One receipt per change: pull request, commits, checks, model, bundle and prompt versions, cost, and the controls it provides evidence for. |
+| `activity/<year>-<month>.jsonl` | The activity log lines in the period, one JSON object per line, hash-chained. |
+| `releases/`, `reports/` | Releases and weekly reports in the period. |
+| `findings/index.json`, `pentest/index.json` | Vulnerability findings and pen-test indexes as they were at export time. |
+| `authorization/` | History of the pen-test authorization file, with the pull request and approvers of each version. |
+
+This pack has {receipts} receipt(s), {lines} activity line(s) and {controls} control(s) with evidence.
+
+## How a control is claimed
+
+Each receipt lists the controls it provides evidence for and, for each, the receipt fields that prove it. A control is
+listed only when all of those fields have a value. The rules are in `engine/schemas/controls.json` of the factory
+engine; read them there. A receipt made before this feature has no controls and is not counted for any control.
+What a control entry shows is that the change record exists and is complete. Whether a person approved the change
+is shown by the pull request itself (linked in the receipt), not by this pack alone.
+
+## How to check the pack
+
+1. Run `python3 verify_pack.py evidence-<from>-<to>.zip` (the script is in the engine, `actions/evidence/`). It needs only Python 3 and no network. It checks:
+   - the sha256 and size of every file against `manifest.json`;
+   - the activity log hash chain: each line's `hash` is the sha256 of its canonical JSON (keys sorted, no spaces, UTF-8) without `hash`, and `prev` is the `hash` of the line before it;
+   - that every entry in `controls/index.json` points at files, lines and receipt fields that are in the pack.
+2. Exit code 0 means every check passed; anything else prints the list of problems.
+3. The chain proves lines were not changed or removed between the first and last line in the pack. The line before the first one is outside the pack, so the verifier reports its hash as the anchor; compare it with the factory-data branch if you need that link too.
+4. The zip may come with a GitHub build attestation (a signed statement that the factory's workflow produced it). `gh attestation verify <zip> --repo <owner>/<repo>` checks it; the verifier runs this when given `--attestation` and `--repo` and `gh` is installed, and says so when it skips it.
+"""
+
+
+def pick(obj, path):
+    for key in path.split("."):
+        obj = obj.get(key) if isinstance(obj, dict) else None
+    return obj
+
+
+def safe_name(control_id):
+    return re.sub(r"[^A-Za-z0-9._-]", "_", control_id)
+
+
+def short(value, limit=120):
+    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def control_files(files):
+    """The controls/ files and AUDITOR.md facts for a pack. files: {path: bytes}. Returns ({path: bytes}, counts).
+
+    Reads each receipt's own `controls` (made by the record-activity action from schemas/controls.json) and, for each
+    control, lists the receipts and the activity lines of the same issue and run link.
+    """
+    activity = {}  # (issue, run_url) -> [(file, line number, hash)]
+    for path in sorted(files):
+        if path.startswith("activity/") and path.endswith(".jsonl"):
+            for number, line in enumerate(files[path].decode("utf-8", "replace").splitlines(), 1):
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(record, dict):
+                    activity.setdefault((record.get("issue"), record.get("run_url")), []).append(
+                        {"file": path, "line": number, "event": record.get("event"), "hash": record.get("hash")})
+    controls = {}
+    receipts = 0
+    for path in sorted(files):
+        if not re.match(r"^receipts/\d+/\d+\.json$", path):
+            continue
+        receipts += 1
+        try:
+            receipt = json.loads(files[path])
+        except ValueError:
+            continue
+        for entry in (receipt.get("controls") or []) if isinstance(receipt, dict) else []:
+            if not isinstance(entry, dict) or not entry.get("id"):
+                continue
+            item = controls.setdefault(entry["id"], {
+                "id": entry["id"], "framework": entry.get("framework"), "ref": entry.get("ref"), "title": entry.get("title"),
+                "why": entry.get("why"), "file": f"controls/{safe_name(entry['id'])}.md", "receipts": [], "activity": []})
+            evidence = [e for e in entry.get("evidence") or [] if isinstance(e, str)]
+            item["receipts"].append({"path": path, "issue": receipt.get("issue"), "pr": receipt.get("pr"), "evidence": evidence,
+                                     "values": {e: pick(receipt, e) for e in evidence}})
+            for line in activity.get((receipt.get("issue"), receipt.get("run_url")), []):
+                if line not in item["activity"]:
+                    item["activity"].append(line)
+    ordered = [controls[k] for k in sorted(controls)]
+    out = {"controls/index.json": (json.dumps({"version": 1, "controls": ordered}, indent=2, ensure_ascii=False) + "\n").encode("utf-8")}
+    for item in ordered:
+        out[item["file"]] = control_page(item).encode("utf-8")
+    lines = sum(len(v.decode("utf-8", "replace").splitlines()) for p, v in files.items() if p.startswith("activity/") and p.endswith(".jsonl"))
+    return out, {"receipts": receipts, "lines": lines, "controls": len(ordered)}
+
+
+def control_page(item):
+    rows = [f"# {item['id']}: {item['title'] or ''}", "", f"Framework: {item['framework']}. Reference: {item['ref']}.", "",
+            f"Why these receipts count: {item['why']}", "", f"Receipts in the pack: {len(item['receipts'])}.", "",
+            "| Receipt | Pull request | Evidence fields (value) |", "|---|---|---|"]
+    for r in item["receipts"]:
+        fields = "; ".join(f"`{e}` = `{short(r['values'][e], 60)}`".replace("|", "/") for e in r["evidence"])
+        rows.append(f"| `{r['path']}` | {r['pr'] if r['pr'] is not None else ''} | {fields} |")
+    rows += ["", "Activity log lines of the same runs:", ""]
+    rows += [f"- `{a['file']}` line {a['line']} ({a['event']})" for a in item["activity"]] or ["- none in the pack"]
+    return "\n".join(rows) + "\n"
+
+
+def auditor_note(manifest_head, counts):
+    return AUDITOR.format(frm=manifest_head["from"], to=manifest_head["to"], repository=manifest_head["repository"] or "the factory repository", **counts).encode("utf-8")
 
 
 # ---------------------------------------------------------------- the factory-data checkout
@@ -243,6 +365,10 @@ def run(env, now=None, api_factory=None):
             warnings.append(f"The pen-test authorization history could not be read ({type(exc).__name__}).")
     else:
         warnings.append("No token: the pen-test authorization history was not read.")
+
+    extra, counts = control_files(files)
+    files.update(extra)
+    files["AUDITOR.md"] = auditor_note({"from": start.strftime("%Y-%m-%d"), "to": (end - timedelta(days=1)).strftime("%Y-%m-%d"), "repository": repository}, counts)
 
     manifest = build_manifest(files, start, end, repository, now.strftime("%Y-%m-%dT%H:%M:%SZ"), warnings)
     manifest_bytes = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")

@@ -44,8 +44,15 @@ function countChecks(result) {
 // The path of the receipt on the factory-data branch (CONTRACTS.md section 14).
 const receiptPath = (issue, runId) => `receipts/${issue}/${runId}.json`;
 
-// result: parsed result.json. runUrl, receipt (path), receiptUrl: optional. Returns the whole block, markers included.
-function proofBlock({ result, runUrl, receipt, receiptUrl }) {
+// "Controls: SOC2-CC8.1, ISO27001-A.8.32" from the receipt's `controls` ([{id}] or ids). '' when there are none, so
+// nothing is claimed that the receipt does not carry.
+function controlsLine(controls) {
+  const ids = (Array.isArray(controls) ? controls : []).map((c) => (c && typeof c === 'object' ? c.id : c)).filter((id) => typeof id === 'string' && /^[A-Za-z0-9._-]+$/.test(id));
+  return ids.length ? `Controls: ${ids.join(', ')} (evidence in the receipt)` : '';
+}
+
+// result: parsed result.json. runUrl, receipt (path), receiptUrl, controls (from the receipt): optional. Returns the whole block, markers included.
+function proofBlock({ result, runUrl, receipt, receiptUrl, controls }) {
   const checks = checksOf(result);
   const passed = checks.filter((c) => c.passed).length;
   const lines = [START, '## Proof', ''];
@@ -60,6 +67,8 @@ function proofBlock({ result, runUrl, receipt, receiptUrl }) {
   }
   if (runUrl) lines.push(`- Run: [workflow run](${runUrl})`);
   if (receipt) lines.push(`- Receipt: ${receiptUrl ? `[${receipt}](${receiptUrl})` : `\`${receipt}\``} (branch factory-data)`);
+  const controlsText = controlsLine(controls);
+  if (controlsText) lines.push(`- ${controlsText}`);
   lines.push(END);
   return lines.join('\n');
 }
@@ -115,4 +124,4 @@ async function appendToPr({ github, owner, repo, pull_number, key, line }) {
   return false;
 }
 
-module.exports = { START, END, clean, checksOf, criteriaOf, countChecks, receiptPath, proofBlock, withProof, appendProofLine, extractProof, appendToPr };
+module.exports = { START, END, clean, controlsLine, checksOf, criteriaOf, countChecks, receiptPath, proofBlock, withProof, appendProofLine, extractProof, appendToPr };

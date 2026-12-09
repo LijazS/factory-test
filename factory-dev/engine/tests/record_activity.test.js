@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('fs');
 const path = require('path');
 const a = require(path.join(__dirname, '..', 'actions', 'record-activity', 'record_activity.js'));
 
@@ -58,7 +59,7 @@ test('receiptPath and buildReceipt', () => {
     fields: { repo: 'o/r', pr: 9, bundle: 'dev', bundle_version: '1.0.0', runtime: 'claude-code', model: 'm', cost_usd: 0.42, duration_s: 61, input_tokens: 1200, output_tokens: 300, cache_read_tokens: 9000, turns: 14,
       checks: [{ name: 'repo_commands', passed: true, detail: 'long text' }, { name: 'slop_guard', passed: 'yes' }, 'junk'], parent_sha: 'p', head_sha: 'h', extra: 'dropped' },
   });
-  assert.deepStrictEqual(Object.keys(receipt), ['issue', 'repo', 'pr', 'bundle', 'bundle_version', 'runtime', 'model', 'cost_usd', 'duration_s', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'turns', 'checks', 'parent_sha', 'head_sha', 'run_url', 'created_at']);
+  assert.deepStrictEqual(Object.keys(receipt), ['issue', 'repo', 'pr', 'bundle', 'bundle_version', 'runtime', 'model', 'cost_usd', 'duration_s', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'turns', 'checks', 'parent_sha', 'head_sha', 'run_url', 'created_at', 'versions', 'spec_approval', 'controls']);
   assert.deepStrictEqual(receipt.checks, [{ name: 'repo_commands', passed: true }, { name: 'slop_guard', passed: false }]);
   assert.strictEqual(receipt.cost_usd, 0.42);
   assert.strictEqual(receipt.turns, 14);
@@ -68,6 +69,81 @@ test('receiptPath and buildReceipt', () => {
   assert.strictEqual(empty.cost_usd, null);
   assert.strictEqual(empty.turns, null);
   assert.deepStrictEqual(empty.checks, []);
+  assert.deepStrictEqual(empty.versions, { engine: null, bundle: { name: null, version: null, hash: null }, prompt_sha256: null, model: null, adapter: null });
+  assert.strictEqual(empty.spec_approval, null);
+  assert.deepStrictEqual(empty.controls.map((c) => c.id), []); // no PR, no checks, no run link: nothing is claimed
+});
+
+test('buildReceipt records versions: from versions, else from the flat fields', () => {
+  const flat = a.buildReceipt({ issue: 1, runUrl: 'u', createdAt: TS, fields: { bundle: 'dev', bundle_version: '1.2.0', runtime: 'claude-code', model: 'm1' } });
+  assert.deepStrictEqual(flat.versions, { engine: null, bundle: { name: 'dev', version: '1.2.0', hash: null }, prompt_sha256: null, model: 'm1', adapter: 'claude-code' });
+  const full = a.buildReceipt({ issue: 1, runUrl: 'u', createdAt: TS, fields: { bundle: 'dev', versions: { engine: 'v1.0.0', bundle: { name: 'dev', version: '1.2.0', hash: 'h'.repeat(64) }, prompt_sha256: 'p'.repeat(64), model: 'm2', adapter: 'claude-code', junk: 1 } } });
+  assert.strictEqual(full.versions.engine, 'v1.0.0');
+  assert.strictEqual(full.versions.bundle.hash, 'h'.repeat(64));
+  assert.strictEqual(full.versions.prompt_sha256, 'p'.repeat(64));
+  assert.strictEqual(full.versions.model, 'm2');
+  assert.deepStrictEqual(Object.keys(full.versions), ['engine', 'bundle', 'prompt_sha256', 'model', 'adapter']);
+});
+
+test('buildReceipt claims controls only from what happened, each with evidence fields that are filled', () => {
+  const ids = (r) => r.controls.map((c) => c.id);
+  const base = { repo: 'o/r', pr: 9, parent_sha: 'p', head_sha: 'h', checks: [{ name: 'tests', passed: true }] };
+  const r = a.buildReceipt({ issue: 12, runUrl: 'https://x/run/1', createdAt: TS, fields: base });
+  assert.deepStrictEqual(ids(r), ['SOC2-CC8.1', 'ISO27001-A.8.32', 'ITIL4-change-enablement', 'ISO27001-A.8.29', 'ISO27001-A.8.15']);
+  for (const c of r.controls) {
+    assert.ok(c.evidence.length > 0);
+    for (const field of c.evidence) assert.ok(!require(path.join(__dirname, '..', 'actions', 'record-activity', 'controls.js')).isEmpty(require(path.join(__dirname, '..', 'actions', 'record-activity', 'controls.js')).pick(r, field)), field);
+  }
+  assert.ok(!ids(r).includes('ISO27001-A.8.25'));
+  const approved = a.buildReceipt({ issue: 12, runUrl: 'https://x/run/1', createdAt: TS, fields: { ...base, spec_approval: { pr: 4, approvers: ['alice'] } } });
+  assert.ok(ids(approved).includes('ISO27001-A.8.25'));
+  assert.deepStrictEqual(approved.spec_approval, { pr: 4, approvers: ['alice'] });
+  const noApprover = a.buildReceipt({ issue: 12, runUrl: 'https://x/run/1', createdAt: TS, fields: { ...base, spec_approval: { pr: 4, approvers: [] } } });
+  assert.ok(!ids(noApprover).includes('ISO27001-A.8.25'));
+  const noChecks = a.buildReceipt({ issue: 12, runUrl: 'https://x/run/1', createdAt: TS, fields: { ...base, checks: [] } });
+  assert.ok(!ids(noChecks).includes('ISO27001-A.8.29'));
+  const noPr = a.buildReceipt({ issue: 12, runUrl: 'https://x/run/1', createdAt: TS, fields: { ...base, pr: null } });
+  assert.deepStrictEqual(ids(noPr), ['ISO27001-A.8.29', 'ISO27001-A.8.15']);
+  const noRun = a.buildReceipt({ issue: 12, runUrl: '', createdAt: TS, fields: base });
+  assert.ok(!ids(noRun).includes('ISO27001-A.8.15'));
+  assert.ok(!ids(noRun).includes('ITIL4-change-enablement'));
+});
+
+test('controlsFor uses the rules it is given', () => {
+  const { controlsFor } = require(path.join(__dirname, '..', 'actions', 'record-activity', 'controls.js'));
+  const rules = { controls: [{ id: 'X-1', framework: 'F', ref: '1', title: 'T', why: 'w', requires: ['a.b', 'n'] }] };
+  assert.deepStrictEqual(controlsFor({ a: { b: 'x' }, n: 0 }, rules).map((c) => c.evidence), [['a.b', 'n']]); // 0 counts as present
+  assert.deepStrictEqual(controlsFor({ a: { b: '' }, n: 0 }, rules), []);
+  assert.deepStrictEqual(controlsFor({}, { controls: [{ id: 'Y', requires: [] }] }), []); // a rule with no evidence never applies
+});
+
+// ---- hash chain ----
+
+test('chainRecord links to the previous hash and hashes the canonical JSON', () => {
+  const first = a.chainRecord(activity(), null);
+  assert.strictEqual(first.prev, a.GENESIS);
+  assert.deepStrictEqual(Object.keys(first).slice(-2), ['prev', 'hash']);
+  const { hash, ...rest } = first;
+  assert.strictEqual(hash, a.chainHash(rest));
+  const second = a.chainRecord(activity({ event: 'next' }), hash);
+  assert.strictEqual(second.prev, hash);
+  assert.notStrictEqual(second.hash, hash);
+  assert.strictEqual(a.canonicalJson({ b: 1, a: { d: [{ z: 1, y: 2 }], c: 'é' } }), '{"a":{"c":"é","d":[{"y":2,"z":1}]},"b":1}');
+  assert.strictEqual(a.lastHash('{"x":1}\n' + JSON.stringify(first) + '\n'), hash);
+  assert.strictEqual(a.lastHash('{"x":1}\n'), null); // a line from before the chain
+  assert.strictEqual(a.lastHash(null), null);
+});
+
+test('the shared fixture chain verifies here (verify_pack.py checks the same file)', () => {
+  const lines = fs.readFileSync(path.join(__dirname, 'fixtures', 'chain.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  assert.ok(lines.length >= 3);
+  let prev = a.GENESIS;
+  for (const line of lines) {
+    const { hash, ...rest } = line;
+    assert.strictEqual(line.prev, prev);
+    assert.strictEqual(hash, a.chainHash(rest));
+    prev = hash;
+  }
 });
 
 // ---- Git data API against an in-memory repository ----
@@ -173,14 +249,14 @@ test('first write creates the orphan branch with the log line and the receipt', 
   assert.deepStrictEqual(git.commits[sha].parents, []);
   assert.ok(git.calls.includes('createTree:orphan'));
   assert.ok(git.calls.includes('createRef'));
-  assert.strictEqual(git.fileAt('activity/2026-12.jsonl'), JSON.stringify(activity()) + '\n');
+  assert.strictEqual(git.fileAt('activity/2026-12.jsonl'), JSON.stringify(a.chainRecord(activity(), null)) + '\n');
   assert.strictEqual(JSON.parse(git.fileAt('receipts/12/555.json')).pr, 9);
 });
 
 test('later writes append, keep other files and never force', async () => {
   const git = fakeGit({ head: 'seed', files: { 'activity/2026-12.jsonl': '{"old":1}\n', 'activity/2026-11.jsonl': '{"nov":1}\n' } });
   const sha = await a.record({ github: git.github, repo: REPO, activity: activity({ event: 'second' }), receipt: null, runId: '1' });
-  assert.strictEqual(git.fileAt('activity/2026-12.jsonl'), '{"old":1}\n' + JSON.stringify(activity({ event: 'second' })) + '\n');
+  assert.strictEqual(git.fileAt('activity/2026-12.jsonl'), '{"old":1}\n' + JSON.stringify(a.chainRecord(activity({ event: 'second' }), null)) + '\n'); // after a line without a hash the chain starts again
   assert.strictEqual(git.fileAt('activity/2026-11.jsonl'), '{"nov":1}\n');
   assert.strictEqual(git.fileAt('receipts/12/1.json'), null);
   assert.strictEqual(git.commits[sha].parents.length, 1);
@@ -282,4 +358,33 @@ test('main without a receipt writes only the log, and bad input fails before any
     assert.match(failures[0], pattern);
     assert.strictEqual(fresh.refs['heads/factory-data'], undefined);
   }
+});
+
+test('writes continue the chain, also from the month before', async () => {
+  const one = a.chainRecord(activity({ event: 'one' }), null);
+  const git = fakeGit({ head: 'seed', files: { 'activity/2026-12.jsonl': JSON.stringify(one) + '\n' } });
+  await a.record({ github: git.github, repo: REPO, activity: activity({ event: 'two' }), receipt: null, runId: '1' });
+  const lines = git.fileAt('activity/2026-12.jsonl').trim().split('\n').map((l) => JSON.parse(l));
+  assert.strictEqual(lines[1].prev, one.hash);
+  const nov = fakeGit({ head: 'seed', files: { 'activity/2026-11.jsonl': JSON.stringify(one) + '\n' } });
+  await a.record({ github: nov.github, repo: REPO, activity: activity({ event: 'first of month' }), receipt: null, runId: '1' });
+  assert.strictEqual(JSON.parse(nov.fileAt('activity/2026-12.jsonl')).prev, one.hash);
+});
+
+test('main writes the receipt bytes to RECEIPT_FILE for attestation, and the controls come from the fields', async () => {
+  const os = require('os');
+  const git = fakeGit();
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rcpt-')), 'receipt.json');
+  const saved = { ...process.env };
+  Object.assign(process.env, { ISSUE: '12', EVENT: 'pr-opened', RUN_ID: '555', RUN_URL: 'https://x/run/555', RECEIPT_FILE: file,
+    RECEIPT: JSON.stringify({ repo: 'o/r', pr: 9, parent_sha: 'p', head_sha: 'h', checks: [{ name: 'tests', passed: true }] }) });
+  const outputs = {};
+  try {
+    await a.main({ github: git.github, context: { repo: REPO }, core: { setOutput: (k, v) => { outputs[k] = v; }, info() {}, setFailed(m) { throw new Error(m); } } });
+  } finally {
+    for (const k of ['ISSUE', 'EVENT', 'RUN_ID', 'RUN_URL', 'RECEIPT_FILE', 'RECEIPT']) { if (k in saved) process.env[k] = saved[k]; else delete process.env[k]; }
+  }
+  assert.ok(outputs.commit);
+  assert.strictEqual(fs.readFileSync(file, 'utf8'), git.fileAt('receipts/12/555.json')); // same bytes as on factory-data
+  assert.ok(JSON.parse(fs.readFileSync(file, 'utf8')).controls.some((c) => c.id === 'SOC2-CC8.1'));
 });

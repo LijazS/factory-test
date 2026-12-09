@@ -219,6 +219,22 @@ def repo_map(workspace):
     return text + "\n"
 
 
+def version_facts(bundle_dir, prompt_template):
+    """What the receipt records about the code that ran (CONTRACTS section 14): sha256 of bundle.yml, sha256 of the
+    bundle's prompt template as shipped (not the rendered prompt, which holds run paths), and the engine VERSION
+    (the file `package.py` writes at the engine root; None in a source checkout)."""
+    try:
+        bundle_hash = hashlib.sha256((Path(bundle_dir) / "bundle.yml").read_bytes()).hexdigest()
+    except OSError:
+        bundle_hash = None
+    try:
+        engine = (ENGINE_DEFAULT / "VERSION").read_text(encoding="utf-8").strip() or None
+    except OSError:
+        engine = None
+    prompt = hashlib.sha256(prompt_template.encode("utf-8")).hexdigest() if prompt_template else None
+    return {"hash": bundle_hash, "prompt_sha256": prompt, "engine": engine}
+
+
 def prepare_run(manifest, input_obj, bundle_dir, run_dir, model="", workspace=None):
     """Create a fresh run dir with input.json, rendered prompt.md and out/. Return the paths.
 
@@ -241,6 +257,7 @@ def prepare_run(manifest, input_obj, bundle_dir, run_dir, model="", workspace=No
             template = template_path.read_text(encoding="utf-8")
         except OSError as exc:
             raise FactoryError(f"Cannot read prompt {manifest['prompt']}: {exc}")
+    full_input["bundle"].update(version_facts(bundle_dir, template))
     if workspace and "{{repo_map}}" in template:
         (run_dir / "repo-map.md").write_text(repo_map(workspace), encoding="utf-8")
         full_input["repo_map"] = str(run_dir / "repo-map.md")

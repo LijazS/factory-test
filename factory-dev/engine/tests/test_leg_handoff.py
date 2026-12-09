@@ -346,6 +346,15 @@ class InspectTests(unittest.TestCase):
         self.assertEqual((out["slug"], out["spec_dir"], out["parent_sha"], out["bundle_name"]), ("coupons", "specs/0001-coupons", SHA, "dev"))
         self.assertEqual(json.loads(Path(out["result_path"]).read_text())["status"], "success")
 
+    def test_bundle_versions_pass_only_when_well_formed(self):
+        good = {"name": "dev", "hash": "a" * 64, "prompt_sha256": "b" * 64, "engine": "v1.2.0"}
+        self.write(leg={"bundle": good})
+        out = self.inspect()
+        self.assertEqual((out["bundle_hash"], out["bundle_prompt_sha256"], out["bundle_engine"]), ("a" * 64, "b" * 64, "v1.2.0"))
+        self.write(leg={"bundle": {"name": "dev", "hash": "A" * 64, "prompt_sha256": "x; curl evil", "engine": None}})
+        out = self.inspect()
+        self.assertEqual((out["bundle_hash"], out["bundle_prompt_sha256"], out["bundle_engine"]), ("", "", ""))
+
     def test_leg_for_another_index_is_refused(self):
         self.write(leg={"index": 3})
         self.assertEqual(self.inspect()["state"], "missing")
