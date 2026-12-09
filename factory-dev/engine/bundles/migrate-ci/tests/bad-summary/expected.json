@@ -1,0 +1,10 @@
+{
+  "status": "needs_human",
+  "checks_failed": [
+    "result_summary"
+  ],
+  "checks_passed": [
+    "yaml_valid",
+    "report_complete"
+  ]
+}

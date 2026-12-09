@@ -1,0 +1,65 @@
+# migrate-ci: GitLab CI to GitHub Actions. The deterministic converter (engine/migrate) runs first; the agent only resolves what it left open.
+name: migrate-ci
+version: 1.0.0
+stage: build
+description: >-
+  Migrates a repo's .gitlab-ci.yml to GitHub Actions. The deterministic converter has already written the workflows,
+  migration-report.json and MIGRATION.md; the agent resolves the approximated and unmapped items it can settle from the repo
+  (scripts, Makefiles, docs), records a resolution or a clear open question for every other one, and never rewrites jobs
+  that were fully mapped. Checks cover YAML validity, report completeness, inline secrets, permissions, action pinning and actionlint.
+
+runtime:
+  agent: claude-code
+  model_role: worker
+  max_turns: 40
+  timeout_minutes: 30
+
+prompt: prompt.md                 # {{migration}}, {{manual_baseline_minutes}}, {{work_item}}, {{repo}}
+
+agents: []
+skills: []
+
+inputs:
+  required: [migration]           # {report_path, summary, source_files, generated, open_items}; built by runtime/local.py or the workflow
+  optional: [work_item, config, repo, manual_baseline_minutes]
+
+outputs:
+  produces: [outputs, questions]  # outputs.slug, outputs.pr_body, outputs.mapping_summary, outputs.manual_baseline_minutes
+
+permissions:
+  repos: target
+  can_edit:
+    deny_paths:                   # workflows are the point of this bundle, so .github/workflows is NOT denied here
+      - ".gitlab-ci.yml"
+      - "migration-report.json"
+      - "**/.env*"
+      - "**/*.pem"
+      - "**/*.key"
+  max_files_changed: 30
+  max_lines_changed: 3000
+
+tools:
+  shell: allowlist                # read-only commands plus the prefixes below
+  shell_allow:
+    - "git ls-files"
+  network: model-only
+
+checks:
+  - yaml_valid
+  - report_complete
+  - no_inline_secrets
+  - env_no_shell_refs
+  - permissions_present
+  - actions_pinned
+  - actionlint
+  - mapped_unchanged
+  - result_summary
+
+tests:
+  - tests/good
+  - tests/needs-human
+  - tests/bad-rewrites-mapped-job
+  - tests/bad-inline-secret
+  - tests/bad-unpinned-action
+  - tests/bad-no-resolutions
+  - tests/bad-summary

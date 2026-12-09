@@ -1,0 +1,25 @@
+deploy-prod:
+  stage: deploy
+  script:
+    - ./deploy.sh production
+  environment:
+    name: production
+    url: https://shop.example.com
+  when: manual
+  resource_group: production
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: manual
+
+deploy-review:
+  stage: deploy
+  script:
+    - ./deploy.sh review
+  variables:
+    DEPLOY_TOKEN: abcdef0123456789
+  environment:
+    name: review/$CI_COMMIT_REF_SLUG
+  only:
+    - merge_requests
+  except:
+    - main

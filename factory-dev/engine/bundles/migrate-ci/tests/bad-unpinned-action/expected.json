@@ -1,0 +1,10 @@
+{
+  "status": "needs_human",
+  "checks_failed": [
+    "actions_pinned"
+  ],
+  "checks_passed": [
+    "yaml_valid",
+    "no_inline_secrets"
+  ]
+}

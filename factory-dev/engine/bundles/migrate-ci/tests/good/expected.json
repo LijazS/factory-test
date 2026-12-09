@@ -1,0 +1,14 @@
+{
+  "status": "success",
+  "checks_passed": [
+    "yaml_valid",
+    "report_complete",
+    "no_inline_secrets",
+    "env_no_shell_refs",
+    "permissions_present",
+    "actions_pinned",
+    "actionlint",
+    "mapped_unchanged",
+    "result_summary"
+  ]
+}

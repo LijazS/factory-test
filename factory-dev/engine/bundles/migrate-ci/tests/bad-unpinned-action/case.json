@@ -1,0 +1,8 @@
+{
+  "resolve": "all",
+  "mutate": {
+    "path": ".github/workflows/ci.yml",
+    "old": "      - name: Script\n        run: |\n          ./deploy.sh",
+    "new": "      - uses: some/action@v1\n      - name: Script\n        run: |\n          ./deploy.sh"
+  }
+}

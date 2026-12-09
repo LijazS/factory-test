@@ -1,0 +1,7 @@
+{
+  "status": "needs_human",
+  "summary": "The pipeline needs decisions I cannot take from the repo.",
+  "questions": [
+    "Which runner label replaces the tags?"
+  ]
+}

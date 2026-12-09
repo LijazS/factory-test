@@ -1,0 +1,9 @@
+{
+  "status": "needs_human",
+  "checks_failed": [
+    "no_inline_secrets"
+  ],
+  "checks_passed": [
+    "yaml_valid"
+  ]
+}

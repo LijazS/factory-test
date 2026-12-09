@@ -1,0 +1,33 @@
+stages: [build, test, deploy]
+
+variables:
+  REGION: eu-west-1
+  API_TOKEN: change-me-123
+
+build:
+  stage: build
+  image: node:20
+  script:
+    - npm ci
+    - npm run build
+  artifacts:
+    paths: [dist/]
+    expire_in: 1 week
+
+test:
+  stage: test
+  image: node:20
+  script:
+    - npm test
+  retry: 2
+  needs: [build]
+
+deploy:
+  stage: deploy
+  image: node:20
+  script:
+    - ./deploy.sh --token $API_TOKEN --region $REGION
+  environment: production
+  when: manual
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
