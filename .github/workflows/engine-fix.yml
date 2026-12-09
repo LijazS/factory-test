@@ -3,7 +3,7 @@
 # Claude Code. A bug runs once per repo of the work item's app (a matrix); a vulnerability only in the repo of its
 # finding. Each leg opens one code pull request per repo that has the bug, links them as siblings and moves the item
 # to code-review (gate 2). Mode revise re-runs the bundle on an open factory/ pull request (the factory repo only).
-# Writing to a repo other than this one needs the client's GitHub App (ADR-030, ADR-031, CONTRACTS.md section 10 and 11).
+# Writing to a repo other than this one needs a client identity, FACTORY_IDENTITY client-app or client-token (ADR-030, ADR-040, ADR-031, CONTRACTS.md section 10 and 11).
 # Each leg is two jobs (finding N1): `agent` runs agent-written code with no write token and uploads only a patch and a result;
 # `publish` runs on a fresh runner, validates that artifact and opens the pull request (CONTRACTS.md section 11).
 name: engine-fix
@@ -44,10 +44,13 @@ on:
         description: Optional. Claude subscription token from `claude setup-token`, used instead of ANTHROPIC_API_KEY (personal testing)
         required: false
       FACTORY_APP_ID:
-        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        description: Id of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
         required: false
       FACTORY_APP_PRIVATE_KEY:
-        description: Private key of the factory GitHub App
+        description: Private key of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_CLIENT_TOKEN:
+        description: A token the client owns (for example a service account's fine-grained token). Used only when the variable FACTORY_IDENTITY is client-token.
         required: false
       JIRA_BASE_URL:
         description: Jira base URL, https only (optional; set-status comments stage changes on the Jira issue)
@@ -308,7 +311,7 @@ jobs:
       contents: read
       issues: write
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -336,17 +339,16 @@ jobs:
           repositories: ${{ steps.scope.outputs.repositories }}
           permission-issues: write
 
-      - name: Pick the token
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the identity
         id: token
-        env:
-          APP_TOKEN: ${{ steps.app-token.outputs.token }}
-          FALLBACK_TOKEN: ${{ github.token }}
-          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
-        run: |
-          echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
-          # Comments and issues the factory wrote are trusted only from this login (set-status isFactoryBot).
-          [ -n "$APP_SLUG" ] && echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
-          true
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.app-token.outputs.token }}
+          app-slug: ${{ steps.app-token.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
 
       - name: Set status
         uses: ./factory-dev/engine/actions/set-status
@@ -374,16 +376,18 @@ jobs:
       matrix:
         target: ${{ fromJSON(needs.resolve.outputs.foreign) }}
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_CLIENT_IDENTITY: ${{ (vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '') || (vars.FACTORY_IDENTITY == 'client-token' && secrets.FACTORY_CLIENT_TOKEN != '') }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
     steps:
-      # Without the App, or for another account, nothing is fetched; the agent leg stops with the reason.
+      # Without a client identity (FACTORY_IDENTITY client-app or client-token), or for another account, nothing is fetched; the agent leg stops with the reason.
+      # There is no engine checkout in this job, so it reads the token directly instead of through the identity action; it only reads.
       - name: Work out whether to fetch
         id: scope
         env:
           TARGET: ${{ matrix.target.name }}
         run: |
           owner="${TARGET%%/*}"
-          if [ "$HAS_APP" = "true" ] && [ "${owner,,}" = "${GITHUB_REPOSITORY_OWNER,,}" ]; then
+          if [ "$HAS_CLIENT_IDENTITY" = "true" ] && [ "${owner,,}" = "${GITHUB_REPOSITORY_OWNER,,}" ]; then
             {
               echo "fetch=true"
               echo "repository=${TARGET#*/}"
@@ -392,9 +396,9 @@ jobs:
             echo "fetch=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Create a read-only App token for this repo
+      - name: Create a read-only App token for this repo (client-app only)
         id: app-token
-        if: steps.scope.outputs.fetch == 'true'
+        if: steps.scope.outputs.fetch == 'true' && env.HAS_APP == 'true'
         uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
@@ -408,7 +412,8 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ matrix.target.name }}
-          token: ${{ steps.app-token.outputs.token }}
+          # client-app: the read-only App token above. client-token: the client's own token.
+          token: ${{ steps.app-token.outputs.token || secrets.FACTORY_CLIENT_TOKEN }}
           path: target
           persist-credentials: false
 
@@ -442,7 +447,9 @@ jobs:
       matrix:
         target: ${{ fromJSON(needs.resolve.outputs.targets) }}
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      # Only the mode: this job runs agent-written code, so it does not even test whether a client secret is set. The publish job's
+      # identity step fails with a clear message when the secret is missing.
+      HAS_CLIENT_IDENTITY: ${{ vars.FACTORY_IDENTITY == 'client-app' || vars.FACTORY_IDENTITY == 'client-token' }}
     # Leg 0 keeps the shared group (intake and spec use it too); the other legs need their own so they do not queue behind it.
     concurrency:
       group: factory-item-${{ needs.resolve.outputs.issue }}${{ matrix.target.index != 0 && format('-{0}', matrix.target.index) || '' }}
@@ -526,7 +533,7 @@ jobs:
             const path = require('path');
             const repo = context.repo;
             const fullName = `${repo.owner}/${repo.repo}`;
-            const { ISSUE_NUMBER, MODE, CONFIG_JSON, REVIEW_COMMENTS, PR_NUMBER, APP_NAME, STOP, MULTI, IS_CURRENT, HAS_APP, KIND, FINDING } = process.env;
+            const { ISSUE_NUMBER, MODE, CONFIG_JSON, REVIEW_COMMENTS, PR_NUMBER, APP_NAME, STOP, MULTI, IS_CURRENT, HAS_CLIENT_IDENTITY, KIND, FINDING } = process.env;
             const number = Number(ISSUE_NUMBER);
             const config = JSON.parse(CONFIG_JSON);
             const { index, ...target } = JSON.parse(process.env.TARGET_JSON);
@@ -543,11 +550,11 @@ jobs:
 
             // ADR-030: without the App only the repository this workflow runs in can be written.
             if (!same(target.name, fullName)) {
-              if (HAS_APP !== 'true') {
-                return stop(`GitHub App not installed. ${target.name} is not the factory repo (${fullName}), and writing to another repo needs the factory GitHub App (secrets FACTORY_APP_ID and FACTORY_APP_PRIVATE_KEY).`);
+              if (HAS_CLIENT_IDENTITY !== 'true') {
+                return stop(`No client identity. ${target.name} is not the factory repo (${fullName}), and writing to another repo needs a client identity: set the FACTORY_IDENTITY variable to client-app (secrets FACTORY_APP_ID and FACTORY_APP_PRIVATE_KEY) or client-token (secret FACTORY_CLIENT_TOKEN). Or keep the factory in the app repo.`);
               }
               if (!same(target.name.split('/')[0], repo.owner)) {
-                return stop(`${target.name} belongs to a different account than the factory repo (${fullName}); the App token covers one account.`);
+                return stop(`${target.name} belongs to a different account than the factory repo (${fullName}); a client identity covers one account.`);
               }
             }
 
@@ -765,7 +772,7 @@ jobs:
       matrix:
         target: ${{ fromJSON(needs.resolve.outputs.targets) }}
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
     steps:
       # The token scope: this repo (status comments) plus the repo this leg works in. ref: what to check the target out at.
       - name: Work out the target and the token scope
@@ -830,18 +837,17 @@ jobs:
           permission-pull-requests: write
           permission-issues: write
 
-      # The App token when there is one, else GITHUB_TOKEN (the factory repo only).
-      - name: Pick the token
+      # A leg in another repo of the app needs a client identity (the resolve job already stops those runs without one).
+      - name: Pick the identity
         id: token
-        env:
-          APP_TOKEN: ${{ steps.app-token.outputs.token }}
-          FALLBACK_TOKEN: ${{ github.token }}
-          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
-        run: |
-          echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
-          # Comments and issues the factory wrote are trusted only from this login (set-status isFactoryBot).
-          [ -n "$APP_SLUG" ] && echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
-          true
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.app-token.outputs.token }}
+          app-slug: ${{ steps.app-token.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+          needs: ${{ steps.scope.outputs.current == 'false' && 'cross-repo' || '' }}
 
       - name: Download the agent output
         id: download
@@ -1129,7 +1135,7 @@ jobs:
       pull-requests: write
       issues: write
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
     steps:
       - name: Work out the token scope
         id: scope
@@ -1151,22 +1157,22 @@ jobs:
           permission-pull-requests: write
           permission-issues: write
 
-      - name: Pick the token
-        id: token
-        env:
-          APP_TOKEN: ${{ steps.app-token.outputs.token }}
-          FALLBACK_TOKEN: ${{ github.token }}
-          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
-        run: |
-          echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
-          # Comments and issues the factory wrote are trusted only from this login (set-status isFactoryBot).
-          [ -n "$APP_SLUG" ] && echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
-          true
-
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.resolve.outputs.base }}
           persist-credentials: false
+
+      # Siblings in another repo of the app need a client identity.
+      - name: Pick the identity
+        id: token
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.app-token.outputs.token }}
+          app-slug: ${{ steps.app-token.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+          needs: ${{ needs.resolve.outputs.foreign != '[]' && 'cross-repo' || '' }}
 
       # No leg file at all (every leg had no slices) is fine: the download finds nothing.
       - name: Download the leg results

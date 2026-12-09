@@ -203,13 +203,13 @@ async function recheck({ github, context, core, env = process.env }) {
   core.setOutput('count', String(items.length));
 }
 
-// env: PLAN_DIR, TOKEN_IS_APP ('true' when the token is from the App). Token: contents write (tag) or actions write (dispatch) on the release repo.
+// env: PLAN_DIR, CLIENT_IDENTITY ('true' when FACTORY_IDENTITY is client-app or client-token). Token: contents write (tag) or actions write (dispatch) on the release repo.
 async function perform({ github, context, core, env = process.env }) {
   const plan = readJson(path.join(env.PLAN_DIR, 'plan.json'));
   const { target, version, app } = plan;
   const factoryRepo = `${context.repo.owner}/${context.repo.repo}`;
-  if (target.repo !== factoryRepo && env.TOKEN_IS_APP !== 'true') {
-    throw new Error(`GitHub App not installed. Releasing ${target.repo} needs the factory GitHub App (secrets FACTORY_APP_ID and FACTORY_APP_PRIVATE_KEY).`);
+  if (target.repo !== factoryRepo && env.CLIENT_IDENTITY !== 'true') {
+    throw new Error(`No client identity. Releasing ${target.repo} needs one: set the FACTORY_IDENTITY variable to client-app or client-token.`);
   }
   const repo = ownerRepo(target.repo);
   const ref = target.ref || (await github.rest.repos.get(repo)).data.default_branch;

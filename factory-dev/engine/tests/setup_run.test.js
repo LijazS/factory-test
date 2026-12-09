@@ -82,7 +82,7 @@ function fake(state = {}) {
   return { github, writes, state: s };
 }
 
-const ENV = { HAS_FACTORY_APP_ID: 'true', HAS_FACTORY_APP_PRIVATE_KEY: 'true', HAS_ANTHROPIC_API_KEY: 'true' };
+const ENV = { HAS_ANTHROPIC_API_KEY: 'true' };
 const item = (report, id) => report.items.find((i) => i.id === id);
 const go = (f, env = {}) => setup.run({ github: f.github, repo: REPO, env: { ...ENV, ...env }, now: '2026-12-07T00:00:00Z' });
 
@@ -97,7 +97,8 @@ test('check mode changes nothing and reports every missing piece', async () => {
   assert.strictEqual(item(r, 'ruleset').status, 'missing');
   assert.strictEqual(item(r, 'codeowners').status, 'missing');
   assert.strictEqual(item(r, 'factory-yml').status, 'missing');
-  assert.strictEqual(item(r, 'secret-FACTORY_APP_ID').status, 'ok');
+  assert.strictEqual(item(r, 'secret-FACTORY_APP_ID'), undefined, 'the App secrets are optional now');
+  assert.strictEqual(item(r, 'secret-model').status, 'ok');
   assert.strictEqual(r.done, false);
 });
 

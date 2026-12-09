@@ -16,10 +16,10 @@ const MODES = ['apply', 'check'];
 
 const status = (e) => (e && e.status) || 0;
 const item = (id, title, st, detail = '', fix = '', url = '') => ({ id, title, status: st, detail, fix, ...(url ? { url } : {}) });
-// ADR-038: the App has `pages: write` but never `administration`. Pages uses a short-lived App token (PAGES_TOKEN, minted in its own
+// ADR-038, ADR-040: the identity never has `administration`. Pages uses the identity's own token (PAGES_TOKEN; the App one has `pages: write`, minted in its own
 // workflow step); only the ruleset needs the optional admin token.
-const NEEDS_PAGES = 'Needs the Pages permission on the factory App: an org owner approves the new permissions in the App settings (see the release notes), then run setup again, or do it by hand';
-const NEEDS_ADMIN = 'Needs a token with repository administration, which the App never has. Add the optional secret FACTORY_SETUP_TOKEN (a fine-grained token with Administration write on this repo) and run setup again, or do it by hand';
+const NEEDS_PAGES = 'This identity may lack the Pages permission (the built-in token might not be allowed to manage Pages, to verify; a client identity with the Pages permission is): set FACTORY_IDENTITY to client-app or client-token and run setup again, or do it by hand';
+const NEEDS_ADMIN = 'Needs a token with repository administration, which neither the built-in token nor the factory App has. Add the optional secret FACTORY_SETUP_TOKEN (a fine-grained token with Administration write on this repo) and run setup again, or do it by hand';
 
 // ---------- steps ----------
 
@@ -188,7 +188,7 @@ async function stepFactoryYml({ github, read, repo, mode, configPath, engineRef,
     ...repo, path: configPath, branch: SETUP_BRANCH, message: `Add a draft ${configPath}`, content: Buffer.from(content, 'utf8').toString('base64'), ...(sha ? { sha } : {}),
   });
   const body = [
-    `Draft \`${configPath}\` written by factory-setup. Detected from the repos the App can see:`,
+    `Draft \`${configPath}\` written by factory-setup. Detected from the repos the identity can see:`,
     '',
     ...repos.map((r) => `- \`${r.name}\`: ${r.stack.stack || 'stack not detected'}${r.stack.test ? `, test \`${r.stack.test}\`` : ', no test command found'}`),
     '',

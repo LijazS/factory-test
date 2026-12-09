@@ -25,10 +25,13 @@ on:
         default: factory-intake.yml
     secrets:
       FACTORY_APP_ID:
-        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        description: Id of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
         required: false
       FACTORY_APP_PRIVATE_KEY:
-        description: Private key of the factory GitHub App
+        description: Private key of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_CLIENT_TOKEN:
+        description: A token the client owns (for example a service account's fine-grained token). Used only when the variable FACTORY_IDENTITY is client-token.
         required: false
 
 jobs:
@@ -59,7 +62,7 @@ jobs:
       semgrep_config: ${{ steps.plan.outputs.semgrep_config }}
       bundle: ${{ steps.plan.outputs.bundle }}
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_CLIENT_IDENTITY: ${{ (vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '') || (vars.FACTORY_IDENTITY == 'client-token' && secrets.FACTORY_CLIENT_TOKEN != '') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -100,10 +103,10 @@ jobs:
                   seen.add(name)
                   owner, short = name.split("/", 1)
                   repos.append({"name": name, "owner": owner, "short": short, "app": a["name"]})
-          if os.environ["HAS_APP"] != "true":
+          if os.environ["HAS_CLIENT_IDENTITY"] != "true":
               skipped = [r["name"] for r in repos if r["name"] != factory]
               if skipped:
-                  print("::notice::GitHub App not installed: only the factory repo is scanned, skipping " + ", ".join(skipped))
+                  print("::notice::No client identity: only the factory repo is scanned (set FACTORY_IDENTITY to client-app or client-token for the others), skipping " + ", ".join(skipped))
               repos = [r for r in repos if r["name"] == factory]
           if not repos:
               print("::notice::No repos to scan.")
@@ -150,7 +153,7 @@ jobs:
       group: factory-scan-${{ matrix.target.name }}
       cancel-in-progress: false
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
       SCANNERS: ${{ needs.resolve.outputs.scanners }}
       TARGET: ${{ matrix.target.name }}
     steps:
@@ -170,13 +173,6 @@ jobs:
           repositories: ${{ matrix.target.short }}
           permission-contents: read
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (read-app)
-        if: steps.read-app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.read-app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
-
       - name: Create the write token
         id: write-app
         if: env.HAS_APP == 'true'
@@ -193,13 +189,6 @@ jobs:
       # ADR-038: the alert import is the only step that needs the alert read permissions. The scanners and the target checkout
       # never see this token. If the org owner has not approved the new permissions yet the step fails softly and alerts are skipped.
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (write-app)
-        if: steps.write-app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.write-app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
-
       - name: Create the alerts token
         id: alerts-app
         if: env.HAS_APP == 'true'
@@ -213,37 +202,49 @@ jobs:
           permission-security-events: read
           permission-vulnerability-alerts: read
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (alerts-app)
-        if: steps.alerts-app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.alerts-app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
-
-      - name: Pick the tokens
-        id: token
-        env:
-          READ_APP: ${{ steps.read-app.outputs.token }}
-          WRITE_APP: ${{ steps.write-app.outputs.token }}
-          ALERTS_APP: ${{ steps.alerts-app.outputs.token }}
-          FALLBACK: ${{ github.token }}
-        run: |
-          {
-            echo "read=${READ_APP:-$FALLBACK}"
-            echo "alerts=${ALERTS_APP:-${READ_APP:-$FALLBACK}}"
-            echo "write=${WRITE_APP:-$FALLBACK}"
-          } >> "$GITHUB_OUTPUT"
-
       # The factory repo: engine code, factory.yml and the bundle runner workspace.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the read identity
+        id: id-read
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.read-app.outputs.token }}
+          app-slug: ${{ steps.read-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+          needs: ${{ matrix.target.name != github.repository && 'cross-repo' || '' }}
+
+      # Alerts: the narrower App token when it could be made, else the read token. With the built-in token, code-scanning alerts work (security-events: read) and Dependabot alerts are skipped by import_alerts.py.
+      - name: Pick the alerts identity
+        id: id-alerts
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.alerts-app.outputs.token || steps.read-app.outputs.token }}
+          app-slug: ${{ steps.alerts-app.outputs.app-slug || steps.read-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+
+      - name: Pick the write identity
+        id: id-write
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.write-app.outputs.token }}
+          app-slug: ${{ steps.write-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+
       - name: Check out the repo to scan
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ matrix.target.name }}
-          token: ${{ steps.token.outputs.read }}
+          token: ${{ steps.id-read.outputs.token }}
           path: targets/${{ matrix.target.name }}
           persist-credentials: false
 
@@ -271,7 +272,7 @@ jobs:
       # Open Dependabot and code-scanning alerts; a token without access skips that source.
       - name: Import alerts
         env:
-          GH_TOKEN: ${{ steps.token.outputs.alerts }}
+          GH_TOKEN: ${{ steps.id-alerts.outputs.token }}
         run: python3 factory-dev/engine/bundles/vuln-scan/import_alerts.py "$TARGET" "$RUNNER_TEMP/scan/sarif/alerts.json"
 
       - name: Build bundle input
@@ -322,7 +323,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           INTAKE_WORKFLOW: ${{ inputs.intake_workflow }}
         with:
-          github-token: ${{ steps.token.outputs.write }}
+          github-token: ${{ steps.id-write.outputs.token }}
           script: |
             const path = require('path');
             process.env.SCAN_JSON = path.join(path.dirname(process.env.RESULT_PATH), 'scan.json');

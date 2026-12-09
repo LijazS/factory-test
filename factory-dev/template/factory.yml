@@ -7,6 +7,14 @@ version: 1
 engine:
   ref: v1                          # follow minor updates of engine v1
 
+# Who the workflows write as (ADR-040). The default needs nothing here: it is the workflow's built-in token, and the factory
+# lives in the app repo. To use your own identity instead, set the repository variable FACTORY_IDENTITY (Settings, Secrets and
+# variables, Actions, Variables; the same place as FACTORY_STOP):
+#   github-token  (default, also when unset)  the built-in token
+#   client-app    your own GitHub App: secrets FACTORY_APP_ID and FACTORY_APP_PRIVATE_KEY (the block below names them)
+#   client-token  a token you own, such as a service account's fine-grained token: secret FACTORY_CLIENT_TOKEN
+# You need client-app or client-token for other repos than this one, for engine upgrades by workflow, and for Dependabot alerts.
+# The github_app block is read only in client-app mode.
 github_app:
   app_id_secret: FACTORY_APP_ID
   private_key_secret: FACTORY_APP_PRIVATE_KEY

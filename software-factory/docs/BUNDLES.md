@@ -99,7 +99,8 @@ When `factory.yml` says `bundles.build: { use: core/dev@1 }`:
 | 8 | `sec-fix` | fix | worker | hosted / self-hosted | PoC test fails after patch |
 | 9 | `release` | release | worker | hosted | Release notes + deploy trigger |
 | 10 | `report` | report | worker | hosted | Metrics JSON + summary |
-| + | `migrate` (optional) | build | worker | hosted | CI migrated, pipeline green |
+| + | `migrate` (optional) | build | worker | hosted | CI migrated, pipeline green (superseded by `migrate-ci`, 2.17) |
+| 16 | `migrate-ci` | build | worker | local (a person's checkout) | GitLab CI migrated to Actions: workflows, mapping report, open questions |
 | 11 | `review` | build, fix | reviewer (other vendor) | hosted | Review comments + pass/block on every factory PR |
 | 12 | `merge` | build, fix | none (deterministic) | hosted | Auto-pass decision + merge, recorded in the receipt |
 | 13 | `qa` | verify | planner | hosted (no app-repo write) | Draft hidden tests as a PR on the holdout repo |
@@ -330,6 +331,10 @@ Packages the existing GitLab CI / CodePipeline → GitHub Actions migration harn
 
 ---
 
+(`migrate` above is the original idea. The built lane is `migrate-ci`, section 2.17.)
+
+---
+
 ### 2.12 `review`
 
 **Purpose:** a second opinion from a **different model vendor** before any person looks. Runs on every factory PR after `slop-guard`. Reads the spec and diff; posts comments; blocks on serious findings. A company rule can require its vendor to differ from the writer's (ARCHITECTURE §19.6). Its verdict is part of the receipt.
@@ -349,6 +354,24 @@ Packages the existing GitLab CI / CodePipeline → GitHub Actions migration harn
 ### 2.16 `onboard`
 
 **Purpose:** decide whether a new application is ready for the line. Runs tests and coverage, detects flaky tests, runs scanners, scans for **live secrets** (which block the start), checks that staging deploys and rolls back via Argo CD, and asks `qa` for starter hidden tests. Output: `factory-data/onboarding/<app>.json`, shown in the Add application wizard.
+
+---
+
+### 2.17 `migrate-ci`
+
+**Purpose:** move a GitLab CI pipeline to GitHub Actions and show exactly what was and was not translated. First lane of the trust-first plan (PLAN-ROUND4 T3).
+
+| | |
+|---|---|
+| Trigger | A person runs `python3 <engine>/runtime/local.py migrate-ci --repo . [--with-agent]` in their own checkout (workflow files change without a client identity, ADR-040). CI mode needs a client identity and is not built yet |
+| Inputs | `.gitlab-ci.yml` plus `include: local:` files; optional golden-template mapping file; optional `bundles.migrate-ci.manual_baseline_minutes` |
+| Does | 1) A deterministic converter (`engine/migrate/`, no model) writes the workflow, `migration-report.json` and `MIGRATION.md`; every construct is `mapped`, `approximated` or `unmapped` (an open question). 2) The agent resolves only the open items it can settle from the repo and records a resolution or a clear question for each; it may not rewrite fully mapped jobs |
+| Outputs | `.github/workflows/ci.yml`, `MIGRATION.md`, `migration-report.json`, `migration-resolutions.json`; PR body with the mapped/approximated/unmapped counts and a link to `MIGRATION.md`; `manual_baseline_minutes` passed through for receipts |
+| Checks | YAML parses, every source job is in the report, no inline secrets, top-level `permissions`, actions pinned or flagged, `actionlint` when installed, fully mapped jobs unchanged, PR body counts |
+| Guardrails | Never commits or pushes (a person does); secret values are never copied (`${{ secrets.NAME }}` placeholder plus a question); denied paths `.gitlab-ci.yml`, `migration-report.json`, `.env`, keys; `.github/workflows` is allowed because workflows are the output |
+| Done when | Checks pass and every approximated or unmapped item has a resolution or a question for the person |
+
+Details, the full mapping table and the golden-template format: `factory-dev/engine/bundles/migrate-ci/README.md`.
 
 ---
 

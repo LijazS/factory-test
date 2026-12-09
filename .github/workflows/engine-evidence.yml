@@ -20,7 +20,10 @@ on:
         description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN.
         required: false
       FACTORY_APP_PRIVATE_KEY:
-        description: Private key of the factory GitHub App
+        description: Private key of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_CLIENT_TOKEN:
+        description: A token the client owns (for example a service account's fine-grained token). Used only when the variable FACTORY_IDENTITY is client-token.
         required: false
 
 jobs:
@@ -45,7 +48,7 @@ jobs:
       contents: read
       pull-requests: read
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
     steps:
       - name: Work out the token scope
         id: scope
@@ -63,29 +66,26 @@ jobs:
           permission-contents: read
           permission-pull-requests: read
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (read-app)
-        if: steps.read-app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.read-app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
-
-      - name: Pick the token
-        id: token
-        env:
-          READ_APP: ${{ steps.read-app.outputs.token }}
-          FALLBACK: ${{ github.token }}
-        run: echo "read=${READ_APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
-
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the identity
+        id: token
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.read-app.outputs.token }}
+          app-slug: ${{ steps.read-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
 
       # The data branch is missing until the first activity is recorded; the script then exports what it can and says so.
       - name: Find the data branch
         id: data
         env:
-          GH_READ_TOKEN: ${{ steps.token.outputs.read }}
+          GH_READ_TOKEN: ${{ steps.token.outputs.token }}
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_READ_TOKEN" \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/branches/factory-data")
@@ -97,7 +97,7 @@ jobs:
         with:
           ref: factory-data
           path: data
-          token: ${{ steps.token.outputs.read }}
+          token: ${{ steps.token.outputs.token }}
           persist-credentials: false
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -113,7 +113,7 @@ jobs:
           TO: ${{ inputs.to }}
           DATA_DIR: data
           OUT_DIR: ${{ runner.temp }}/evidence
-          GITHUB_TOKEN: ${{ steps.token.outputs.read }}
+          GITHUB_TOKEN: ${{ steps.token.outputs.token }}
         run: python3 factory-dev/engine/actions/evidence/build_evidence.py
 
       - name: Upload the evidence

@@ -106,8 +106,8 @@ function renderComment({ stage, message, meta, runUrl, updated, needsHuman }) {
   return lines.join('\n');
 }
 
-// Who wrote the factory's own comments and issues: the App's bot login when FACTORY_BOT_LOGIN is set (workflows set it to
-// `<app-slug>[bot]` after minting the App token), else github-actions[bot] (the GITHUB_TOKEN fallback). Any other bot
+// Who wrote the factory's own comments and issues: the login in FACTORY_BOT_LOGIN, which the identity action exports (the App's
+// `<app-slug>[bot]`, or the client token's own user), else github-actions[bot] (the built-in token). Any other bot
 // or App is not trusted, so it cannot forge status meta or finding meta.
 function factoryBotLogin(env = process.env) {
   return (env && env.FACTORY_BOT_LOGIN) || 'github-actions[bot]';

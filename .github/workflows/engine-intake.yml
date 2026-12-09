@@ -27,7 +27,10 @@ on:
         description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN.
         required: false
       FACTORY_APP_PRIVATE_KEY:
-        description: Private key of the factory GitHub App
+        description: Private key of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_CLIENT_TOKEN:
+        description: A token the client owns (for example a service account's fine-grained token). Used only when the variable FACTORY_IDENTITY is client-token.
         required: false
       JIRA_BASE_URL:
         description: Jira base URL, https only (optional; set-status comments stage changes on the Jira issue)
@@ -62,7 +65,7 @@ jobs:
       issues: write
       actions: write
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
     concurrency:
       group: factory-item-${{ inputs.issue_number }}
       cancel-in-progress: false
@@ -83,22 +86,20 @@ jobs:
           permission-issues: write
           permission-actions: write
 
-      # The App token when there is one, else GITHUB_TOKEN.
-      - name: Pick the token
-        id: token
-        env:
-          APP_TOKEN: ${{ steps.app-token.outputs.token }}
-          FALLBACK_TOKEN: ${{ github.token }}
-          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
-        run: |
-          echo "token=${APP_TOKEN:-$FALLBACK_TOKEN}" >> "$GITHUB_OUTPUT"
-          # Comments and issues the factory wrote are trusted only from this login (set-status isFactoryBot).
-          [ -n "$APP_SLUG" ] && echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
-          true
-
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the identity
+        id: token
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.app-token.outputs.token }}
+          app-slug: ${{ steps.app-token.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
 
       # Copy the engine out of the workspace while it is still the default branch. Everything that runs after the
       # bundle (the bundle runner, intake_filter.js, set-status) loads engine code from this copy, never from the

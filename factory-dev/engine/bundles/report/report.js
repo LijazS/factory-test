@@ -19,16 +19,16 @@ const DAY = 86400000;
 
 // ---------- which repos ----------
 
-// Factory repo plus every app repo. Without the App only the factory repo can be read; the App token is minted for
+// Factory repo plus every app repo. Without a client identity only the factory repo can be read; the App token is minted for
 // the factory repo's owner, so repos of other owners are skipped. Returns {repos: [owner/name], skipped: [{repo, why}]}.
-function planRepos(config, { factory, hasApp }) {
+function planRepos(config, { factory, hasClient }) {
   const owner = factory.split('/')[0];
   const repos = [factory];
   const skipped = [];
   for (const app of (config && config.apps) || []) {
     for (const r of app.repos || []) {
       if (repos.includes(r.name) || skipped.some((s) => s.repo === r.name)) continue;
-      if (!hasApp) skipped.push({ repo: r.name, why: 'GitHub App not installed' });
+      if (!hasClient) skipped.push({ repo: r.name, why: 'no client identity (FACTORY_IDENTITY is github-token)' });
       else if (r.name.split('/')[0] !== owner) skipped.push({ repo: r.name, why: 'not in the factory repo owner' });
       else repos.push(r.name);
     }
@@ -208,11 +208,11 @@ async function postSlack(url, text, core, fetchFn = fetch) {
 // ---------- entry points ----------
 
 // github writes (factory repo); read reads (every repo). deps: {now, fetch}.
-async function run({ github, read, repo, config, hasApp, slackUrl, core, deps = {} }) {
+async function run({ github, read, repo, config, hasClient, slackUrl, core, deps = {} }) {
   const now = deps.now ? Date.parse(deps.now) : Date.now();
   const factory = `${repo.owner}/${repo.repo}`;
   const paused = ((config.policies && config.policies.mode) || 'shadow') === 'paused';
-  const plan = planRepos(config, { factory, hasApp });
+  const plan = planRepos(config, { factory, hasClient });
   for (const s of plan.skipped) core.info(`Report skips ${s.repo}: ${s.why}.`);
 
   const sinceIso = new Date(now - m.WINDOW_DAYS * DAY).toISOString();
@@ -254,7 +254,7 @@ async function main({ github, getOctokit, context, core, deps = {} }) {
     const env = process.env;
     const config = JSON.parse(env.CONFIG_JSON || '{}');
     const read = env.READ_TOKEN && getOctokit ? getOctokit(env.READ_TOKEN) : github;
-    await run({ github, read, repo: context.repo, config, hasApp: env.HAS_APP === 'true', slackUrl: env.SLACK_WEBHOOK || '', core, deps });
+    await run({ github, read, repo: context.repo, config, hasClient: env.HAS_CLIENT_IDENTITY === 'true', slackUrl: env.SLACK_WEBHOOK || '', core, deps });
   } catch (e) {
     core.setFailed(e.message);
   }
@@ -263,7 +263,7 @@ async function main({ github, getOctokit, context, core, deps = {} }) {
 // `node report.js plan`: the resolve step. Writes repos (short names, to scope the read token) to GITHUB_OUTPUT.
 function resolve(env = process.env) {
   const config = JSON.parse(env.CONFIG_JSON || '{}');
-  const plan = planRepos(config, { factory: env.GITHUB_REPOSITORY, hasApp: env.HAS_APP === 'true' });
+  const plan = planRepos(config, { factory: env.GITHUB_REPOSITORY, hasClient: env.HAS_CLIENT_IDENTITY === 'true' });
   for (const s of plan.skipped) console.log(`::notice::Report skips ${s.repo}: ${s.why}.`);
   const line = `repos=${plan.repos.map((r) => r.split('/')[1]).join(',')}`;
   if (env.GITHUB_OUTPUT) fs.appendFileSync(env.GITHUB_OUTPUT, `${line}\n`);

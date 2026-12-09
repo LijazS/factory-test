@@ -27,16 +27,16 @@ test('planLabels: creates only the missing ones, ignoring case', () => {
   assert.strictEqual(p.planLabels(labelsJson, all).create.length, 0);
 });
 
-test('planSecrets: required names, one-of model access, optional ones never block', () => {
+test('planSecrets: one-of model access is required; the identity secrets (App, client token) are optional and never block', () => {
   const none = p.planSecrets({});
   const st = (id) => none.find((i) => i.id === id).status;
-  assert.strictEqual(st('secret-FACTORY_APP_ID'), 'missing');
-  assert.strictEqual(st('secret-FACTORY_APP_PRIVATE_KEY'), 'missing');
+  assert.deepStrictEqual(none.map((i) => i.id), ['secret-model', 'secret-optional']);
   assert.strictEqual(st('secret-model'), 'missing');
   assert.strictEqual(st('secret-optional'), 'ok');
-  assert.ok(none.find((i) => i.id === 'secret-FACTORY_APP_ID').fix.includes('FACTORY_APP_ID'));
+  const unset = none.find((i) => i.id === 'secret-optional').detail;
+  for (const name of ['FACTORY_APP_ID', 'FACTORY_APP_PRIVATE_KEY', 'FACTORY_CLIENT_TOKEN']) assert.ok(unset.includes(name), name);
 
-  const ok = p.planSecrets({ FACTORY_APP_ID: true, FACTORY_APP_PRIVATE_KEY: true, FACTORY_AWS_ROLE_ARN: true, FACTORY_SLACK_WEBHOOK: false });
+  const ok = p.planSecrets({ FACTORY_AWS_ROLE_ARN: true, FACTORY_SLACK_WEBHOOK: false });
   assert.ok(ok.every((i) => i.status === 'ok'));
   assert.match(ok.find((i) => i.id === 'secret-model').detail, /FACTORY_AWS_ROLE_ARN/);
   assert.match(ok.find((i) => i.id === 'secret-optional').detail, /FACTORY_SLACK_WEBHOOK/);

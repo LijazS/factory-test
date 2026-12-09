@@ -155,12 +155,12 @@ function world() {
 }
 
 test('planRepos: the factory repo and app repos; other owners and no-App cases are skipped', () => {
-  assert.deepStrictEqual(r.planRepos(config, { factory: 'acme/factory', hasApp: true }), {
+  assert.deepStrictEqual(r.planRepos(config, { factory: 'acme/factory', hasClient: true }), {
     repos: ['acme/factory', 'acme/web'],
     skipped: [{ repo: 'other/lib', why: 'not in the factory repo owner' }],
   });
-  assert.deepStrictEqual(r.planRepos(config, { factory: 'acme/factory', hasApp: false }).repos, ['acme/factory']);
-  assert.deepStrictEqual(r.planRepos({}, { factory: 'acme/factory', hasApp: true }), { repos: ['acme/factory'], skipped: [] });
+  assert.deepStrictEqual(r.planRepos(config, { factory: 'acme/factory', hasClient: false }).repos, ['acme/factory']);
+  assert.deepStrictEqual(r.planRepos({}, { factory: 'acme/factory', hasClient: true }), { repos: ['acme/factory'], skipped: [] });
 });
 
 test('run: computes the metrics, writes reports/<week>.json, creates and pins the issue, comments, posts to Slack', async () => {
@@ -171,7 +171,7 @@ test('run: computes the metrics, writes reports/<week>.json, creates and pins th
     posted.push({ url, body: JSON.parse(init.body) });
     return { ok: true, status: 200 };
   };
-  const report = await r.run({ github: w.github, read: w.github, repo: REPO, config, hasApp: true, slackUrl: SLACK_URL, core, deps: { now: NOW, fetch } });
+  const report = await r.run({ github: w.github, read: w.github, repo: REPO, config, hasClient: true, slackUrl: SLACK_URL, core, deps: { now: NOW, fetch } });
 
   assert.strictEqual(report.week, '2026-W50');
   assert.strictEqual(report.metrics.rework_rate.numerator, 5); // human commit after the factory's last commit
@@ -204,7 +204,7 @@ test('run: computes the metrics, writes reports/<week>.json, creates and pins th
 test('run twice in the same week: the file and the comment are updated, no second issue', async () => {
   const w = world();
   const core = fakeCore();
-  const args = { github: w.github, read: w.github, repo: REPO, config, hasApp: true, slackUrl: '', core, deps: { now: NOW } };
+  const args = { github: w.github, read: w.github, repo: REPO, config, hasClient: true, slackUrl: '', core, deps: { now: NOW } };
   await r.run(args);
   await r.run(args);
   assert.strictEqual(w.st.created.length, 1);
@@ -222,7 +222,7 @@ test('an issue with the right title written by a person is not the report issue'
 test('paused mode computes and logs but writes nothing', async () => {
   const w = world();
   const writesBefore = w.st.writes;
-  await r.run({ github: w.github, read: w.github, repo: REPO, config: { ...config, policies: { mode: 'paused' } }, hasApp: true, slackUrl: SLACK_URL, core: fakeCore(), deps: { now: NOW, fetch: async () => assert.fail('no Slack in paused mode') } });
+  await r.run({ github: w.github, read: w.github, repo: REPO, config: { ...config, policies: { mode: 'paused' } }, hasClient: true, slackUrl: SLACK_URL, core: fakeCore(), deps: { now: NOW, fetch: async () => assert.fail('no Slack in paused mode') } });
   assert.strictEqual(w.readFile('reports/2026-W50.json'), null);
   assert.strictEqual(w.st.writes, writesBefore);
   assert.strictEqual(w.st.created.length, 0);
@@ -230,7 +230,7 @@ test('paused mode computes and logs but writes nothing', async () => {
 
 test('no factory-data branch yet: the report still runs and creates the branch with the report', async () => {
   const w = fakeGithub({ prs: { 'acme/factory': [] } });
-  const report = await r.run({ github: w.github, read: w.github, repo: REPO, config: {}, hasApp: false, slackUrl: '', core: fakeCore(), deps: { now: NOW } });
+  const report = await r.run({ github: w.github, read: w.github, repo: REPO, config: {}, hasClient: false, slackUrl: '', core: fakeCore(), deps: { now: NOW } });
   assert.strictEqual(report.metrics.cost_per_merged_item.value, null);
   assert.ok(w.readFile('reports/2026-W50.json'));
   assert.strictEqual(w.st.comments.length, 1);

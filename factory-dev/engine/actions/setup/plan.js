@@ -5,8 +5,11 @@
 // Secrets the factory reads. setup checks names only, never values. engine-setup.yml must declare every name here
 // (a test checks it) and passes each one on as HAS_<NAME>.
 const SECRETS = [
-  { name: 'FACTORY_APP_ID', need: 'required', fix: 'Create the factory GitHub App and add its App ID as the repository secret FACTORY_APP_ID (CLIENT-SETUP.md step 2).' },
-  { name: 'FACTORY_APP_PRIVATE_KEY', need: 'required', fix: 'Add the contents of the App .pem file as the repository secret FACTORY_APP_PRIVATE_KEY (CLIENT-SETUP.md step 4).' },
+  // ADR-040: no outside identity. The built-in token is the default; these three are for the client's own identity only
+  // (variable FACTORY_IDENTITY = client-app or client-token).
+  { name: 'FACTORY_APP_ID', need: 'optional', fix: 'Only for FACTORY_IDENTITY client-app: the id of the App the client owns.' },
+  { name: 'FACTORY_APP_PRIVATE_KEY', need: 'optional', fix: 'Only for FACTORY_IDENTITY client-app: the private key of the App the client owns.' },
+  { name: 'FACTORY_CLIENT_TOKEN', need: 'optional', fix: 'Only for FACTORY_IDENTITY client-token: a token the client owns, for example a service account fine-grained token.' },
   { name: 'ANTHROPIC_API_KEY', need: 'model', fix: 'Add ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN (personal testing with a Claude subscription), or FACTORY_AWS_ROLE_ARN for Bedrock over OIDC (CLIENT-SETUP.md step 4).' },
   { name: 'CLAUDE_CODE_OAUTH_TOKEN', need: 'model', fix: '' },
   { name: 'FACTORY_AWS_ROLE_ARN', need: 'model', fix: '' },

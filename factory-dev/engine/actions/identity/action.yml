@@ -1,0 +1,45 @@
+name: Identity
+description: Pick the token a job writes with, by identity mode (ADR-040). github-token is the default; client-app and client-token are the client's own identity. Fails early, with a clear message, when the job needs something the built-in token cannot do.
+
+inputs:
+  mode:
+    description: "github-token (default when empty), client-app or client-token. Pass ${{ vars.FACTORY_IDENTITY }}."
+    default: ""
+  app-token:
+    description: Token from actions/create-github-app-token. Used only in client-app mode.
+    default: ""
+  app-slug:
+    description: App slug from actions/create-github-app-token. Used only in client-app mode.
+    default: ""
+  client-token:
+    description: The client's own token (secret FACTORY_CLIENT_TOKEN). Used only in client-token mode.
+    default: ""
+  fallback-token:
+    description: The workflow's built-in token. Used only in github-token mode.
+    default: ${{ github.token }}
+  needs:
+    description: "Comma list of what the job needs beyond the built-in token: cross-repo, workflow-files, ruleset-bypass, dependabot-alerts, variables-write, pages-write. Empty means nothing extra."
+    default: ""
+
+outputs:
+  token:
+    description: The token to use for the job's writes and reads.
+    value: ${{ steps.pick.outputs.token }}
+  bot-login:
+    description: The login the factory's status comments are trusted from. Also exported as FACTORY_BOT_LOGIN.
+    value: ${{ steps.pick.outputs.bot-login }}
+
+runs:
+  using: composite
+  steps:
+    - name: Pick the identity
+      id: pick
+      shell: bash
+      env:
+        IDENTITY_MODE: ${{ inputs.mode }}
+        IDENTITY_APP_TOKEN: ${{ inputs.app-token }}
+        IDENTITY_APP_SLUG: ${{ inputs.app-slug }}
+        IDENTITY_CLIENT_TOKEN: ${{ inputs.client-token }}
+        IDENTITY_FALLBACK_TOKEN: ${{ inputs.fallback-token }}
+        IDENTITY_NEEDS: ${{ inputs.needs }}
+      run: node "$GITHUB_ACTION_PATH/identity.js"

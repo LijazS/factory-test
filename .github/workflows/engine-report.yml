@@ -13,10 +13,13 @@ on:
         default: factory.yml
     secrets:
       FACTORY_APP_ID:
-        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        description: Id of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
         required: false
       FACTORY_APP_PRIVATE_KEY:
-        description: Private key of the factory GitHub App
+        description: Private key of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_CLIENT_TOKEN:
+        description: A token the client owns (for example a service account's fine-grained token). Used only when the variable FACTORY_IDENTITY is client-token.
         required: false
       FACTORY_SLACK_WEBHOOK:
         description: Slack incoming webhook for the weekly summary (optional)
@@ -48,7 +51,8 @@ jobs:
       group: factory-report
       cancel-in-progress: false
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
+      HAS_CLIENT_IDENTITY: ${{ (vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '') || (vars.FACTORY_IDENTITY == 'client-token' && secrets.FACTORY_CLIENT_TOKEN != '') }}
     steps:
       # Checkout comes first because the local actions below live in the checked-out tree.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -85,13 +89,6 @@ jobs:
           permission-pull-requests: read
           permission-issues: read
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (read-app)
-        if: steps.read-app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.read-app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
-
       - name: Create the write token
         id: write-app
         if: env.HAS_APP == 'true'
@@ -106,33 +103,35 @@ jobs:
 
       # The App tokens when there are any, else GITHUB_TOKEN.
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (write-app)
-        if: steps.write-app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.write-app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the read identity
+        id: id-read
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.read-app.outputs.token }}
+          app-slug: ${{ steps.read-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
 
-      - name: Pick the tokens
-        id: token
-        env:
-          READ_APP: ${{ steps.read-app.outputs.token }}
-          WRITE_APP: ${{ steps.write-app.outputs.token }}
-          FALLBACK: ${{ github.token }}
-        run: |
-          {
-            echo "read=${READ_APP:-$FALLBACK}"
-            echo "write=${WRITE_APP:-$FALLBACK}"
-          } >> "$GITHUB_OUTPUT"
+      - name: Pick the write identity
+        id: id-write
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.write-app.outputs.token }}
+          app-slug: ${{ steps.write-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
 
       - name: Build and post the report
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
-          READ_TOKEN: ${{ steps.token.outputs.read }}
+          READ_TOKEN: ${{ steps.id-read.outputs.token }}
           SLACK_WEBHOOK: ${{ secrets.FACTORY_SLACK_WEBHOOK }}
         with:
-          github-token: ${{ steps.token.outputs.write }}
+          github-token: ${{ steps.id-write.outputs.token }}
           script: |
             const path = require('path');
             const report = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/bundles/report/report.js'));

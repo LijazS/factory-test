@@ -25,7 +25,10 @@ on:
         description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN.
         required: false
       FACTORY_APP_PRIVATE_KEY:
-        description: Private key of the factory GitHub App
+        description: Private key of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_CLIENT_TOKEN:
+        description: A token the client owns (for example a service account's fine-grained token). Used only when the variable FACTORY_IDENTITY is client-token.
         required: false
       JIRA_BASE_URL:
         description: Base URL of the Jira site, https only (optional; enables comments back to Jira)
@@ -63,7 +66,7 @@ jobs:
       group: factory-jira       # one at a time, so a repeated dispatch for the same key finds the first issue
       cancel-in-progress: false
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
     steps:
       - name: Work out the token scope
         id: scope
@@ -81,23 +84,20 @@ jobs:
           permission-issues: write
           permission-actions: write
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (app-token)
-        if: steps.app-token.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
-
-      - name: Pick the token
-        id: token
-        env:
-          APP: ${{ steps.app-token.outputs.token }}
-          FALLBACK: ${{ github.token }}
-        run: echo "value=${APP:-$FALLBACK}" >> "$GITHUB_OUTPUT"
-
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the identity
+        id: token
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.app-token.outputs.token }}
+          app-slug: ${{ steps.app-token.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
 
       - name: Load config
         id: config
@@ -115,7 +115,7 @@ jobs:
           JIRA_USER: ${{ secrets.JIRA_USER }}
           JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
         with:
-          github-token: ${{ steps.token.outputs.value }}
+          github-token: ${{ steps.token.outputs.token }}
           script: |
             const path = require('path');
             const jira = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/jira/jira.js'));

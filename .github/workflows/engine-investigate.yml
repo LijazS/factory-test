@@ -32,10 +32,13 @@ on:
         description: Optional. Claude subscription token from `claude setup-token`, used instead of ANTHROPIC_API_KEY (personal testing)
         required: false
       FACTORY_APP_ID:
-        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        description: Id of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
         required: false
       FACTORY_APP_PRIVATE_KEY:
-        description: Private key of the factory GitHub App
+        description: Private key of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_CLIENT_TOKEN:
+        description: A token the client owns (for example a service account's fine-grained token). Used only when the variable FACTORY_IDENTITY is client-token.
         required: false
 
 jobs:
@@ -70,7 +73,7 @@ jobs:
       group: factory-investigate-${{ inputs.issue_number }}
       cancel-in-progress: false
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -124,12 +127,16 @@ jobs:
           permission-actions: read
           permission-issues: read
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (read-app)
-        if: steps.read-app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.read-app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the read identity
+        id: id-read
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.read-app.outputs.token }}
+          app-slug: ${{ steps.read-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
 
       - name: Build bundle input
         id: input
@@ -138,7 +145,7 @@ jobs:
           ISSUE_NUMBER: ${{ inputs.issue_number }}
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
         with:
-          github-token: ${{ steps.read-app.outputs.token || github.token }}
+          github-token: ${{ steps.id-read.outputs.token }}
           script: |
             const fs = require('fs');
             const path = require('path');
@@ -280,7 +287,7 @@ jobs:
       group: factory-investigate-${{ inputs.issue_number }}-publish
       cancel-in-progress: false
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -341,12 +348,16 @@ jobs:
           permission-issues: write
           permission-contents: write
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (write-app)
-        if: steps.write-app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.write-app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the write identity
+        id: id-write
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.write-app.outputs.token }}
+          app-slug: ${{ steps.write-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
 
       - name: Post the analysis
         id: comment
@@ -356,7 +367,7 @@ jobs:
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
           ISSUE_NUMBER: ${{ inputs.issue_number }}
         with:
-          github-token: ${{ steps.write-app.outputs.token || github.token }}
+          github-token: ${{ steps.id-write.outputs.token }}
           script: |
             const fs = require('fs');
             const path = require('path');
@@ -381,6 +392,6 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           REPO: ${{ github.repository }}
         with:
-          github-token: ${{ steps.write-app.outputs.token || github.token }}
+          github-token: ${{ steps.id-write.outputs.token }}
           script: |
             await require(process.env.RUNNER_TEMP + '/engine/actions/record-activity/record_activity.js').main({ github, context, core });

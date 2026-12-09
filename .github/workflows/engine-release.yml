@@ -22,10 +22,13 @@ on:
         default: factory.yml
     secrets:
       FACTORY_APP_ID:
-        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        description: Id of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
         required: false
       FACTORY_APP_PRIVATE_KEY:
-        description: Private key of the factory GitHub App
+        description: Private key of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_CLIENT_TOKEN:
+        description: A token the client owns (for example a service account's fine-grained token). Used only when the variable FACTORY_IDENTITY is client-token.
         required: false
 
 jobs:
@@ -55,7 +58,7 @@ jobs:
       environment: ${{ steps.collect.outputs.environment }}
       version: ${{ steps.collect.outputs.version }}
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
       PLAN_DIR: ${{ github.workspace }}/release-plan
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -74,12 +77,16 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-issues: read
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (app)
-        if: steps.app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the identity
+        id: id-read
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.app.outputs.token }}
+          app-slug: ${{ steps.app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
 
       - name: Load config
         id: config
@@ -95,7 +102,7 @@ jobs:
           ISSUES: ${{ inputs.issues }}
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
         with:
-          github-token: ${{ steps.app.outputs.token || github.token }}
+          github-token: ${{ steps.id-read.outputs.token }}
           script: |
             const path = require('path');
             const release = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/release/release.js'));
@@ -146,7 +153,7 @@ jobs:
       group: factory-release-${{ inputs.app }}
       cancel-in-progress: false
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
       PLAN_DIR: ${{ github.workspace }}/release-plan
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -185,13 +192,6 @@ jobs:
           permission-issues: write
           permission-actions: write
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (factory-app)
-        if: steps.factory-app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.factory-app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
-
       - name: Get the release token
         id: release-app
         if: env.HAS_APP == 'true'
@@ -204,17 +204,33 @@ jobs:
           permission-contents: ${{ steps.plan.outputs.method == 'tag' && 'write' || 'read' }}
           permission-actions: ${{ steps.plan.outputs.method == 'dispatch' && 'write' || 'read' }}
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (release-app)
-        if: steps.release-app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.release-app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the factory identity
+        id: id-factory
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.factory-app.outputs.token }}
+          app-slug: ${{ steps.factory-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+
+      # Releasing another repo of the app needs a client identity.
+      - name: Pick the release identity
+        id: id-release
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.release-app.outputs.token }}
+          app-slug: ${{ steps.release-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+          needs: ${{ format('{0}/{1}', steps.plan.outputs.owner, steps.plan.outputs.name) != github.repository && 'cross-repo' || '' }}
 
       - name: Check the items are still ready
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
-          github-token: ${{ steps.factory-app.outputs.token || github.token }}
+          github-token: ${{ steps.id-factory.outputs.token }}
           script: |
             const path = require('path');
             const release = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/release/release.js'));
@@ -224,9 +240,9 @@ jobs:
         id: perform
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
-          TOKEN_IS_APP: ${{ steps.release-app.outputs.token != '' }}
+          CLIENT_IDENTITY: ${{ vars.FACTORY_IDENTITY == 'client-app' || vars.FACTORY_IDENTITY == 'client-token' }}
         with:
-          github-token: ${{ steps.release-app.outputs.token || github.token }}
+          github-token: ${{ steps.id-release.outputs.token }}
           script: |
             const path = require('path');
             const release = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/release/release.js'));
@@ -237,7 +253,7 @@ jobs:
         env:
           SHA: ${{ steps.perform.outputs.sha }}
         with:
-          github-token: ${{ steps.factory-app.outputs.token || github.token }}
+          github-token: ${{ steps.id-factory.outputs.token }}
           script: |
             const path = require('path');
             const release = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/release/release.js'));

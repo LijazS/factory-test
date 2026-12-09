@@ -19,10 +19,13 @@ on:
         default: factory-intake.yml
     secrets:
       FACTORY_APP_ID:
-        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        description: Id of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
         required: false
       FACTORY_APP_PRIVATE_KEY:
-        description: Private key of the factory GitHub App
+        description: Private key of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_CLIENT_TOKEN:
+        description: A token the client owns (for example a service account's fine-grained token). Used only when the variable FACTORY_IDENTITY is client-token.
         required: false
 
 jobs:
@@ -37,7 +40,7 @@ jobs:
       runs_on: ${{ steps.plan.outputs.runs_on }}
       repos: ${{ steps.plan.outputs.repos }}
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_CLIENT_IDENTITY: ${{ (vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '') || (vars.FACTORY_IDENTITY == 'client-token' && secrets.FACTORY_CLIENT_TOKEN != '') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -69,7 +72,8 @@ jobs:
       group: factory-sensors
       cancel-in-progress: false
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
+      HAS_CLIENT_IDENTITY: ${{ (vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '') || (vars.FACTORY_IDENTITY == 'client-token' && secrets.FACTORY_CLIENT_TOKEN != '') }}
     steps:
       - name: Work out the token scope
         id: scope
@@ -115,31 +119,41 @@ jobs:
           permission-security-events: read
           permission-vulnerability-alerts: read
 
-      # The App tokens when there are any, else GITHUB_TOKEN.
-      - name: Pick the tokens
-        id: token
-        env:
-          READ_APP: ${{ steps.read-app.outputs.token }}
-          WRITE_APP: ${{ steps.write-app.outputs.token }}
-          ALERTS_APP: ${{ steps.alerts-app.outputs.token }}
-          FALLBACK: ${{ github.token }}
-        run: |
-          {
-            echo "read=${READ_APP:-$FALLBACK}"
-            echo "alerts=${ALERTS_APP:-${READ_APP:-$FALLBACK}}"
-            echo "write=${WRITE_APP:-$FALLBACK}"
-          } >> "$GITHUB_OUTPUT"
-
-      # Issues and status comments are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot
-        if: steps.write-app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.write-app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
-
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the read identity
+        id: id-read
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.read-app.outputs.token }}
+          app-slug: ${{ steps.read-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+
+      # Alerts: the narrower App token when it could be made, else the read token. With the built-in token, code-scanning alerts work (security-events: read) and Dependabot alerts are skipped with a note in the run summary.
+      - name: Pick the alerts identity
+        id: id-alerts
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.alerts-app.outputs.token || steps.read-app.outputs.token }}
+          app-slug: ${{ steps.alerts-app.outputs.app-slug || steps.read-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+
+      - name: Pick the write identity
+        id: id-write
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.write-app.outputs.token }}
+          app-slug: ${{ steps.write-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
 
       # The alert normaliser (vuln-scan import_alerts.py and main.py) needs Python.
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -156,12 +170,12 @@ jobs:
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
-          READ_TOKEN: ${{ steps.token.outputs.read }}
-          ALERTS_TOKEN: ${{ steps.token.outputs.alerts }}
+          READ_TOKEN: ${{ steps.id-read.outputs.token }}
+          ALERTS_TOKEN: ${{ steps.id-alerts.outputs.token }}
           INTAKE_WORKFLOW: ${{ inputs.intake_workflow }}
           FACTORY_STOP: ${{ vars.FACTORY_STOP }}
         with:
-          github-token: ${{ steps.token.outputs.write }}
+          github-token: ${{ steps.id-write.outputs.token }}
           script: |
             const path = require('path');
             const sensors = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/sensors/sensors.js'));

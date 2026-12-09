@@ -25,6 +25,7 @@ Headings: Added, Changed, Fixed, Breaking, Permission changes, Template changes 
 
 ### Added
 
+- Evidence packs (T4): receipts record `versions` (engine, bundle and `bundle.yml` hash, prompt hash, model, adapter) and `controls` (SOC 2 CC8.1; ISO/IEC 27001:2022 A 8.32, A 8.25, A 8.29, A 8.15; ITIL 4 change enablement) decided from what happened by the rules in `engine/schemas/controls.json`. Activity lines are now hash-chained (`prev`, `hash`). The evidence export adds `controls/` and `AUDITOR.md`, and `actions/evidence/verify_pack.py` checks a pack offline. The PR proof block can show a `Controls:` line. Attestation of receipts and packs needs a workflow change (see `build/T4-WORKFLOW-CHANGES.md`).
 - Config and base: `factory.yml` schema with validation, `labels.json`, `load-config` and `set-status` actions (Phase 0).
 - Intake: classifies issues (type, app, tier, duplicates, missing fields) and starts the spec or fix workflow (Phase 1).
 - Specs: `spec` agent bundle with a spec PR, `/factory spec` and `/factory revise` comments, CODEOWNERS review of `specs/**` (Phase 1).
@@ -43,6 +44,8 @@ Headings: Added, Changed, Fixed, Breaking, Permission changes, Template changes 
 
 ### Changed
 
+- Identity (ADR-040, round 4 T1): the workflow's built-in token is the default. The repository variable `FACTORY_IDENTITY` is `github-token` (default), `client-app` (the client's own GitHub App) or `client-token` (a token the client owns, secret `FACTORY_CLIENT_TOKEN`). The new `identity` action (`actions/identity`) replaces every "Pick the token" step in all `engine-*.yml` workflows, exports `FACTORY_BOT_LOGIN`, masks tokens, and stops early with a clear message when a step needs something the built-in token cannot do (`needs`: `cross-repo`, `workflow-files`, `ruleset-bypass`, `dependabot-alerts`, `variables-write`, `pages-write`). App token steps run only in `client-app` mode. Callers pass `FACTORY_CLIENT_TOKEN` too.
+- `factory-setup` no longer lists `FACTORY_APP_ID` and `FACTORY_APP_PRIVATE_KEY` as required secrets; they are optional, with `FACTORY_CLIENT_TOKEN`. Sensors and scan keep code-scanning alerts with the built-in token and skip Dependabot alerts with a note in the run summary. `engine-qa.yml` and `engine-verify.yml` now stop with "No client identity" when the holdout repo is another repo and no client identity is set.
 - Private engine copies work (ADR-039, closes ISSUES #44): packaged workflows mint a read-only (`contents: read`) App token scoped to the engine repo before fetching it, only when the App is set up, and fall back to the default token for a public engine. Install the App on the engine repo. The key is only ever passed in a `with:` input. Jobs that run agents or untrusted code (`agent`, `pentest`, `test`) never see the key: each workflow with such jobs gets an `engine-fetch` job (`permissions: {}`, skipped when the line is stopped) that fetches the engine and hands it over as the artifact `factory-engine-<run_attempt>`.
 - `engine-review.yml` has a new `fetch` job that holds the read-only App token, checks out the pull request and hands it to the `agent` job as the artifact `factory-review-input-<run_attempt>`; the review agent job no longer references the App key or any token (ISSUES #49).
 - `factory-setup` warns when the dashboard is served from a `*.github.io` address and recommends a custom domain (recommended, not required; ISSUES #45).
@@ -62,6 +65,7 @@ Headings: Added, Changed, Fixed, Breaking, Permission changes, Template changes 
 
 ### Permission changes
 
+- The GitHub App is no longer required (ADR-040). With the default `github-token` mode the workflows use only the `permissions:` of each job; no App, no new permission. The App permissions below apply to `client-app` mode only. `sync-engine.yml`, other repos, holdout repos, runbooks and releases in other repos, and Dependabot alerts need `client-app` or `client-token`.
 The release asks for the GitHub App permissions in `github-app/permissions.md`: metadata read; contents, pull requests, issues, checks and actions write. ADR-038 adds five, so this is a permission change: an org owner approves them in the App settings before merging the upgrade, and until then the lane that needs each one stays off (nothing else breaks). No `administration`.
 
 - `security_events: read` and `vulnerability_alerts: read` (lane: sensors, scan): requested only by the alerts token step in `engine-sensors.yml` and `engine-scan.yml` (the alert-import step). Without them alerts are skipped as before.
@@ -71,6 +75,7 @@ The release asks for the GitHub App permissions in `github-app/permissions.md`: 
 
 ### Template changes
 
+- Identity (ADR-040): the README and the `factory.yml` comments explain `FACTORY_IDENTITY`; every caller passes `FACTORY_CLIENT_TOKEN`. `sync-engine.yml` takes its token from the identity action with `needs: cross-repo,workflow-files`: the weekly run skips with a notice in `github-token` mode, and `ENGINE_SYNC_TOKEN` is replaced by `FACTORY_CLIENT_TOKEN` (mode `client-token`).
 - `factory.yml` comment and the `factory-pentest` caller name `pentagi` as the default engine; the README explains the private engine copy (install the App on the engine repo) and the dashboard custom domain.
 - `sync-engine.yml` creates its mirror token from the App secrets `FACTORY_APP_ID` and `FACTORY_APP_PRIVATE_KEY` when they exist (ADR-038); `ENGINE_SYNC_TOKEN` is the fallback.
 - First template: `factory.yml`, thin caller workflows, issue templates, CODEOWNERS (specs, plus `/security/` and `/factory.yml` for the security team), runners guide, pentest authorization file, and the `sync-engine` workflow (input `allow_unattested`).

@@ -350,8 +350,8 @@ class SyncFlowTest(unittest.TestCase):
 
 
 class TemplateWorkflowTokenTests(unittest.TestCase):
-    """ADR-038: the template workflow mints an App token for the mirror (the only place that asks for workflows: write)
-    and keeps ENGINE_SYNC_TOKEN as the fallback."""
+    """ADR-038, ADR-040: the template workflow writes workflow files in the mirror, so it needs a client identity: the client's own
+    App token (the only place that asks for workflows: write) or the client token, picked by the identity action."""
 
     @classmethod
     def setUpClass(cls):
@@ -371,9 +371,25 @@ class TemplateWorkflowTokenTests(unittest.TestCase):
     def test_the_job_itself_has_no_token_permissions(self):
         self.assertEqual(self.job["permissions"], {})
 
-    def test_the_fallback_secret_is_kept_and_the_app_token_wins(self):
-        self.assertIn("secrets.ENGINE_SYNC_TOKEN", self.text)
-        self.assertIn('token=${APP_TOKEN:-$PAT_TOKEN}', self.text)
-        self.assertEqual(self.steps["setup"]["env"]["APP_TOKEN"], "${{ steps.app.outputs.token }}")
+    def test_the_app_token_is_made_only_in_client_app_mode(self):
+        self.assertIn("env.HAS_APP == 'true'", self.steps["app"]["if"])
+        self.assertIn("vars.FACTORY_IDENTITY == 'client-app'", self.job["env"]["HAS_APP"])
+
+    def test_the_token_comes_from_the_identity_action_with_the_needs_of_a_workflow_write_in_another_repo(self):
+        ident = self.steps["identity"]
+        self.assertTrue(ident["uses"].endswith("/actions/identity@v1"))
+        self.assertEqual(ident["with"]["needs"], "cross-repo,workflow-files")
+        self.assertEqual(ident["with"]["mode"], "${{ vars.FACTORY_IDENTITY }}")
+        self.assertEqual(ident["with"]["client-token"], "${{ secrets.FACTORY_CLIENT_TOKEN }}")
         sync_step = [s for s in self.job["steps"] if str(s.get("uses", "")).endswith("/sync-engine@v1")][0]
-        self.assertEqual(sync_step["with"]["token"], "${{ steps.setup.outputs.token }}")
+        self.assertEqual(sync_step["with"]["token"], "${{ steps.identity.outputs.token }}")
+
+    def test_the_old_fallback_secret_is_gone(self):
+        self.assertNotIn("ENGINE_SYNC_TOKEN", self.text)
+
+    def test_the_weekly_run_skips_without_a_client_identity_but_a_run_by_hand_fails_clearly(self):
+        script = self.steps["setup"]["run"]
+        self.assertIn('[ "$EVENT" = "schedule" ]', script)
+        self.assertIn("client-app", script)
+        self.assertIn("client-token", script)
+        self.assertEqual(self.steps["identity"]["if"], "steps.setup.outputs.ready == 'true'")

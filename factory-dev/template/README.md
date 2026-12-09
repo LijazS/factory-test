@@ -28,9 +28,24 @@ Without step 2 an author could change the team or the hosts in the same pull req
 
 How the pen test limits what a taken-over engine can do (`engine-pentest.yml`, CONTRACTS.md section 25): the job that runs the engine holds no App key and no write token; a separate job on a fresh runner re-validates the findings (scope, redaction, fingerprints, drop count) and is the only one that writes issues and `factory-data`. The default engine is PentAGI (`pentest.engine: pentagi`; ADR-039): it runs without the Docker socket and with all capabilities dropped, so the egress lock is a real control. Strix stays selectable (`pentest.engine: strix` or the `engine` input of `factory-pentest`); it needs the Docker socket, which is root on its runner, so for Strix the lock is best effort: use an ephemeral runner (`runners/README.md`).
 
+## Identity: choose a mode (ADR-040)
+
+Nothing needs to be installed from outside your organisation. The workflows use the built-in `GITHUB_TOKEN` by default. To use your own identity, set the repository variable `FACTORY_IDENTITY` (Settings, Secrets and variables, Actions, Variables):
+
+| Value | Who the workflows write as | You add |
+|---|---|---|
+| `github-token` (default, also when unset) | the workflow's built-in token | nothing |
+| `client-app` | your own GitHub App | secrets `FACTORY_APP_ID`, `FACTORY_APP_PRIVATE_KEY` |
+| `client-token` | an account you own (a service account's fine-grained token) | secret `FACTORY_CLIENT_TOKEN` |
+
+- Keep the default when the factory lives in the app repo. You need `client-app` or `client-token` for other app repos, a holdout repo, runbooks or releases in other repos, Dependabot alerts, and the `sync-engine` workflow (it writes workflow files in your engine mirror).
+- A step that needs your own identity and finds the default stops at once with a message that says so. Workflow-file changes can also be made by a named person in Claude Code (Person mode).
+- With `client-token`, the factory's comments are trusted from that token's own user, so use a dedicated account. With `client-app` they come from `<your-app>[bot]`.
+- The callers pass `FACTORY_APP_ID`, `FACTORY_APP_PRIVATE_KEY` and `FACTORY_CLIENT_TOKEN` explicitly; a secret you did not set is just empty.
+
 ## Engine access and the dashboard address (ADR-039)
 
-- **Private engine copy.** Packaged workflows fetch your engine repo (`<org>/factory-engine`) at run time. If the repo is private, install the factory GitHub App on it too: each job (or, for jobs that run agents or untrusted code, a separate `engine-fetch` job that passes the engine on as an artifact) mints a short-lived token with `contents: read` on that one repo (only when `FACTORY_APP_ID` is set) and checks the engine out with it. Without the App, or with a public engine, the default `github.token` is used. The App key is passed only to the token step, never in env.
+- **Private engine copy.** Packaged workflows fetch your engine repo (`<org>/factory-engine`) at run time. If the repo is private, use `FACTORY_IDENTITY` `client-app` and install your App on it too: each job (or, for jobs that run agents or untrusted code, a separate `engine-fetch` job that passes the engine on as an artifact) mints a short-lived token with `contents: read` on that one repo (only in `client-app` mode) and checks the engine out with it. In the other modes, or with a public engine, the default `github.token` is used (a private engine then needs the repo's Actions access setting; to verify, build/ISSUES.md). The App key is passed only to the token step, never in env.
 - **Dashboard domain (recommended, not required).** On `<org>.github.io` the dashboard shares an origin with every other Pages site of the org. Give it a custom domain (Settings, Pages, Custom domain; add the DNS record; enforce HTTPS) and set the sign-in helper's `DASHBOARD_ORIGIN` to it. `factory-setup` shows a `warn` item until you do; the dashboard keeps working on github.io.
 
 ## Rules

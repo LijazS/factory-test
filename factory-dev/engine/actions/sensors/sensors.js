@@ -21,9 +21,9 @@ const NEUTRAL_COLOR = 'ededed';
 // ---------- pure: which repos each sensor polls ----------
 
 // Returns {alerts: [{app, repo}], failedRuns: [{app, repo}], skipped: [{repo, why}]}.
-// Opt-in per app (apps[].sensors). Without the App only the factory repo can be read; the App token is
-// minted for the factory repo's owner, so repos of other owners are skipped.
-function planTargets(config, { factory, hasApp }) {
+// Opt-in per app (apps[].sensors). Without a client identity only the factory repo can be read; the identity's token
+// covers the factory repo's owner, so repos of other owners are skipped.
+function planTargets(config, { factory, hasClient }) {
   const owner = String(factory).split('/')[0];
   const out = { alerts: [], failedRuns: [], skipped: [] };
   const seen = { alerts: new Set(), failedRuns: new Set() };
@@ -31,7 +31,7 @@ function planTargets(config, { factory, hasApp }) {
     const wanted = { alerts: (app.sensors || []).includes('alerts'), failedRuns: (app.sensors || []).includes('failed-runs') };
     if (!wanted.alerts && !wanted.failedRuns) continue;
     for (const r of app.repos || []) {
-      const why = !hasApp && r.name !== factory ? 'GitHub App not installed' : r.name.split('/')[0] !== owner ? 'not in the factory repo owner' : '';
+      const why = !hasClient && r.name !== factory ? 'no client identity (FACTORY_IDENTITY is github-token)' : r.name.split('/')[0] !== owner ? 'not in the factory repo owner' : '';
       if (why) {
         if (!out.skipped.some((s) => s.repo === r.name)) out.skipped.push({ repo: r.name, why });
         continue;
@@ -222,7 +222,7 @@ async function runFailedRuns({ github, repo, config, targets, readToken, core, p
     const failed = branch ? await getJson(`${base}failure`, readToken, fetchFn) : info;
     const passed = failed.status === 200 ? await getJson(`${base}success`, readToken, fetchFn) : failed;
     if (failed.status !== 200 || passed.status !== 200) {
-      if (!warned) core.info(`App lacks permission for workflow runs (HTTP ${failed.status || passed.status || 'error'}); skipping ${target.repo}`);
+      if (!warned) core.info(`The token lacks permission for workflow runs (HTTP ${failed.status || passed.status || 'error'}); skipping ${target.repo}`);
       else core.info(`Skipping ${target.repo}: workflow runs not readable`);
       warned = true;
       continue;
@@ -320,6 +320,18 @@ function normaliseAlerts({ repo, dir, token, runUrl, core, spawn = spawnSync }) 
   return { scan: JSON.parse(fs.readFileSync(path.join(out, 'scan.json'), 'utf8')), missing };
 }
 
+// The token cannot read this source (HTTP 403 or 404). Expected for Dependabot alerts with the built-in token: say so in the
+// log and the run summary, and carry on with the sources that can be read.
+function noteMissing(core, kind) {
+  const hint = kind === 'Dependabot alerts' ? ' The built-in token cannot read Dependabot alerts; set FACTORY_IDENTITY to client-app or client-token to include them.' : '';
+  const line = `The token lacks permission for ${kind}; skipped.${hint}`;
+  core.info(line);
+  const summary = process.env.GITHUB_STEP_SUMMARY;
+  if (summary) {
+    try { fs.appendFileSync(summary, `Sensors: ${line}\n`); } catch (e) { /* the summary is best effort */ }
+  }
+}
+
 async function runAlerts({ github, repo, config, targets, readToken, runUrl, tmp, core, deps = {} }) {
   const normalise = deps.normalise || normaliseAlerts;
   const doSync = deps.sync || sync.run;
@@ -329,7 +341,7 @@ async function runAlerts({ github, repo, config, targets, readToken, runUrl, tmp
     try {
       const { scan, missing } = normalise({ repo: target.repo, dir: path.join(tmp, target.repo.replace('/', '__')), token: readToken, runUrl, core });
       for (const kind of missing) {
-        if (!warned.has(kind)) core.info(`App lacks permission for ${kind}; skipped`);
+        if (!warned.has(kind)) noteMissing(core, kind);
         warned.add(kind);
       }
       if (!(scan.tools_ok || []).length) {
@@ -366,7 +378,7 @@ async function main({ github, context, core, deps = {} }) {
     const repo = context.repo;
     const factory = `${repo.owner}/${repo.repo}`;
     const paused = ((config.policies && config.policies.mode) || 'shadow') === 'paused';
-    const plan = planTargets(config, { factory, hasApp: env.HAS_APP === 'true' });
+    const plan = planTargets(config, { factory, hasClient: env.HAS_CLIENT_IDENTITY === 'true' });
     for (const s of plan.skipped) core.info(`Sensors skip ${s.repo}: ${s.why}.`);
     const readToken = env.READ_TOKEN || env.GITHUB_TOKEN || '';
     // ADR-038: alerts are read with their own token (security_events and vulnerability_alerts read); the read token otherwise.
@@ -391,7 +403,7 @@ async function main({ github, context, core, deps = {} }) {
 function resolve(env = process.env) {
   const config = JSON.parse(env.CONFIG_JSON || '{}');
   const factory = env.GITHUB_REPOSITORY;
-  const plan = planTargets(config, { factory, hasApp: env.HAS_APP === 'true' });
+  const plan = planTargets(config, { factory, hasClient: env.HAS_CLIENT_IDENTITY === 'true' });
   for (const s of plan.skipped) console.log(`::notice::Sensors skip ${s.repo}: ${s.why}.`);
   const repos = [...new Set([...plan.alerts, ...plan.failedRuns].map((t) => t.repo.split('/')[1]))];
   if (!repos.length) console.log('::notice::No app has sensors turned on.');
@@ -407,5 +419,5 @@ if (require.main === module) {
 
 module.exports = {
   SENSOR_LABEL, WINDOW_MS, STARTS_FIX, planTargets, runnerFor, workflowFile, planFailedRuns, canClose, failedRunTitle, failedRunBody,
-  failedRunMeta, replaceMeta, normaliseAlerts, runFailedRuns, runAlerts, dispatchIntake, resolve, isStopped, main,
+  failedRunMeta, replaceMeta, normaliseAlerts, noteMissing, runFailedRuns, runAlerts, dispatchIntake, resolve, isStopped, main,
 };

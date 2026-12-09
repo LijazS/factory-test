@@ -1,6 +1,6 @@
 # Architecture
 
-> **Round 4 (December 2026):** §7 (GitHub App) and the sign-in parts of §9 describe the optional `client-app` mode; the default is the built-in token (ADR-040, ADR-041). See [TRUST-FIRST.md](TRUST-FIRST.md).
+> **Round 4 (December 2026):** the sign-in parts of §9 are being replaced by a snapshot the dashboard reads (ADR-041). Identity is in §7: the default is the built-in token (ADR-040). See [TRUST-FIRST.md](TRUST-FIRST.md).
 
 This document describes every part of the Software Factory in depth. Design principles first, then the components one by one, then cross-cutting concerns (security, reliability, cost, observability).
 
@@ -324,6 +324,25 @@ It is a single, predictable loop; the "Refresh" button in the UI runs it on dema
 ---
 
 ## 7. GitHub App
+
+### Identity modes (ADR-040)
+
+Nothing is installed from outside the client's organisation. The repository variable `FACTORY_IDENTITY` picks who the workflows write as, and the `identity` action (`actions/identity`) turns that into one token and one bot login per job:
+
+| `FACTORY_IDENTITY` | The token | Needs | Good for |
+|---|---|---|---|
+| `github-token` (default, also when unset) | the job's built-in `GITHUB_TOKEN`, limited by the job's `permissions:` | nothing | the factory in the app repo: intake, spec, build, fix, verify, receipts, reports |
+| `client-app` | a short-lived token from the client's own GitHub App (below) | secrets `FACTORY_APP_ID`, `FACTORY_APP_PRIVATE_KEY` | several repos, unattended merges, workflow-file changes, Dependabot alerts |
+| `client-token` | a token the client owns, such as a service account's fine-grained token | secret `FACTORY_CLIENT_TOKEN` | the same, when the client does not want an App |
+
+- **Fail early, with a reason.** A step that needs something the built-in token cannot do (another repo, workflow files, a ruleset bypass, Dependabot alerts, repository variables, Pages settings) declares it. In `github-token` mode it stops with "This step needs a client identity (...). Set the FACTORY_IDENTITY variable to client-app or client-token, or do this change in Person mode (Claude Code on a developer's machine)." Reading other repos degrades instead where it always did (those repos are skipped with a notice).
+- **Who is trusted.** The factory's status comments are believed only from its own login: `github-actions[bot]`, `<app-slug>[bot]`, or the client token's user. The identity action exports it as `FACTORY_BOT_LOGIN`.
+- **Trade-off.** Events made by the built-in token do not start other workflows (except `workflow_dispatch`), so the factory dispatches the next stage itself; pull requests it opens do not start CI by themselves (assumptions to verify are in `build/ISSUES.md`).
+- **Least privilege holds in every mode.** Agent jobs never hold a write token (agent/publish split); the key and the client token are never visible to a job that runs agent code.
+
+The rest of this section describes the `client-app` mode.
+
+### The client's own App (`client-app` mode)
 
 Each client creates **their own private App** from our manifest ([examples/github-app-manifest.json](../examples/github-app-manifest.json)), using the dashboard's setup wizard. We never hold their keys.
 
@@ -683,9 +702,11 @@ A PR labelled `hold-for-review` (from the dashboard's **Hold for review**) is ne
 - the gate decision: who signed, or which auto-pass rule applied and who approved that rule,
 - **build provenance attestation** (`actions/attest-build-provenance`) for the built artifact.
 
-**Activity log**: every gate decision, agent action (including refused access requests and removed hidden instructions) and rule change is appended to `factory-data/activity/<yyyy-mm>.jsonl`. The `factory-data` branch is protected by a ruleset: no force pushes, no deletions, only the factory App may push. Each entry carries the previous entry's hash, so edits are detectable. GitHub's organisation audit log is a second, independent record.
+Round 4 (T4) adds to the receipt `versions` (engine, bundle name, version and `bundle.yml` hash, prompt hash, model, adapter) and `controls`: the controls the change provides evidence for (SOC 2 CC8.1; ISO/IEC 27001:2022 A 8.32, A 8.25, A 8.29, A 8.15; ITIL 4 change enablement), each with the receipt fields that prove it. The rules are one data file, `engine/schemas/controls.json`; a control is claimed only when its fields have values. The receipt and the evidence zip are attested with the workflow's built-in token (`id-token` and `attestations` write).
 
-**Evidence export**: dispatch `factory-evidence` (apps, period, sections: gate decisions and spot checks, test and scan results, build signatures, full agent transcripts) → a zip artifact, optionally uploaded to the client's S3 bucket. Maps to SOC 2 change-management evidence.
+**Activity log**: every gate decision, agent action (including refused access requests and removed hidden instructions) and rule change is appended to `factory-data/activity/<yyyy-mm>.jsonl`. The `factory-data` branch is protected by a ruleset: no force pushes, no deletions, only the factory App may push. Each entry carries the previous entry's hash (`prev`) and its own (`hash`), so edits are detectable (CONTRACTS §14). GitHub's organisation audit log is a second, independent record.
+
+**Evidence export**: dispatch `factory-evidence` (apps, period, sections: gate decisions and spot checks, test and scan results, build signatures, full agent transcripts) → a zip artifact, optionally uploaded to the client's S3 bucket. The zip groups receipts and activity lines by control (`controls/`), has an `AUDITOR.md`, and checks offline with `verify_pack.py` (hashes, activity chain, control pointers). Maps to SOC 2 change-management evidence.
 
 ### 19.6 Models
 

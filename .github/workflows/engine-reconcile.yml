@@ -26,6 +26,9 @@ on:
       FACTORY_APP_PRIVATE_KEY:
         description: GitHub App private key
         required: false
+      FACTORY_CLIENT_TOKEN:
+        description: A token the client owns (for example a service account's fine-grained token). Used only when the variable FACTORY_IDENTITY is client-token.
+        required: false
 
 jobs:
   reconcile:
@@ -41,7 +44,8 @@ jobs:
       group: factory-reconcile
       cancel-in-progress: false
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
+      HAS_CLIENT_IDENTITY: ${{ (vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '') || (vars.FACTORY_IDENTITY == 'client-token' && secrets.FACTORY_CLIENT_TOKEN != '') }}
     steps:
       # Checkout comes first because the local actions below live in the checked-out tree.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -55,6 +59,7 @@ jobs:
           CONFIG: ${{ inputs.config }}
           OWNER: ${{ github.repository_owner }}
           SELF: ${{ github.event.repository.name }}
+          HAS_CLIENT: ${{ env.HAS_CLIENT_IDENTITY }}
         run: |
           python3 - <<'EOF' >> "$GITHUB_OUTPUT"
           import os, yaml
@@ -65,6 +70,8 @@ jobs:
                   owner, _, name = str(repo.get("name", "")).partition("/")
                   if owner == os.environ["OWNER"] and name:
                       names.add(name)
+          if len(names) > 1 and os.environ["HAS_CLIENT"] != "true":
+              print("::notice::No client identity: the built-in token reaches this repo only, so items in other repos are not reconciled. Set FACTORY_IDENTITY to client-app or client-token.")
           print("names=" + ",".join(sorted(names)))
           EOF
 
@@ -97,19 +104,35 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot
-        if: steps.app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the identity
+        id: id-app
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.app.outputs.token }}
+          app-slug: ${{ steps.app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+
+      # The activity lines go to the factory repo only. If the narrower App token could not be made, the main one is used.
+      - name: Pick the activity identity
+        id: id-activity
+        if: inputs.activity == 'true'
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.activity-app.outputs.token || steps.app.outputs.token }}
+          app-slug: ${{ steps.activity-app.outputs.app-slug || steps.app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
 
       - name: Reconcile
         uses: ./factory-dev/engine/actions/reconcile
         with:
           config: ${{ inputs.config }}
-          token: ${{ steps.app.outputs.token || github.token }}
+          token: ${{ steps.id-app.outputs.token }}
           dry_run: ${{ inputs.dry_run }}
           activity: ${{ inputs.activity }}
-          activity_token: ${{ steps.activity-app.outputs.token || (inputs.activity == 'true' && github.token) || '' }}
+          activity_token: ${{ steps.id-activity.outputs.token }}
           stop: ${{ vars.FACTORY_STOP }}

@@ -37,7 +37,7 @@ class SetupWorkflowTests(unittest.TestCase):
     def test_secret_values_are_never_passed_to_the_script(self):
         # Only HAS_* booleans, the App key pair for the token step, and the optional admin token may be read.
         used = {line.split("secrets.")[1].split(" ")[0] for line in self.text.splitlines() if "secrets." in line and "HAS_" not in line and not line.lstrip().startswith("#")}
-        self.assertEqual(used, {"FACTORY_APP_ID", "FACTORY_APP_PRIVATE_KEY", "FACTORY_SETUP_TOKEN"})
+        self.assertEqual(used, {"FACTORY_APP_ID", "FACTORY_APP_PRIVATE_KEY", "FACTORY_CLIENT_TOKEN", "FACTORY_SETUP_TOKEN"})
 
     def test_setup_does_not_push(self):
         self.assertNotIn("git push", self.text)

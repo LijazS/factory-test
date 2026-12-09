@@ -80,6 +80,8 @@ Software factory design workbook.md decision workbook (blanks and options)
 - Preview the prototype: `python -m http.server 8765 --directory lumen-factory-ui`, then open http://localhost:8765 (also in `.claude/launch.json`).
 - **All local checks:** `bash factory-dev/scripts/check.sh` (Python and Node unit tests, schema and config validation, YAML parse; actionlint and zizmor when installed). Run before every commit.
 - Engine Python tests only: `python3 -m unittest discover -s factory-dev/engine/tests`. Node tests only: `node --test "factory-dev/engine/tests/**/*.test.js"`.
+- **Verify an evidence pack offline** (hashes, activity chain, control pointers; exit 0 when it verifies): `python3 factory-dev/engine/actions/evidence/verify_pack.py evidence-<from>-<to>.zip`.
+- **Local mode** (a person in their own checkout; never commits or pushes): `python3 factory-dev/engine/runtime/local.py migrate-ci --repo . [--with-agent] [--templates PATH] [--out .github/workflows]` converts `.gitlab-ci.yml` to GitHub Actions and writes `MIGRATION.md` and `migration-report.json`; without `--with-agent` it needs no model and works offline. Tests: `python3 -m unittest discover -s factory-dev/engine/tests -p "test_migrate*.py"`.
 - **Package** (trial run, tree may be dirty): `python3 factory-dev/scripts/package.py v1.0.0 <org> /tmp/out --allow-dirty` writes `factory-engine/` and `factory-template/` (ADR-028 rewrites, self-check).
 - **Release notes for a tag** (from `CHANGELOG.md`): `python3 factory-dev/scripts/release_notes.py v1.0.0`. Add every notable change under `## [Unreleased]` in `CHANGELOG.md`.
 - CI on GitHub: `ci-engine`, `ci-template`, `release-engine` (on tag), `e2e` (RELEASE.md §2). Add a line here whenever a part gets new commands.

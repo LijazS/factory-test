@@ -204,7 +204,7 @@ class Api:
         except urllib.error.HTTPError as exc:
             if exc.code == 404:
                 return False
-            raise Refused(f"cannot read membership of team {team} (HTTP {exc.code}): the GitHub App token needs organization members: read")
+            raise Refused(f"cannot read membership of team {team} (HTTP {exc.code}): the token needs to read team membership (client-app with organization members: read, or client-token with read:org); the built-in token cannot")
         return data.get("state") == "active"
 
 

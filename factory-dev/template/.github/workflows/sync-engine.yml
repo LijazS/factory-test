@@ -1,9 +1,13 @@
 # Weekly on Monday and by hand: when the upstream engine has a newer release than this org's engine mirror
 # (factory-engine), opens a pull request in the mirror with the new files and the release notes. The tarball is
 # checked against SHA256SUMS and against the release's build attestation (made by release-engine.yml) first; a release without one is refused unless allow_unattested is true. Read the notes before merging; "Permission changes" need an org owner (RELEASE.md section 6).
-# Setup: repository variable FACTORY_UPSTREAM (owner/repo of the upstream engine). The token for the mirror is a short-lived
-# App token with contents, pull requests and workflows write on the mirror only (ADR-038; the App is installed on the mirror).
-# Fallback: the secret ENGINE_SYNC_TOKEN, a fine-grained token with the same three permissions, used when there is no App.
+# Needs a client identity (ADR-040), because it writes workflow files in another repo, the mirror. Set the repository
+# variable FACTORY_IDENTITY to client-app (the client's own App, installed on the mirror, with contents, pull requests and
+# workflows write; secrets FACTORY_APP_ID and FACTORY_APP_PRIVATE_KEY) or client-token (the secret FACTORY_CLIENT_TOKEN: a
+# fine-grained token with the same three permissions on the mirror). With the default github-token mode the weekly run skips
+# with a notice, and a run started by hand fails with a clear message. Engine upgrades can also be made by a named person in
+# Claude Code (Person mode).
+# Setup: repository variable FACTORY_UPSTREAM (owner/repo of the upstream engine).
 name: sync-engine
 
 on:
@@ -31,14 +35,28 @@ jobs:
     permissions: {}
     env:
       UPSTREAM: ${{ inputs.upstream || vars.FACTORY_UPSTREAM }}
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
     steps:
-      # The only token in the factory that asks for workflows: write, on the mirror repo alone (ADR-038). If the org owner has not
-      # approved the new permissions yet this step fails softly and the job falls back to ENGINE_SYNC_TOKEN.
+      - name: Check the setup
+        id: setup
+        env:
+          MODE: ${{ vars.FACTORY_IDENTITY }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ -z "$UPSTREAM" ]; then
+            echo "::notice::sync-engine skipped. Set the variable FACTORY_UPSTREAM (or pass the upstream input)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = "schedule" ] && [ "$MODE" != "client-app" ] && [ "$MODE" != "client-token" ]; then
+            echo "::notice::sync-engine skipped. Writing workflow files in the mirror needs a client identity: set the variable FACTORY_IDENTITY to client-app or client-token, or upgrade the engine in Person mode (Claude Code on a developer's machine)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # client-app only: the one token in the factory that asks for workflows: write, on the mirror repo alone (ADR-038).
       - name: Create the mirror token
         id: app
-        if: env.HAS_APP == 'true' && env.UPSTREAM != ''
-        continue-on-error: true
+        if: steps.setup.outputs.ready == 'true' && env.HAS_APP == 'true'
         uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
@@ -49,21 +67,18 @@ jobs:
           permission-pull-requests: write
           permission-workflows: write
 
-      - name: Check the setup
-        id: setup
-        env:
-          APP_TOKEN: ${{ steps.app.outputs.token }}
-          PAT_TOKEN: ${{ secrets.ENGINE_SYNC_TOKEN }}
-        run: |
-          if [ -z "$UPSTREAM" ] || { [ -z "$APP_TOKEN" ] && [ -z "$PAT_TOKEN" ]; }; then
-            echo "::notice::sync-engine skipped. Set the variable FACTORY_UPSTREAM (or pass the upstream input) and the App secrets FACTORY_APP_ID and FACTORY_APP_PRIVATE_KEY (or, as a fallback, the secret ENGINE_SYNC_TOKEN)."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            {
-              echo "ready=true"
-              echo "token=${APP_TOKEN:-$PAT_TOKEN}"
-            } >> "$GITHUB_OUTPUT"
-          fi
+      # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+      - name: Pick the identity
+        id: identity
+        if: steps.setup.outputs.ready == 'true'
+        uses: acme/factory-engine/actions/identity@v1
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.app.outputs.token }}
+          app-slug: ${{ steps.app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+          needs: cross-repo,workflow-files
 
       # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
       - name: Open the update PR
@@ -72,5 +87,5 @@ jobs:
         with:
           upstream: ${{ env.UPSTREAM }}
           mirror: ${{ github.repository_owner }}/factory-engine
-          token: ${{ steps.setup.outputs.token }}
+          token: ${{ steps.identity.outputs.token }}
           allow-unattested: ${{ inputs.allow_unattested && 'true' || 'false' }}

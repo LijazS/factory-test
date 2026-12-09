@@ -206,7 +206,7 @@ class PackageTest(unittest.TestCase):
         # The key is never in env, on any step, and the check step only reads whether the App id exists.
         for step in steps:
             self.assertNotIn("FACTORY_APP_PRIVATE_KEY", str(step.get("env", "")), step.get("name"))
-        self.assertEqual(steps[check]["env"], {"HAS_APP": "${{ secrets.FACTORY_APP_ID != '' }}"})
+        self.assertEqual(steps[check]["env"], {"HAS_APP": "${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}"})
         self.assertNotIn("PRIVATE_KEY", str(steps[check]))
         # The fetch uses the minted token and falls back to the default token (enough for a public engine).
         self.assertEqual(steps[fetch]["with"]["token"], "${{ steps.engine-token.outputs.token || github.token }}")

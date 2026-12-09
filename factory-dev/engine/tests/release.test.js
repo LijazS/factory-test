@@ -222,7 +222,7 @@ test('perform with method tag creates a lightweight tag at the head of the defau
   const gh = twoReady();
   const { dir } = await collected(gh);
   const c = core();
-  await rel.perform({ github: gh.github, context, core: c, env: { PLAN_DIR: dir, TOKEN_IS_APP: 'true' } });
+  await rel.perform({ github: gh.github, context, core: c, env: { PLAN_DIR: dir, CLIENT_IDENTITY: 'true' } });
   assert.deepStrictEqual(gh.calls.find((x) => x[0] === 'createRef'), ['createRef', 'refs/tags/release-20261208-1030', 'a'.repeat(40)]);
   assert.strictEqual(c.out.sha, 'a'.repeat(40));
 });
@@ -230,7 +230,7 @@ test('perform with method tag creates a lightweight tag at the head of the defau
 test('perform with method dispatch sends only version and notes_url', async () => {
   const gh = twoReady();
   const { dir } = await collected(gh, config({ method: 'dispatch', workflow: 'deploy.yml', ref: 'release', repo: 'acme/api' }));
-  await rel.perform({ github: gh.github, context, core: core(), env: { PLAN_DIR: dir, TOKEN_IS_APP: 'true' } });
+  await rel.perform({ github: gh.github, context, core: core(), env: { PLAN_DIR: dir, CLIENT_IDENTITY: 'true' } });
   const d = gh.calls.find((x) => x[0] === 'dispatch');
   assert.deepStrictEqual(d.slice(1, 4), ['acme/api', 'deploy.yml', 'release']);
   assert.deepStrictEqual(d[4], { version: 'release-20261208-1030', notes_url: 'https://github.com/acme/factory/blob/factory-data/releases/shop/release-20261208-1030.json' });
@@ -239,9 +239,9 @@ test('perform with method dispatch sends only version and notes_url', async () =
 test('perform: another repo without the App is refused, an existing tag fails clearly', async () => {
   const gh = twoReady();
   const { dir } = await collected(gh);
-  await assert.rejects(rel.perform({ github: gh.github, context, core: core(), env: { PLAN_DIR: dir, TOKEN_IS_APP: 'false' } }), /App not installed/);
+  await assert.rejects(rel.perform({ github: gh.github, context, core: core(), env: { PLAN_DIR: dir, CLIENT_IDENTITY: 'false' } }), /No client identity/);
   const exists = fakeGitHub({ issues: [], tagExists: true });
-  await assert.rejects(rel.perform({ github: exists.github, context, core: core(), env: { PLAN_DIR: dir, TOKEN_IS_APP: 'true' } }), /already exists/);
+  await assert.rejects(rel.perform({ github: exists.github, context, core: core(), env: { PLAN_DIR: dir, CLIENT_IDENTITY: 'true' } }), /already exists/);
 });
 
 async function finished(gh, { cfg, sha = 'a'.repeat(40) } = {}) {

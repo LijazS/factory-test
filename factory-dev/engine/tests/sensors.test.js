@@ -29,24 +29,24 @@ const cfg = (apps, extra = {}) => ({ apps, ...extra });
 const app = (name, sensors, repos) => ({ name, sensors, repos: repos.map((r) => ({ name: r })) });
 
 test('planTargets: sensors are opt-in per app and per kind', () => {
-  const t = s.planTargets(cfg([app('a', ['alerts'], ['acme/web']), app('b', ['failed-runs'], ['acme/api']), app('c', undefined, ['acme/off']), app('d', [], ['acme/off2'])]), { factory: 'acme/factory', hasApp: true });
+  const t = s.planTargets(cfg([app('a', ['alerts'], ['acme/web']), app('b', ['failed-runs'], ['acme/api']), app('c', undefined, ['acme/off']), app('d', [], ['acme/off2'])]), { factory: 'acme/factory', hasClient: true });
   assert.deepStrictEqual(t.alerts, [{ app: 'a', repo: 'acme/web' }]);
   assert.deepStrictEqual(t.failedRuns, [{ app: 'b', repo: 'acme/api' }]);
   assert.deepStrictEqual(t.skipped, []);
 });
 
 test('planTargets: both sensors on one repo, and a repo shared by two apps is polled once', () => {
-  const t = s.planTargets(cfg([app('a', ['alerts', 'failed-runs'], ['acme/web']), app('b', ['alerts'], ['acme/web'])]), { factory: 'acme/factory', hasApp: true });
+  const t = s.planTargets(cfg([app('a', ['alerts', 'failed-runs'], ['acme/web']), app('b', ['alerts'], ['acme/web'])]), { factory: 'acme/factory', hasClient: true });
   assert.deepStrictEqual(t.alerts, [{ app: 'a', repo: 'acme/web' }]);
   assert.deepStrictEqual(t.failedRuns, [{ app: 'a', repo: 'acme/web' }]);
 });
 
 test('planTargets: without the App only the factory repo is polled; other owners are skipped', () => {
   const apps = [app('a', ['alerts'], ['acme/factory', 'acme/web', 'other/lib'])];
-  const noApp = s.planTargets(cfg(apps), { factory: 'acme/factory', hasApp: false });
+  const noApp = s.planTargets(cfg(apps), { factory: 'acme/factory', hasClient: false });
   assert.deepStrictEqual(noApp.alerts.map((x) => x.repo), ['acme/factory']);
   assert.deepStrictEqual(noApp.skipped.map((x) => x.repo), ['acme/web', 'other/lib']);
-  const withApp = s.planTargets(cfg(apps), { factory: 'acme/factory', hasApp: true });
+  const withApp = s.planTargets(cfg(apps), { factory: 'acme/factory', hasClient: true });
   assert.deepStrictEqual(withApp.alerts.map((x) => x.repo), ['acme/factory', 'acme/web']);
   assert.deepStrictEqual(withApp.skipped, [{ repo: 'other/lib', why: 'not in the factory repo owner' }]);
 });
@@ -298,7 +298,7 @@ test('runFailedRuns: paused mode only logs; it still reads', async () => {
   assert.ok(core.lines.some((l) => l.includes('would open ci.yml')));
 });
 
-test('runFailedRuns: a 403 or 404 logs "App lacks permission" once and skips the repo', async () => {
+test('runFailedRuns: a 403 or 404 logs "The token lacks permission" once and skips the repo', async () => {
   const gh = fakeGitHub();
   const core = logger();
   const targets = [{ app: 'shop', repo: 'acme/a' }, { app: 'shop', repo: 'acme/b' }];
@@ -307,7 +307,7 @@ test('runFailedRuns: a 403 or 404 logs "App lacks permission" once and skips the
     const f = fakeFetch({ status: { runs: code } });
     const res = await s.runFailedRuns({ ...base, targets, github: gh.github, core, paused: false, deps: { fetch: f.fetchFn } });
     assert.strictEqual(res.opened, 0);
-    assert.strictEqual(core.lines.filter((l) => l.includes('App lacks permission for workflow runs')).length, 1);
+    assert.strictEqual(core.lines.filter((l) => l.includes('The token lacks permission for workflow runs')).length, 1);
   }
   assert.deepStrictEqual(gh.calls, []);
 });
@@ -337,7 +337,7 @@ test('runAlerts: an unreadable kind is logged once; a repo with no readable sour
   const targets = [{ app: 'shop', repo: REPO }, { app: 'shop', repo: 'acme/api' }];
   await s.runAlerts({ github: {}, repo: FACTORY, config: {}, targets, readToken: 't', runUrl: 'u', tmp: '/tmp/x', core, deps });
   assert.strictEqual(synced, 1);
-  assert.strictEqual(core.lines.filter((l) => l.includes('App lacks permission for Dependabot alerts')).length, 1);
+  assert.strictEqual(core.lines.filter((l) => l.includes('The token lacks permission for Dependabot alerts')).length, 1);
 });
 
 test('runAlerts: a failing repo is counted and the next one still runs', async () => {
@@ -373,9 +373,9 @@ test('normaliseAlerts runs import_alerts.py then main.py and reads scan.json and
 
 // ---- main ----
 
-async function runMain(config, { hasApp = true, gh = fakeGitHub(), fetchFn, normalise, sync } = {}) {
+async function runMain(config, { hasClient = true, gh = fakeGitHub(), fetchFn, normalise, sync } = {}) {
   const saved = { ...process.env };
-  Object.assign(process.env, { CONFIG_JSON: JSON.stringify(config), HAS_APP: String(hasApp), READ_TOKEN: 't', RUNNER_TEMP: '/tmp', INTAKE_WORKFLOW: 'factory-intake.yml' });
+  Object.assign(process.env, { CONFIG_JSON: JSON.stringify(config), HAS_CLIENT_IDENTITY: String(hasClient), READ_TOKEN: 't', RUNNER_TEMP: '/tmp', INTAKE_WORKFLOW: 'factory-intake.yml' });
   const core = logger();
   try {
     await s.main({ github: gh.github, context: { repo: FACTORY, serverUrl: 'https://example.test', runId: 1 }, core, deps: { fetch: fetchFn, normalise, sync } });
@@ -476,7 +476,7 @@ test('main: an app without sensors is never polled', async () => {
 test('main: without the App only the factory repo is polled', async () => {
   const f = fakeFetch({});
   const config = { apps: [{ name: 'shop', sensors: ['failed-runs'], repos: [{ name: REPO }, { name: 'acme/factory' }] }], policies: { mode: 'live' } };
-  await runMain(config, { hasApp: false, fetchFn: f.fetchFn });
+  await runMain(config, { hasClient: false, fetchFn: f.fetchFn });
   assert.ok(f.urls.every((u) => u.includes('/repos/acme/factory')), f.urls.join(' '));
   assert.ok(f.urls.length > 0);
 });
@@ -485,9 +485,9 @@ test('resolve writes active, runs_on and the repo short names for the token scop
   const fs = require('fs');
   const os = require('os');
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sensors-out-')), 'output');
-  const lines = s.resolve({ CONFIG_JSON: JSON.stringify({ ...sensorConfig('live'), runners: { verify: 'factory-verify' } }), GITHUB_REPOSITORY: 'acme/factory', HAS_APP: 'true', GITHUB_OUTPUT: out });
+  const lines = s.resolve({ CONFIG_JSON: JSON.stringify({ ...sensorConfig('live'), runners: { verify: 'factory-verify' } }), GITHUB_REPOSITORY: 'acme/factory', HAS_CLIENT_IDENTITY: 'true', GITHUB_OUTPUT: out });
   assert.deepStrictEqual(lines, ['active=true', 'runs_on="factory-verify"', 'repos=web']);
   assert.strictEqual(fs.readFileSync(out, 'utf8'), lines.join('\n') + '\n');
-  const none = s.resolve({ CONFIG_JSON: JSON.stringify({ apps: [{ name: 'a', repos: [{ name: REPO }] }] }), GITHUB_REPOSITORY: 'acme/factory', HAS_APP: 'true' });
+  const none = s.resolve({ CONFIG_JSON: JSON.stringify({ apps: [{ name: 'a', repos: [{ name: REPO }] }] }), GITHUB_REPOSITORY: 'acme/factory', HAS_CLIENT_IDENTITY: 'true' });
   assert.strictEqual(none[0], 'active=false');
 });

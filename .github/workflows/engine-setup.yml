@@ -21,10 +21,13 @@ on:
         default: v1
     secrets:
       FACTORY_APP_ID:
-        description: Id of the client's factory GitHub App. Empty means GITHUB_TOKEN, which reaches the factory repo only.
+        description: Id of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
         required: false
       FACTORY_APP_PRIVATE_KEY:
-        description: Private key of the factory GitHub App
+        description: Private key of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_CLIENT_TOKEN:
+        description: A token the client owns (for example a service account's fine-grained token). Used only when the variable FACTORY_IDENTITY is client-token.
         required: false
       ANTHROPIC_API_KEY:
         description: Model key. Only its presence is checked; the value is never read here
@@ -83,10 +86,11 @@ jobs:
       group: factory-setup
       cancel-in-progress: false
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
       MODE: ${{ inputs.mode }}
       HAS_FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID != '' }}
       HAS_FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY != '' }}
+      HAS_FACTORY_CLIENT_TOKEN: ${{ secrets.FACTORY_CLIENT_TOKEN != '' }}
       HAS_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
       HAS_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
       HAS_FACTORY_AWS_ROLE_ARN: ${{ secrets.FACTORY_AWS_ROLE_ARN != '' }}
@@ -124,13 +128,6 @@ jobs:
 
       # Read-only (contents: read) and unscoped on purpose: setup lists the installation's repos to draft factory.yml.
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (factory-app)
-        if: steps.factory-app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.factory-app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
-
       - name: Create the read token
         id: read-app
         if: env.HAS_APP == 'true'
@@ -144,13 +141,6 @@ jobs:
       # ADR-038: the only token that asks for pages: write, on the factory repo alone. If the org owner has not approved the
       # new permission yet this step fails softly and setup reports Pages as a manual step.
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (read-app)
-        if: steps.read-app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.read-app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
-
       - name: Create the Pages token
         id: pages-app
         if: env.HAS_APP == 'true'
@@ -163,39 +153,50 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-pages: ${{ inputs.mode == 'apply' && 'write' || 'read' }}
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (pages-app)
-        if: steps.pages-app.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.pages-app.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the factory identity
+        id: id-factory
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.factory-app.outputs.token }}
+          app-slug: ${{ steps.factory-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
 
-      - name: Pick the tokens
-        id: token
-        env:
-          FACTORY_APP: ${{ steps.factory-app.outputs.token }}
-          READ_APP: ${{ steps.read-app.outputs.token }}
-          PAGES_APP: ${{ steps.pages-app.outputs.token }}
-          FALLBACK: ${{ github.token }}
-        run: |
-          {
-            echo "factory=${FACTORY_APP:-$FALLBACK}"
-            echo "read=${READ_APP:-$FALLBACK}"
-            echo "pages=${PAGES_APP:-$FALLBACK}"
-          } >> "$GITHUB_OUTPUT"
+      - name: Pick the read identity
+        id: id-read
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.read-app.outputs.token }}
+          app-slug: ${{ steps.read-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+
+      # Pages: the Pages App token when it could be made, else the factory token. Setup reports Pages as a manual step when that token cannot manage it.
+      - name: Pick the Pages identity
+        id: id-pages
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.pages-app.outputs.token || steps.factory-app.outputs.token }}
+          app-slug: ${{ steps.pages-app.outputs.app-slug || steps.factory-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
 
       - name: Run setup
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           CONFIG_PATH: ${{ inputs.config }}
           ENGINE_REF: ${{ inputs.engine_ref }}
-          READ_TOKEN: ${{ steps.token.outputs.read }}
-          PAGES_TOKEN: ${{ steps.token.outputs.pages }}
+          READ_TOKEN: ${{ steps.id-read.outputs.token }}
+          PAGES_TOKEN: ${{ steps.id-pages.outputs.token }}
           ADMIN_TOKEN: ${{ secrets.FACTORY_SETUP_TOKEN }}
           REPORT_PATH: ${{ runner.temp }}/setup/setup-report.json
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         with:
-          github-token: ${{ steps.token.outputs.factory }}
+          github-token: ${{ steps.id-factory.outputs.token }}
           script: |
             const path = require('path');
             const setup = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/setup/setup.js'));

@@ -38,7 +38,10 @@ on:
         description: Id of the client's factory GitHub App. Required to write the holdout repo.
         required: false
       FACTORY_APP_PRIVATE_KEY:
-        description: Private key of the factory GitHub App
+        description: Private key of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_CLIENT_TOKEN:
+        description: A token the client owns (for example a service account's fine-grained token). Used only when the variable FACTORY_IDENTITY is client-token.
         required: false
 
 jobs:
@@ -73,7 +76,8 @@ jobs:
       group: factory-qa-${{ inputs.issue_number }}
       cancel-in-progress: false
     env:
-      HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
+      HAS_CLIENT_IDENTITY: ${{ (vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '') || (vars.FACTORY_IDENTITY == 'client-token' && secrets.FACTORY_CLIENT_TOKEN != '') }}
     steps:
       # The factory repo holds the spec the agent reads.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -105,12 +109,16 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-issues: write
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (status-token)
-        if: steps.status-token.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.status-token.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the status identity
+        id: id-status
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.status-token.outputs.token }}
+          app-slug: ${{ steps.status-token.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
 
       - name: Plan
         id: plan
@@ -120,7 +128,7 @@ jobs:
           ASKED: ${{ inputs.review_comments }}
           CONFIG_JSON: ${{ steps.config.outputs.config_json }}
         with:
-          github-token: ${{ steps.status-token.outputs.token || github.token }}
+          github-token: ${{ steps.id-status.outputs.token }}
           script: |
             const fs = require('fs');
             const path = require('path');
@@ -138,7 +146,7 @@ jobs:
             };
             const holdout = (config.verify && config.verify.holdout_repo) || '';
             if (!holdout) return stop('verify.holdout_repo is not set in factory.yml, so there is nowhere to put hidden tests.');
-            if (process.env.HAS_APP !== 'true') return stop(`GitHub App not installed. Writing the holdout repo ${holdout} needs the factory GitHub App (secrets FACTORY_APP_ID and FACTORY_APP_PRIVATE_KEY).`);
+            if (process.env.HAS_CLIENT_IDENTITY !== 'true') return stop(`No client identity. Writing the holdout repo ${holdout} needs one: set the FACTORY_IDENTITY variable to client-app (secrets FACTORY_APP_ID and FACTORY_APP_PRIVATE_KEY) or client-token (secret FACTORY_CLIENT_TOKEN).`);
 
             const apps = config.apps || [];
             const labelApp = labels.find((n) => n.startsWith('app:'));
@@ -178,7 +186,7 @@ jobs:
           MESSAGE: ${{ steps.plan.outputs.message }}
           ISSUE_NUMBER: ${{ inputs.issue_number }}
         with:
-          github-token: ${{ steps.status-token.outputs.token || github.token }}
+          github-token: ${{ steps.id-status.outputs.token }}
           script: |
             await github.rest.issues.createComment({ ...context.repo, issue_number: Number(process.env.ISSUE_NUMBER), body: `QA: ${process.env.MESSAGE}` });
 
@@ -294,6 +302,8 @@ jobs:
     concurrency:
       group: factory-qa-${{ inputs.issue_number }}-publish
       cancel-in-progress: false
+    env:
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -338,6 +348,7 @@ jobs:
       # Status token: comments on the issue in the factory repo, nothing else.
       - name: Get the status token
         id: status-token
+        if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
@@ -348,16 +359,9 @@ jobs:
 
       # Holdout token: contents and pull requests of the holdout repo only. Minted only for a result that passed the check.
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (status-token)
-        if: steps.status-token.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.status-token.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
-
       - name: Get the holdout token
         id: holdout-token
-        if: steps.verify.outputs.status == 'success'
+        if: steps.verify.outputs.status == 'success' && env.HAS_APP == 'true'
         uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
@@ -367,19 +371,36 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      # Status comments and issues are trusted only from the factory's own bot login (set-status isFactoryBot).
-      - name: Name the factory bot (holdout-token)
-        if: steps.holdout-token.outputs.app-slug != ''
-        env:
-          APP_SLUG: ${{ steps.holdout-token.outputs.app-slug }}
-        run: echo "FACTORY_BOT_LOGIN=${APP_SLUG}[bot]" >> "$GITHUB_ENV"
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the status identity
+        id: id-status
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.status-token.outputs.token }}
+          app-slug: ${{ steps.status-token.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+
+      # The holdout repo is a different repo of the app, so this needs a client identity.
+      - name: Pick the holdout identity
+        id: id-holdout
+        if: steps.verify.outputs.status == 'success'
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.holdout-token.outputs.token }}
+          app-slug: ${{ steps.holdout-token.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+          needs: ${{ needs.plan.outputs.holdout != github.repository && 'cross-repo' || '' }}
 
       - name: Check out the holdout repo
         if: steps.verify.outputs.status == 'success'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ needs.plan.outputs.holdout }}
-          token: ${{ steps.holdout-token.outputs.token }}
+          token: ${{ steps.id-holdout.outputs.token }}
           path: holdout-repo
           persist-credentials: false
 
@@ -409,7 +430,7 @@ jobs:
           REPO: ${{ needs.plan.outputs.holdout }}
           WORKSPACE: ${{ github.workspace }}/holdout-repo
         with:
-          github-token: ${{ steps.holdout-token.outputs.token }}
+          github-token: ${{ steps.id-holdout.outputs.token }}
           script: |
             await require(process.env.RUNNER_TEMP + '/engine/actions/publish/publish.js').main({ github, context, core });
 
@@ -422,7 +443,7 @@ jobs:
           PR_URL: ${{ steps.publish.outputs.pr_url }}
           ISSUE_NUMBER: ${{ inputs.issue_number }}
         with:
-          github-token: ${{ steps.status-token.outputs.token }}
+          github-token: ${{ steps.id-status.outputs.token }}
           script: |
             const fs = require('fs');
             const { BUNDLE_STATUS, RESULT_PATH, PR_URL } = process.env;

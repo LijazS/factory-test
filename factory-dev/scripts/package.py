@@ -21,7 +21,7 @@ REPO = Path(__file__).resolve().parents[2]
 ENGINE_DIR = ".factory-engine"      # where jobs find the engine files, relative to the workspace
 SKIP_DIRS = {"tests", "test", "node_modules", "__pycache__", ".git"}
 SKIP_NAMES = {".DS_Store", "Thumbs.db"}
-ENGINE_FOLDERS = ["actions", "bundles", "schemas", "runtime"]   # under factory-dev/engine/
+ENGINE_FOLDERS = ["actions", "bundles", "schemas", "runtime", "migrate"]   # under factory-dev/engine/
 DEV_ONLY_FILES = {"README.md"}      # the dashboard's README is about building it here
 LEFTOVER = re.compile(r"factory-dev/|(?<![\w.-])acme/")
 
@@ -92,7 +92,7 @@ def _token_and_fetch_steps(org, major, path):
         "      - name: Check for the App",
         "        id: engine-app",
         "        env:",
-        "          HAS_APP: ${{ secrets.FACTORY_APP_ID != '' }}",
+        "          HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}",
         '        run: echo "has_app=$HAS_APP" >> "$GITHUB_OUTPUT"',
         "",
         "      - name: Create the engine read token",
