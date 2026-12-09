@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-08T18:15:45.630Z",
+  "updated_at": "2026-12-09T05:41:47.004Z",
   "findings": {
     "02f1abd34673655b": {
       "fingerprint": "02f1abd34673655b",
@@ -17,7 +17,7 @@
       "cve": "CVE-2018-25091",
       "message": "urllib3 before 1.24.2 does not remove the authorization HTTP header when following a cross-origin redirect (i.e., a redirect that differs in host, port, or scheme). This can allow for credentials in the authorization header to be exposed to unintended hosts or transmitted in cleartext. NOTE: this issue exists because of an incomplete fix for CVE-2018-20060 (which was case-sensitive).",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -37,7 +37,7 @@
       "cve": "CVE-2025-50181",
       "message": "urllib3 redirects are not disabled when retries are disabled on PoolManager instantiation",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -57,7 +57,7 @@
       "cve": "CVE-2018-18074",
       "message": "Insufficiently Protected Credentials in Requests",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -77,7 +77,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "08c25f8797a61f22",
       "status": "open",
       "issue": null
@@ -97,7 +97,7 @@
       "cve": "CVE-2024-3651",
       "message": "Internationalized Domain Names in Applications (IDNA) vulnerable to denial of service from specially crafted inputs to idna.encode",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|idna",
       "status": "open",
       "issue": 7
@@ -117,7 +117,7 @@
       "cve": null,
       "message": "Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "0ed58a1fc47761e6",
       "status": "open",
       "issue": null
@@ -137,7 +137,7 @@
       "cve": "CVE-2023-43804",
       "message": "`Cookie` HTTP header isn't stripped on cross-origin redirects",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -157,7 +157,7 @@
       "cve": "CVE-2019-11324",
       "message": "The urllib3 library before 1.24.2 for Python mishandles certain cases where the desired set of CA certificates is different from the OS store of CA certificates, which results in SSL connections succeeding in situations where a verification failure is the correct outcome. This is related to use of the ssl_context, ca_certs, or ca_certs_dir argument.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -177,7 +177,7 @@
       "cve": "CVE-2026-21441",
       "message": "Decompression-bomb safeguards bypassed when following HTTP redirects (streaming API)",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -197,7 +197,7 @@
       "cve": null,
       "message": "gitleaks rule curl-auth-header matched a secret. The value is not stored. Rotate the credential.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "17c43e2de1bc2cf0",
       "status": "open",
       "issue": null
@@ -217,7 +217,7 @@
       "cve": "CVE-2024-37891",
       "message": "urllib3's Proxy-Authorization request header isn't stripped during cross-origin redirects",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -237,7 +237,7 @@
       "cve": "CVE-2024-3651",
       "message": "A vulnerability was identified in the kjd/idna library, specifically within the `idna.encode()` function, affecting version 3.6. The issue arises from the function's handling of crafted input strings, which can lead to quadratic complexity and consequently, a denial of service condition. This vulnerability is triggered by a crafted input that causes the `idna.encode()` function to process the input with considerable computational load, significantly increasing the processing time in a quadratic ",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|idna",
       "status": "open",
       "issue": 7
@@ -257,7 +257,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "204336c51161795b",
       "status": "open",
       "issue": null
@@ -277,7 +277,7 @@
       "cve": "CVE-2026-21441",
       "message": "Decompression-bomb safeguards bypassed when following HTTP redirects (streaming API)",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -297,7 +297,7 @@
       "cve": "CVE-2023-32681",
       "message": "Unintended leak of Proxy-Authorization header in requests",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -317,7 +317,7 @@
       "cve": "CVE-2023-45803",
       "message": "urllib3 is a user-friendly HTTP client library for Python. urllib3 previously wouldn't remove the HTTP request body when an HTTP redirect response using status 301, 302, or 303 after the request had its method changed from one that could accept a request body (like `POST`) to `GET` as is required by HTTP RFCs. Although this behavior is not specified in the section for redirects, it can be inferred by piecing together information from different sections and we have observed the behavior in other ",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -337,7 +337,7 @@
       "cve": "CVE-2025-66471",
       "message": "urllib3 streaming API improperly handles highly compressed data",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -357,7 +357,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "2e6ec24a47810469",
       "status": "open",
       "issue": null
@@ -377,7 +377,7 @@
       "cve": null,
       "message": "Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "2eb0bff4a967ef42",
       "status": "open",
       "issue": null
@@ -397,7 +397,7 @@
       "cve": "CVE-2025-66471",
       "message": "urllib3 streaming API improperly handles highly compressed data",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -417,7 +417,7 @@
       "cve": "CVE-2026-45409",
       "message": "Internationalized Domain Names in Applications (IDNA): Specially crafted inputs to idna.encode() can bypass CVE-2024-3651 fix",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|idna",
       "status": "open",
       "issue": 7
@@ -437,7 +437,7 @@
       "cve": "CVE-2020-26137",
       "message": "CRLF injection in urllib3",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -457,7 +457,7 @@
       "cve": "CVE-2026-25645",
       "message": "Requests is a HTTP library. Prior to version 2.33.0, the `requests.utils.extract_zipped_paths()` utility function uses a predictable filename when extracting files from zip archives into the system temporary directory. If the target file already exists, it is reused without validation. A local attacker with write access to the temp directory could pre-create a malicious file that would be loaded in place of the legitimate one. Standard usage of the Requests library is not affected by this vulner",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -477,7 +477,7 @@
       "cve": "CVE-2026-97689",
       "message": "urllib3: HTTPResponse.stream()/read_chunked() buffers an unbounded chunk-size line into memory",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -497,7 +497,7 @@
       "cve": "CVE-2026-25645",
       "message": "Requests has Insecure Temp File Reuse in its extract_zipped_paths() utility function",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -517,7 +517,7 @@
       "cve": "CVE-2026-25645",
       "message": "Requests has Insecure Temp File Reuse in its extract_zipped_paths() utility function",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -537,7 +537,7 @@
       "cve": "CVE-2024-47081",
       "message": "Requests vulnerable to .netrc credentials leak via malicious URLs",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -557,7 +557,7 @@
       "cve": "CVE-2018-18074",
       "message": "The Requests package before 2.20.0 for Python sends an HTTP Authorization header to an http URI upon receiving a same-hostname https-to-http redirect, which makes it easier for remote attackers to discover credentials by sniffing the network.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -577,7 +577,7 @@
       "cve": "CVE-2025-66418",
       "message": "urllib3 allows an unbounded number of links in the decompression chain",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -597,7 +597,7 @@
       "cve": "CVE-2026-144304",
       "message": "certifi bundles emSign root CAs with compromised intermediate CA keys",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|certifi",
       "status": "open",
       "issue": 4
@@ -617,7 +617,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "3e62868b3edc133e",
       "status": "open",
       "issue": null
@@ -637,7 +637,7 @@
       "cve": "CVE-2026-44431",
       "message": "urllib3 is an HTTP client library for Python. From 1.23 to before 2.7.0, cross-origin redirects followed from the low-level API via ProxyManager.connection_from_url().urlopen(..., assert_same_host=False) still forward these sensitive headers. This vulnerability is fixed in 2.7.0.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -657,7 +657,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "40facfddf2b0782e",
       "status": "open",
       "issue": null
@@ -677,7 +677,7 @@
       "cve": "CVE-2020-26137",
       "message": "urllib3 before 1.25.9 allows CRLF injection if the attacker controls the HTTP request method, as demonstrated by inserting CR and LF control characters in the first argument of putrequest(). NOTE: this is similar to CVE-2020-26116.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -697,7 +697,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "4a7945486a21c434",
       "status": "open",
       "issue": null
@@ -717,7 +717,7 @@
       "cve": "CVE-2019-11324",
       "message": "Improper Certificate Validation in urllib3",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -737,7 +737,7 @@
       "cve": "CVE-2020-26137",
       "message": "CRLF injection in urllib3",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -757,7 +757,7 @@
       "cve": "CVE-2023-45803",
       "message": "urllib3 is a user-friendly HTTP client library for Python. urllib3 previously wouldn't remove the HTTP request body when an HTTP redirect response using status 301, 302, or 303 after the request had its method changed from one that could accept a request body (like `POST`) to `GET` as is required by HTTP RFCs. Although this behavior is not specified in the section for redirects, it can be inferred by piecing together information from different sections and we have observed the behavior in other ",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -777,7 +777,7 @@
       "cve": "CVE-2024-35195",
       "message": "Requests `Session` object does not verify requests after making first request with verify=False",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -797,7 +797,7 @@
       "cve": "CVE-2026-21441",
       "message": "Decompression-bomb safeguards bypassed when following HTTP redirects (streaming API)",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -817,7 +817,7 @@
       "cve": "CVE-2026-144304",
       "message": "certifi bundles emSign root CAs with compromised intermediate CA keys",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|certifi",
       "status": "open",
       "issue": 4
@@ -837,7 +837,7 @@
       "cve": "CVE-2023-32681",
       "message": "Requests is a HTTP library. Since Requests 2.3.0, Requests has been leaking Proxy-Authorization headers to destination servers when redirected to an HTTPS endpoint. This is a product of how we use `rebuild_proxies` to reattach the `Proxy-Authorization` header to requests. For HTTP connections sent through the tunnel, the proxy will identify the header in the request itself and remove it prior to forwarding to the destination server. However when sent over HTTPS, the `Proxy-Authorization` header ",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -857,7 +857,7 @@
       "cve": "CVE-2023-45803",
       "message": "urllib3's request body not stripped after redirect from 303 status changes request method to GET",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -877,7 +877,7 @@
       "cve": "CVE-2024-37891",
       "message": "urllib3's Proxy-Authorization request header isn't stripped during cross-origin redirects",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -897,7 +897,7 @@
       "cve": "CVE-2024-35195",
       "message": "Requests `Session` object does not verify requests after making first request with verify=False",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -917,7 +917,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "6d6786339c9a7e99",
       "status": "open",
       "issue": null
@@ -937,7 +937,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "6f9489cd283d0b77",
       "status": "open",
       "issue": null
@@ -957,7 +957,7 @@
       "cve": "CVE-2025-50181",
       "message": "urllib3 redirects are not disabled when retries are disabled on PoolManager instantiation",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -977,7 +977,7 @@
       "cve": "CVE-2026-97689",
       "message": "urllib3: HTTPResponse.stream()/read_chunked() buffers an unbounded chunk-size line into memory",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -997,7 +997,7 @@
       "cve": "CVE-2023-32681",
       "message": "Requests is a HTTP library. Since Requests 2.3.0, Requests has been leaking Proxy-Authorization headers to destination servers when redirected to an HTTPS endpoint. This is a product of how we use `rebuild_proxies` to reattach the `Proxy-Authorization` header to requests. For HTTP connections sent through the tunnel, the proxy will identify the header in the request itself and remove it prior to forwarding to the destination server. However when sent over HTTPS, the `Proxy-Authorization` header ",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -1017,7 +1017,7 @@
       "cve": null,
       "message": "These permissions `os.stat(target).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH` are widely permissive and grant access to more people than may be necessary. A good default is `0o644` which gives read and write access to yourself and read access to everyone else.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "7bb25b4d893772bf",
       "status": "open",
       "issue": null
@@ -1037,7 +1037,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "7cd364a7973a09fc",
       "status": "open",
       "issue": null
@@ -1057,7 +1057,7 @@
       "cve": "CVE-2019-11236",
       "message": "Improper Neutralization of CRLF Sequences in urllib3 library for Python",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1077,7 +1077,7 @@
       "cve": "CVE-2026-25645",
       "message": "Requests is a HTTP library. Prior to version 2.33.0, the `requests.utils.extract_zipped_paths()` utility function uses a predictable filename when extracting files from zip archives into the system temporary directory. If the target file already exists, it is reused without validation. A local attacker with write access to the temp directory could pre-create a malicious file that would be loaded in place of the legitimate one. Standard usage of the Requests library is not affected by this vulner",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -1097,7 +1097,7 @@
       "cve": "CVE-2023-43804",
       "message": "`Cookie` HTTP header isn't stripped on cross-origin redirects",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1117,7 +1117,7 @@
       "cve": "CVE-2024-47081",
       "message": "Requests vulnerable to .netrc credentials leak via malicious URLs",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -1137,7 +1137,7 @@
       "cve": "CVE-2026-44431",
       "message": "urllib3 is an HTTP client library for Python. From 1.23 to before 2.7.0, cross-origin redirects followed from the low-level API via ProxyManager.connection_from_url().urlopen(..., assert_same_host=False) still forward these sensitive headers. This vulnerability is fixed in 2.7.0.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1157,7 +1157,7 @@
       "cve": "CVE-2026-97689",
       "message": "urllib3: HTTPResponse.stream()/read_chunked() buffers an unbounded chunk-size line into memory",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1177,7 +1177,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "85f3ab9fda585e4a",
       "status": "open",
       "issue": null
@@ -1197,7 +1197,7 @@
       "cve": "CVE-2023-43804",
       "message": "urllib3 is a user-friendly HTTP client library for Python. urllib3 doesn't treat the `Cookie` HTTP header special or provide any helpers for managing cookies over HTTP, that is the responsibility of the user. However, it is possible for a user to specify a `Cookie` header and unknowingly leak information via HTTP redirects to a different origin if that user doesn't disable redirects explicitly. This issue has been patched in urllib3 version 1.26.17 or 2.0.5.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1217,7 +1217,7 @@
       "cve": "CVE-2025-66471",
       "message": "urllib3 streaming API improperly handles highly compressed data",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1237,7 +1237,7 @@
       "cve": "CVE-2019-11236",
       "message": "In the urllib3 library through 1.24.1 for Python, CRLF injection is possible if the attacker controls the request parameter.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1257,7 +1257,7 @@
       "cve": "CVE-2023-32681",
       "message": "Unintended leak of Proxy-Authorization header in requests",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -1277,7 +1277,7 @@
       "cve": "CVE-2026-45409",
       "message": "Internationalized Domain Names in Applications (IDNA) for Python provides support for Internationalized Domain Names in Applications (IDNA) and Unicode IDNA Compatibility Processing. In versions prior to 3.15, payloads such as `\"\\u0660\" * N` or `\"\\u30fb\" * N + \"\\u6f22\"` utilize the `valid_contexto` function prior to length rejection, and for high values of `N` will take a long time to process. This is the same issue as CVE-2024-3651, however the original remediation in 2024 was not a complete fi",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|idna",
       "status": "open",
       "issue": 7
@@ -1297,7 +1297,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "a00b5d0cc5385692",
       "status": "open",
       "issue": null
@@ -1317,7 +1317,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "a47350e0a6561006",
       "status": "open",
       "issue": null
@@ -1337,7 +1337,7 @@
       "cve": "CVE-2024-37891",
       "message": "urllib3's Proxy-Authorization request header isn't stripped during cross-origin redirects",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1357,7 +1357,7 @@
       "cve": null,
       "message": "Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "a5e0bce9f4aa5eae",
       "status": "open",
       "issue": null
@@ -1377,7 +1377,7 @@
       "cve": "CVE-2023-45803",
       "message": "urllib3's request body not stripped after redirect from 303 status changes request method to GET",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1397,7 +1397,7 @@
       "cve": "CVE-2024-37891",
       "message": "urllib3's Proxy-Authorization request header isn't stripped during cross-origin redirects",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1417,7 +1417,7 @@
       "cve": null,
       "message": "These permissions `0o700` are widely permissive and grant access to more people than may be necessary. A good default is `0o644` which gives read and write access to yourself and read access to everyone else.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "a89d2cf1068f20a2",
       "status": "open",
       "issue": null
@@ -1437,7 +1437,7 @@
       "cve": null,
       "message": "Detected SHA1 hash algorithm which is considered insecure. SHA1 is not collision resistant and is therefore not suitable as a cryptographic signature. Use SHA256 or SHA3 instead.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "ab977eb50d25c9de",
       "status": "open",
       "issue": null
@@ -1457,7 +1457,7 @@
       "cve": "CVE-2020-26137",
       "message": "urllib3 before 1.25.9 allows CRLF injection if the attacker controls the HTTP request method, as demonstrated by inserting CR and LF control characters in the first argument of putrequest(). NOTE: this is similar to CVE-2020-26116.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1477,7 +1477,7 @@
       "cve": "CVE-2024-47081",
       "message": "Requests vulnerable to .netrc credentials leak via malicious URLs",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -1497,7 +1497,7 @@
       "cve": "CVE-2024-47081",
       "message": "Requests vulnerable to .netrc credentials leak via malicious URLs",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -1517,7 +1517,7 @@
       "cve": "CVE-2025-66418",
       "message": "urllib3 allows an unbounded number of links in the decompression chain",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1537,7 +1537,7 @@
       "cve": "CVE-2023-43804",
       "message": "urllib3 is a user-friendly HTTP client library for Python. urllib3 doesn't treat the `Cookie` HTTP header special or provide any helpers for managing cookies over HTTP, that is the responsibility of the user. However, it is possible for a user to specify a `Cookie` header and unknowingly leak information via HTTP redirects to a different origin if that user doesn't disable redirects explicitly. This issue has been patched in urllib3 version 1.26.17 or 2.0.5.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1557,7 +1557,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "ba60f292e80ad824",
       "status": "open",
       "issue": null
@@ -1577,7 +1577,7 @@
       "cve": "CVE-2026-44431",
       "message": "urllib3: Sensitive headers forwarded across origins in proxied low-level redirects",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1597,7 +1597,7 @@
       "cve": null,
       "message": "gitleaks rule generic-api-key matched a secret. The value is not stored. Rotate the credential.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "bd28474857d6cdfd",
       "status": "open",
       "issue": null
@@ -1617,7 +1617,7 @@
       "cve": "CVE-2024-35195",
       "message": "Requests `Session` object does not verify requests after making first request with verify=False",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -1637,7 +1637,7 @@
       "cve": null,
       "message": "This workflow uses `secrets: inherit` to pass all of the calling workflow's secrets to a reusable workflow. This violates the principle of least privilege because the called workflow receives access to every secret in the repository, not just the ones it needs. If the called workflow is compromised or sourced from a third party, an attacker gains access to all repository secrets. Instead, explicitly pass only the secrets that the called workflow requires using the `secrets:` map, e.g. `secrets: ",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "c2462d3e3cd1bf9a",
       "status": "open",
       "issue": 9
@@ -1657,7 +1657,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "c707deb48173acb4",
       "status": "open",
       "issue": null
@@ -1677,7 +1677,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "cc21db06839b5117",
       "status": "open",
       "issue": null
@@ -1697,7 +1697,7 @@
       "cve": "CVE-2026-97689",
       "message": "urllib3: HTTPResponse.stream()/read_chunked() buffers an unbounded chunk-size line into memory",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1717,7 +1717,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "d1fe9a81dfc01df6",
       "status": "open",
       "issue": null
@@ -1737,7 +1737,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "d5dea7895e6521d6",
       "status": "open",
       "issue": null
@@ -1757,7 +1757,7 @@
       "cve": "CVE-2026-44431",
       "message": "urllib3: Sensitive headers forwarded across origins in proxied low-level redirects",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1777,7 +1777,7 @@
       "cve": null,
       "message": "gitleaks rule generic-api-key matched a secret. The value is not stored. Rotate the credential.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "d8dff24f85a56bcc",
       "status": "open",
       "issue": null
@@ -1797,7 +1797,7 @@
       "cve": "CVE-2026-21441",
       "message": "Decompression-bomb safeguards bypassed when following HTTP redirects (streaming API)",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1817,7 +1817,7 @@
       "cve": "CVE-2025-50181",
       "message": "urllib3 redirects are not disabled when retries are disabled on PoolManager instantiation",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1837,7 +1837,7 @@
       "cve": "CVE-2025-50181",
       "message": "urllib3 redirects are not disabled when retries are disabled on PoolManager instantiation",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1857,7 +1857,7 @@
       "cve": "CVE-2018-25091",
       "message": "Authorization Header forwarded on redirect",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1877,7 +1877,7 @@
       "cve": "CVE-2024-35195",
       "message": "Requests `Session` object does not verify requests after making first request with verify=False",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|requests",
       "status": "open",
       "issue": 5
@@ -1897,7 +1897,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "f4dd4edf38c46ab0",
       "status": "open",
       "issue": null
@@ -1917,7 +1917,7 @@
       "cve": "CVE-2025-66471",
       "message": "urllib3 streaming API improperly handles highly compressed data",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "LijazS/factory-test|urllib3",
       "status": "open",
       "issue": 8
@@ -1937,7 +1937,7 @@
       "cve": null,
       "message": "Detected SHA1 hash algorithm which is considered insecure. SHA1 is not collision resistant and is therefore not suitable as a cryptographic signature. Use SHA256 or SHA3 instead.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "fdafd63835f8a022",
       "status": "open",
       "issue": null
@@ -1957,7 +1957,7 @@
       "cve": null,
       "message": "gitleaks rule generic-api-key matched a secret. The value is not stored. Rotate the credential.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-08T18:15:45.630Z",
+      "last_seen": "2026-12-09T05:41:47.004Z",
       "group": "fdc6b7c58ff3392a",
       "status": "open",
       "issue": null
