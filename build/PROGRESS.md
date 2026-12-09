@@ -2,22 +2,27 @@
 
 The single place to see where the build is. Updated at the end of every phase and whenever a session stops mid-phase. The plan itself is `software-factory/docs/PLAN.md`.
 
-**Current round:** 4 — trust-first, no GitHub App (`build/PLAN-ROUND4.md`). **Current phase:** T0 done, waiting for the owner's sign-off; next T1 (identity layer).
+**Current round:** 4 — trust-first, no GitHub App (`build/PLAN-ROUND4.md`). **Current phase:** overnight run (owner approved 2026-12-10 02:06 IST, no questions, keep going).
 
 ## Round 4 (trust-first)
 
 | Phase | Name | Status | Started | Finished | Exit test |
 |---|---|---|---|---|---|
-| T0 | Re-baseline docs | Done; waiting for owner sign-off | 2026-12-10 | 2026-12-10 | Owner sign-off |
-| T1 | Identity layer | Not started | | | |
-| T2 | Dashboard without sign-in | Not started | | | |
-| T3 | migrate-ci lane | Not started | | | |
-| T4 | Evidence packs | Not started | | | |
-| T5 | Business report | Not started | | | |
+| T0 | Re-baseline docs | Done (owner approved) | 2026-12-10 | 2026-12-10 | Owner sign-off |
+| T1 | Identity layer | Done offline (f132ce4); GitHub run pending | 2026-12-10 | 2026-12-10 | Pending: needs a run on factory-test |
+| T2 | Dashboard without sign-in | In progress | 2026-12-10 | | |
+| T3 | migrate-ci lane | Done offline (645ac31); CI mode in progress | 2026-12-10 | | Fixture migrates; real pipeline pending |
+| T4 | Evidence packs | Done offline (377756d); workflow wiring in progress | 2026-12-10 | | |
+| T5 | Business report | In progress | 2026-12-10 | | |
 | T6 | Trust ladder and learnings | Not started | | | |
 | T7 | Pilot kit and pitch | Not started | | | |
 
 Round 3 (`build/PLAN-NEXT.md`) is committed locally and waiting for the owner to push.
+
+### Where the overnight run stands (round 4)
+- History rewritten 2026-12-10 to drop Claude co-author/session trailers (owner asked); backup branch `backup/before-trailer-rewrite` is local only. Pushing now needs `git push --force-with-lease origin main` (owner's call).
+- Running check.sh on the mounted folder is slow; run it on a copy: `rsync -a --delete --exclude node_modules <repo>/ ~/work/repo/ && cd ~/work/repo && bash factory-dev/scripts/check.sh` (about 30 s). actionlint/zizmor can't be installed on this machine (no network to github.com/PyPI).
+- In progress: T2 dashboard (snapshot + handoff + engine-command), T5 business report, wiring of T4 workflow edits + engine-migrate CI mode. Next: T6, T7, independent review, re-run full checks.
 
 ## Rounds 1–3 (PLAN.md phases)
 
