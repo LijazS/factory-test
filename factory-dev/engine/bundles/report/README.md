@@ -5,6 +5,7 @@ The weekly report of the PLAN success metrics. A script bundle: no model. Contra
 | File | Job |
 |---|---|
 | `metrics.js` | Pure functions. Each metric returns `{value, numerator, denominator, note, window_days}`. |
+| `business.js` | Pure functions for the business numbers (hours saved, cost per change, CVE exposure window, backlog burned, migrations, DORA, controls coverage). |
 | `report.js` | Reads GitHub and `factory-data`, calls `metrics.js`, writes the report, comments, posts to Slack. |
 
 ## What it reads
@@ -29,6 +30,22 @@ Rates are fractions (0.25 is 25%). `value` is `null` and `note` says why when a 
 
 The report also holds `stages` (work items per stage label) and `activity` (events per name in the window). `previous` on each metric is last week's value.
 
+## Business view
+
+Next to the seven metrics the report has `business` (CONTRACTS.md section 30.1, `software-factory/docs/ROI.md`). Inputs the client sets in `factory.yml`: `report.baseline_minutes` per kind of work, `report.price` per model (per million tokens) and `report.currency`. Everything else comes from receipts, issues, PRs, the findings index and `releases/` on `factory-data`. A missing input gives `null` and a note, never a guess. The previous window (7 days before) is computed from the same data, so last week's number shows even when no report was written then.
+
+| Key | Headline value |
+|---|---|
+| `hours_saved` | merged changes x baseline minutes, in hours (migrate-ci: the receipt's `manual_baseline_minutes` when present). Review time is not subtracted: it is not measured. |
+| `cost_per_change` | priced receipt tokens of the window / merged factory changes; total and per kind alongside |
+| `cve_exposure_window` | median days from first seen to fixed for findings fixed in the window; p90, open count, oldest open and the previous window alongside |
+| `backlog_burned` | work items closed minus opened, by `type:` label |
+| `migrations` | migrate-ci changes merged; job totals and open questions from the receipts' `migration` field when they carry it |
+| `dora` | deployment frequency (release records), lead time (PR opened to merged), change failure rate (reverts and `hotfix` PRs), time to restore (`incident` issues) |
+| `controls_coverage` | share of merged changes whose receipt claims a control, per control |
+
+The markdown comment and the Slack text start with the same numbers in plain words, each with its basis. Tests: `report_business.test.js` (hand-calculated seeded data) and `report_run.test.js`.
+
 ## Output
 
-`reports/<YYYY>-W<ww>.json` on `factory-data` (ISO week of the run), and one comment per week on the open issue titled `Factory weekly report` (created once by the bot, pinned when the token may). A rerun of the same week updates the file and the comment. With `policies.mode: paused` nothing is written. The Slack webhook is read from the secret `FACTORY_SLACK_WEBHOOK` and is never logged.
+`reports/<YYYY>-W<ww>.json` on `factory-data` (ISO week of the run, with `metrics` and `business`), and one comment per week on the open issue titled `Factory weekly report` (created once by the bot, pinned when the token may). A rerun of the same week updates the file and the comment. With `policies.mode: paused` nothing is written. The Slack webhook is read from the secret `FACTORY_SLACK_WEBHOOK` and is never logged.

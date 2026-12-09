@@ -112,6 +112,48 @@
         }
       }
     },
+    "report": {
+      "type": "object",
+      "description": "Business numbers of the weekly report (CONTRACTS.md section 30.1, software-factory/docs/ROI.md). Every value is set by the client; nothing is assumed. Without a baseline or a price the number is null with a reason.",
+      "properties": {
+        "baseline_minutes": {
+          "type": "object",
+          "description": "Minutes a person needs to do one change of this kind by hand. Kinds: feature, bug, sec-fix, migrate-ci, or any bundle name.",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "price": {
+          "type": "object",
+          "description": "Price per model, per million tokens, in report.currency. Key is the model name as it appears in the receipts.",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "input",
+              "output"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "input": {
+                "type": "number",
+                "minimum": 0
+              },
+              "output": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Currency of report.price, for example USD or INR."
+        }
+      },
+      "additionalProperties": false
+    },
     "schedules": {
       "type": "object",
       "additionalProperties": {
@@ -150,7 +192,9 @@
         "allow_extra": {
           "description": "Extra hosts the agent jobs that run Bash may reach (private registry, docs site), on top of the model endpoint, the stack's package registries and GitHub.",
           "type": "array",
-          "items": { "type": "string" }
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false

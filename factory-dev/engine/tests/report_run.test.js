@@ -258,3 +258,32 @@ test('prLines: bots are told apart by type or [bot] login; unreadable and huge P
   assert.deepStrictEqual(await r.prLines(w.github, REPO, 1), { factory_lines: 10, human_lines: 3 });
   assert.strictEqual(await r.prLines(w.github, REPO, 2), null);
 });
+
+test('run: the business numbers use factory.yml report settings, receipts and release records, and reach the file, the comment and Slack', async () => {
+  const w = fakeGithub({
+    prs: { 'acme/web': [pull({ number: 1 })], 'acme/factory': [] },
+    commits: { 1: [{ sha: 'a1', author: bot, stats: { additions: 10, deletions: 0 } }] },
+    issues: [{ number: 10, state: 'closed', title: 'x', body: '', labels: [{ name: 'type:bug' }], created_at: '2026-12-01T10:00:00Z', closed_at: '2026-12-03T10:00:00Z', user: { type: 'Bot' } }],
+    files: {
+      'receipts/10/501.json': JSON.stringify({
+        issue: 10, repo: 'acme/web', pr: 1, bundle: 'bugfix', model: 'm1', created_at: '2026-12-02T09:00:00Z', input_tokens: 1000000, output_tokens: 0,
+        controls: [{ id: 'SOC2-CC8.1', title: 'Change management' }],
+      }),
+      'releases/shop/v1.json': JSON.stringify({ version: 'v1', created_at: '2026-12-03T09:00:00Z' }),
+    },
+  });
+  const settings = { baseline_minutes: { bug: 90 }, price: { m1: { input: 2, output: 10 } }, currency: 'USD' };
+  const posted = [];
+  const report = await r.run({
+    github: w.github, read: w.github, repo: REPO, config: { ...config, report: settings }, hasClient: true, slackUrl: SLACK_URL, core: fakeCore(),
+    deps: { now: NOW, fetch: async (url, init) => { posted.push(JSON.parse(init.body).text); return { ok: true, status: 200 }; } },
+  });
+  assert.strictEqual(report.business.hours_saved.value, 1.5); // one merged bug fix x 90 minutes
+  assert.strictEqual(report.business.cost_per_change.value, 2); // 1,000,000 input tokens x 2 per million, one merged change
+  assert.strictEqual(report.business.controls_coverage.value, 1);
+  assert.strictEqual(report.business.dora.deployment_frequency.value, 1);
+  assert.deepStrictEqual([report.business.backlog_burned.opened, report.business.backlog_burned.closed], [1, 1]);
+  assert.strictEqual(JSON.parse(w.readFile('reports/2026-W50.json')).business.hours_saved.value, 1.5);
+  assert.match(w.st.comments[0].body, /## Factory weekly report 2026-W50\n\nWindow: .*\n\n### Business view\n\n- \*\*Hours saved:\*\* 1\.5 h/);
+  assert.match(posted[0], /Business view\nHours saved: 1\.5 h/);
+});

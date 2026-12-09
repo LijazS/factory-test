@@ -10,7 +10,12 @@
 //   receipts  [{issue, created_at, cost_usd}]
 //   findings  the `findings` object of findings/index.json (fingerprint -> record), or null when there is no index
 //   activity  [{ts, event}]
+// Business numbers (hours saved, cost, ...) live in business.js; computeReport puts them under `business`. Extra inputs for them:
+//   releases  [{app, version, created_at}], settings the `report` section of factory.yml, issues also need created_at,
+//   prs also labels, receipts also repo, pr, bundle, model, tokens, controls.
 // A rate is a fraction (0.25 = 25%). value is null when the metric cannot be computed, and note says why.
+
+const business = require('./business.js');
 
 const DAY = 86400000;
 const WINDOW_DAYS = 7;
@@ -201,7 +206,7 @@ function activityCounts(activity, from, to) {
   return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
 }
 
-function computeReport({ now, prs = [], issues = [], receipts = [], findings = null, activity = [] }) {
+function computeReport({ now, prs = [], issues = [], receipts = [], findings = null, activity = [], releases = [], settings }) {
   const to = Date.parse(now);
   const from = to - WINDOW_DAYS * DAY;
   return {
@@ -218,6 +223,7 @@ function computeReport({ now, prs = [], issues = [], receipts = [], findings = n
       slop_per_1000_lines: slopPer1000(prs, from, to),
       cost_per_merged_item: costPerMergedItem(prs, receipts, from, to),
     },
+    business: business.computeBusiness({ now: new Date(to).toISOString(), prs, issues, receipts, findings, releases, settings }),
     stages: stageCounts(issues, from, to),
     overlays: overlayCounts(issues, from, to),
     activity: activityCounts(activity, from, to),
@@ -270,11 +276,15 @@ function renderMarkdown(report) {
     const line = metricLine(key, m);
     return `| ${line.label} | ${line.text} | ${LABELS[key][2]} | ${String(line.note).replace(/\|/g, '/')} |`;
   });
+  const view = report.business
+    ? ['### Business view', '', ...business.businessLines(report.business).map((l) => `- **${l.label}:** ${l.text.replace(/\.$/, '')}. _Basis: ${l.basis}_`), '', '### Success metrics', '']
+    : [];
   return [
     `## Factory weekly report ${report.week}`,
     '',
     `Window: ${report.window.from.slice(0, 10)} to ${report.window.to.slice(0, 10)} (UTC)`,
     '',
+    ...view,
     '| Metric | This week | Target | Note |',
     '|---|---|---|---|',
     ...rows,
@@ -290,7 +300,8 @@ function renderText(report) {
     const line = metricLine(key, m);
     return `${line.label}: ${line.text}${line.note ? ` - ${line.note}` : ''}`;
   });
-  return [`Factory weekly report ${report.week}`, ...lines, `Work items by stage: ${stageText(report.stages)}.`, `Of these: ${overlayText(report.overlays)}.`].join('\n');
+  const view = report.business ? ['Business view', ...business.businessLines(report.business).map((l) => `${l.label}: ${l.text} (${l.basis})`), ''] : [];
+  return [`Factory weekly report ${report.week}`, ...view, ...lines, `Work items by stage: ${stageText(report.stages)}.`, `Of these: ${overlayText(report.overlays)}.`].join('\n');
 }
 
 module.exports = {

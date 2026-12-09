@@ -37,6 +37,17 @@ policies:
     max_files_changed: 40
     max_lines_changed: 800
 
+# report:                           # business numbers in the weekly report (software-factory/docs/ROI.md); leave out what you do not know
+#   # EXAMPLE VALUES: replace each with your own, or delete the lines. Without a value the report says "n/a" and why; it never guesses.
+#   baseline_minutes:                # minutes one change of this kind takes a person by hand
+#     feature: 480
+#     bug: 120
+#     sec-fix: 90
+#     migrate-ci: 960                # a migration receipt's own manual_baseline_minutes wins when it has one
+#   price:                           # per million tokens, in the currency below; the key is the model name in your receipts
+#     example-model-name: { input: 3.00, output: 15.00 }   # EXAMPLE: use your provider's price list
+#   currency: USD
+
 budgets:
   per_run_usd: 5
   per_month_usd: 100

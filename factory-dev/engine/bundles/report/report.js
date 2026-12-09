@@ -56,7 +56,7 @@ async function collectIssues(read, repo, sinceIso) {
   const closed = await listPages(read.rest.issues.listForRepo, { ...repo, state: 'closed', since: sinceIso, sort: 'updated', direction: 'desc' }, (i) => i.updated_at < sinceIso);
   return [...open, ...closed]
     .filter((i) => !i.pull_request)
-    .map((i) => ({ number: i.number, state: i.state, closed_at: i.closed_at, labels: labelNames(i.labels) }));
+    .map((i) => ({ number: i.number, state: i.state, created_at: i.created_at || null, closed_at: i.closed_at || null, labels: labelNames(i.labels) }));
 }
 
 // Lines the factory and people changed on a PR, from its commits. null when the commits cannot be read.
@@ -91,7 +91,7 @@ async function collectPrs(read, fullName, now, core) {
   for (const p of list.filter((x) => x.updated_at >= cutoff)) {
     const pr = {
       repo: fullName, number: p.number, title: p.title || '', head_ref: (p.head && p.head.ref) || '', state: p.state,
-      created_at: p.created_at, merged_at: p.merged_at || null, closed_at: p.closed_at || null, body: p.body || '',
+      labels: labelNames(p.labels), created_at: p.created_at, merged_at: p.merged_at || null, closed_at: p.closed_at || null, body: p.body || '',
       factory_lines: null, human_lines: null,
     };
     if (pr.merged_at && Date.parse(pr.merged_at) >= windowStart && (m.isSpec(pr) || m.isCode(pr))) {
@@ -121,7 +121,7 @@ const parseJson = (text) => {
 
 // Receipts, activity lines of the window's months, the findings index and last week's report; empty when there is no branch yet.
 async function collectData(read, repo, now, previousWeek) {
-  const empty = { receipts: [], activity: [], findings: null, previous: null };
+  const empty = { receipts: [], activity: [], findings: null, releases: [], previous: null };
   let tree;
   try {
     const ref = await read.rest.git.getRef({ ...repo, ref: `heads/${BRANCH}` });
@@ -134,7 +134,7 @@ async function collectData(read, repo, now, previousWeek) {
   const files = new Map(tree.filter((t) => t.type === 'blob').map((t) => [t.path, t.sha]));
   const out = { ...empty };
 
-  const months = new Set([new Date(now - m.WINDOW_DAYS * DAY), new Date(now)].map((d) => `activity/${d.toISOString().slice(0, 7)}.jsonl`));
+  const months = new Set([new Date(now - 2 * m.WINDOW_DAYS * DAY), new Date(now - m.WINDOW_DAYS * DAY), new Date(now)].map((d) => `activity/${d.toISOString().slice(0, 7)}.jsonl`));
   for (const file of months) {
     if (!files.has(file)) continue;
     for (const line of (await readBlob(read, repo, files.get(file))).split('\n')) {
@@ -157,6 +157,11 @@ async function collectData(read, repo, now, previousWeek) {
   if (files.has('findings/index.json')) {
     const index = parseJson(await readBlob(read, repo, files.get('findings/index.json')));
     out.findings = index && index.findings && typeof index.findings === 'object' ? index.findings : null;
+  }
+  for (const [p, sha] of files) {
+    if (!/^releases\/[^/]+\/[^/]+\.json$/.test(p)) continue;
+    const rec = parseJson(await readBlob(read, repo, sha));
+    if (rec && rec.created_at) out.releases.push({ app: p.split('/')[1], version: rec.version || '', created_at: rec.created_at });
   }
   const prevPath = m.reportPath(previousWeek);
   if (files.has(prevPath)) out.previous = parseJson(await readBlob(read, repo, files.get(prevPath)));
@@ -215,7 +220,7 @@ async function run({ github, read, repo, config, hasClient, slackUrl, core, deps
   const plan = planRepos(config, { factory, hasClient });
   for (const s of plan.skipped) core.info(`Report skips ${s.repo}: ${s.why}.`);
 
-  const sinceIso = new Date(now - m.WINDOW_DAYS * DAY).toISOString();
+  const sinceIso = new Date(now - 2 * m.WINDOW_DAYS * DAY).toISOString(); // two windows: the business numbers compare with the one before
   const issues = await collectIssues(read, repo, sinceIso);
   const prs = [];
   for (const name of plan.repos) {
@@ -228,7 +233,7 @@ async function run({ github, read, repo, config, hasClient, slackUrl, core, deps
   const previousWeek = m.weekName(new Date(now - m.WINDOW_DAYS * DAY));
   const data = await collectData(read, repo, now, previousWeek);
 
-  const base = m.computeReport({ now: new Date(now).toISOString(), prs, issues, receipts: data.receipts, findings: data.findings, activity: data.activity });
+  const base = m.computeReport({ now: new Date(now).toISOString(), prs, issues, receipts: data.receipts, findings: data.findings, activity: data.activity, releases: data.releases, settings: config.report });
   const report = m.withPrevious(base, data.previous);
   const markdown = m.renderMarkdown(report);
   core.info(m.renderText(report));
