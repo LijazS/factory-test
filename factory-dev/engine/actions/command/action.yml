@@ -1,0 +1,57 @@
+name: Factory command
+description: Parse a "/factory <verb> [arg]" comment (first line only, fixed grammar) and start the matching engine workflow. The comment text is read only by the grammar parser; it never reaches a shell or a model (CONTRACTS.md section 40).
+
+inputs:
+  mode:
+    description: parse (only report whether it is a valid command and what identity it needs) or run (do it and reply).
+    default: run
+  comment-body:
+    description: The comment text. Passed to the script as an environment variable only.
+    required: true
+  actor:
+    description: Login of the commenter (already checked for write access).
+    required: true
+  thread-number:
+    description: Number of the issue or pull request the comment is on.
+    required: true
+  is-pull-request:
+    description: "'true' when the thread is a pull request."
+    default: 'false'
+  stop:
+    description: The repository variable FACTORY_STOP (empty when the line runs).
+    default: ''
+  token:
+    description: The factory identity's token (identity action output). Starts workflows and posts the reply.
+    required: true
+  variables-token:
+    description: Token from the identity step that was asked for variables-write. Empty when none.
+    default: ''
+  needs-ok:
+    description: "'true' when that identity step passed."
+    default: 'false'
+
+outputs:
+  valid:
+    description: "'true' when the comment is a valid command."
+    value: ${{ steps.command.outputs.valid }}
+  needs:
+    description: The identity need of the verb (for the identity action), or empty.
+    value: ${{ steps.command.outputs.needs }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run the command
+      id: command
+      shell: bash
+      env:
+        COMMAND_MODE: ${{ inputs.mode }}
+        COMMENT_BODY: ${{ inputs.comment-body }}
+        ACTOR: ${{ inputs.actor }}
+        THREAD_NUMBER: ${{ inputs.thread-number }}
+        IS_PULL_REQUEST: ${{ inputs.is-pull-request }}
+        STOP_VALUE: ${{ inputs.stop }}
+        API_TOKEN: ${{ inputs.token }}
+        VARIABLES_TOKEN: ${{ inputs.variables-token }}
+        NEEDS_OK: ${{ inputs.needs-ok }}
+      run: node "$GITHUB_ACTION_PATH/command.js"

@@ -1,90 +1,73 @@
 # Dashboard (GitHub Pages)
 
-> **Round 4 (December 2026):** sign-in through the factory App is replaced by a token-free dashboard: it reads a published snapshot and every action hands off to GitHub (ADR-041). Rewritten in phase T2.
+> **Round 4 (December 2026), ADR-041:** the dashboard holds no tokens and calls no API. It reads one published file (`data/snapshot.json`) and every action is a link to GitHub, a copied `/factory` command, or a prefilled form. The sections below describe that dashboard. Screens in section 5 that still say "Settings editor" or "writes" describe the longer-term design; each button there is now the handoff in section 6.
 
-The dashboard is the factory's control room. **Every action in the factory can be done from it** — setup, intake, specs, builds, reviews, merges, scans, pen tests, fixes, releases, settings, upgrades and reports. Nobody has to open GitHub, Jira or a terminal for day-to-day work.
+The dashboard is the factory's control room for **looking**: the board, the specs, the pull requests and their checks, runs, findings, releases, settings and the weekly report. Work you do happens on GitHub, one click away, and the dashboard takes you to the right page.
 
-It is still a static site on GitHub Pages: no backend, no database. It talks straight to the GitHub API with the signed-in person's own permissions, so GitHub stays the single source of truth and the single place permissions are enforced.
+It is a static site on GitHub Pages: no backend, no database, no sign-in. A scheduled workflow (`factory-pages.yml`) reads GitHub with the repository's built-in read-only token, writes `data/snapshot.json` and deploys it with the site. The page reads only that file from its own address.
 
 > Everything here also works without the dashboard (issues, PR reviews, environment approvals, `/factory` comments). The dashboard is the friendly front door, not a dependency.
 
 ---
 
-## 0. How you use it — a walkthrough
+## 0. How you use it, a walkthrough
 
-**One idea to hold on to:** there is one GitHub App per client (for example *Acme Factory*), and it is used in two ways.
+**One idea to hold on to:** the dashboard shows; GitHub decides. Looking needs no account. Doing anything needs GitHub, so every button opens GitHub.
 
 | | Acts as | Used for | Where the credential lives |
 |---|---|---|---|
-| **You, through the App** | The signed-in person | Everything you click in the dashboard: requests, approvals, merges, releases, settings | A short-lived sign-in token in your browser tab |
-| **The App itself** | "Acme Factory[bot]" | Everything the agents do: writing specs and code, opening PRs, scanning, pen testing | The App's private key, kept in the factory repo's secrets, used only inside workflows |
-
-Your clicks are recorded as **you** ("jane via Acme Factory"). The agents' work is recorded as **the App**. You can only do what you are already allowed to do in GitHub, and only in repos the App is installed on.
+| **You, on GitHub** | You | Approving, merging, commenting, new requests, releases, stop and resume | Your own GitHub session; the dashboard never sees it |
+| **The factory** | The built-in `GITHUB_TOKEN`, or the client App if you chose one (ADR-040) | Everything the agents do, and the snapshot | Inside workflows only |
 
 ```mermaid
 flowchart LR
-    subgraph Browser["Your browser"]
-        P["Dashboard on GitHub Pages"]
-    end
     subgraph GH["GitHub"]
         API["GitHub API"]
-        WF["Factory workflows"]
-        REPOS["Factory repo + app repos"]
+        WF["factory-pages.yml<br/>every 15 min, after reconcile, on demand"]
+        CMD["engine-command.yml<br/>/factory comments"]
     end
-    H["Sign-in helper<br/>(tiny function in client's cloud)"]
-    P -->|"1. Sign in with Acme Factory"| H
-    H -->|"2. your user token (8 h)"| P
-    P -->|"3. your clicks, as you"| API
-    API --> REPOS
-    API -->|"4. 'run this stage'"| WF
-    WF -->|"5. agent work, as the App"| REPOS
+    P["Dashboard (static page)<br/>reads data/snapshot.json only"]
+    WF -->|"built-in token, read-only"| API
+    WF -->|"deploys site + snapshot"| P
+    P -->|"link, new tab"| GH
+    GH -->|"you click on GitHub"| CMD
+    CMD -->|"dispatches existing workflows"| WF
 ```
 
-### 0.1 First time (one admin, about an hour)
+### 0.1 First time
 
-1. Open the dashboard, e.g. `https://acme.github.io/acme-factory`. It sees nothing is set up and opens the **setup wizard**.
-2. Paste a **temporary setup token** (a fine-grained token that expires in one day). It is needed only because the App does not exist yet; the wizard throws it away at the end.
-3. Click **Create factory App** → GitHub shows the App's name and permissions → click **Create**. You land back on the dashboard, which saves the App's keys as encrypted secrets.
-4. Click **Install** → on GitHub, pick the factory repo and the app repos → back to the dashboard.
-5. Click **Deploy sign-in helper** → a workflow deploys the small sign-in function into your cloud (AWS Lambda by default).
-6. Choose the AI model (Bedrock / Vertex / API key), click **Run setup**, review the generated `factory.yml`, add your spec approvers, release approvers and security team, choose **Shadow mode** for week one.
-7. Click **Finish** → the wizard deletes the setup token from your browser and signs you in again with **Sign in with Acme Factory**. Revoke the setup token on GitHub (the wizard links to it).
+1. Set up the factory as in [CLIENT-SETUP.md](CLIENT-SETUP.md). The `factory-pages` workflow comes with the template; run it once (Actions, factory-pages, Run workflow) or wait for the next scheduled run.
+2. Open `https://<org>.github.io/<factory-repo>`. The footer shows "Data as of <time>".
+3. There is nothing to sign in to. A private repository's Pages site is visible only to people GitHub lets in (a paid plan; ADR-027). Anyone who can open the site sees the snapshot, so it holds no secrets, no tokens, no raw comment text and no agent logs.
 
-### 0.2 Every day (everyone)
+### 0.2 Every day
 
-1. Open the dashboard → **Sign in with Acme Factory**. The first time, GitHub asks "Authorize Acme Factory?" — click **Authorize**. After that, sign-in is one click.
-2. You see the board and **My inbox**: only the things waiting for you.
+1. Open the dashboard. The board is the picture of the line as of the last snapshot.
+2. To act, click the button. Buttons that start the factory copy a command first; the page says "Copied: /factory spec 12, paste it as a comment" and opens the issue or pull request. Paste, send.
+3. To see newer data than the page shows, click **Refresh**: it opens the Run workflow page of `factory-pages.yml`. The page reloads itself every minute and shows "Data as of ..." with a warning when the snapshot is older than twice the schedule.
 
 ### 0.3 A feature, end to end
 
 | Step | Who | What they click | What happens behind it |
 |---|---|---|---|
-| 1 | Product manager | **New request** → fills the form → **Submit** | An issue is created *as the PM*; intake starts automatically |
-| 2 | — | — | The App's agents classify it and write a spec; a spec PR appears; the card moves to *Spec review* |
-| 3 | Tech lead | Opens the card → **Spec** tab → comments, or **Request changes & regenerate** | Review posted *as the lead*; the spec workflow reruns with the comments |
-| 4 | Tech lead | **Approve & merge spec** (Gate 1) | Approval and merge *as the lead*; GitHub checks they are a code owner; the build starts |
-| 5 | — | — | The App's agents write code and tests and open a PR in each affected repo |
-| 6 | Engineer | **Code review** tab → reads the diff and the slop-guard report → **Request revision** or **Approve & merge** (Gate 2) | Review and merge *as the engineer*; branch protection still applies |
-| 7 | — | — | The app's own CI deploys to staging; the factory scans and pen-tests it; findings become new cards |
-| 8 | Security | **Security** tab → triage findings → **Send to fix** | Fix work runs *as the App*; fixes come back for review like step 6 |
-| 9 | Release manager | **Releases** → **Create release** → **Approve deployment** (Gate 3) | Approval *as the release manager*; the app's pipeline deploys to production |
-| 10 | Anyone | **Metrics** | Weekly merge rate, rework, time to fix, cost |
-
-Bugs and security findings skip steps 2–4 and start at a fix with a reproducing test; everything after that is the same.
+| 1. Order | Anyone | **New request**, fill in, **Open the form on GitHub** | The issue form opens with the answers prefilled. Press **Submit new issue** |
+| 2. Spec | Spec approver | **Generate spec** on the item | Copies `/factory spec <n>`; paste it on the issue. `engine-command.yml` dispatches `factory-spec` |
+| 3. Gate 1 | Spec approver | **Review** on the spec PR | GitHub's review page; approve and merge there |
+| 4. Build | Factory | (automatic after the spec merges, or `/factory build <n>`) | `factory-build` opens the code PR |
+| 5. Gate 2 | Code reviewer | **Review** on the code PR | Approve and merge on GitHub |
+| 6. Release | Release approver | **Release** on the Releases page | The Run workflow page of `factory-release.yml`; type the app and issues shown |
 
 ---
 
 ## 1. Design rules
 
-1. **Static only.** Built once in the engine (`ui/`), deployed to each factory repo's Pages. No server, no database.
-2. **GitHub decides permissions.** The UI hides buttons a person cannot use, but GitHub enforces every rule (branch protection, CODEOWNERS, environment reviewers). The UI never bypasses anything.
-3. **Human decisions use the human's token; machine work uses workflows.**
-   - Approving a spec, approving or merging a PR, approving a release → done with the signed-in person's token, so GitHub's audit trail shows *who* decided.
-   - Generating a spec, building code, scanning, pen testing → the UI dispatches a factory workflow, which does the work with the factory's GitHub App token.
-4. **No client data in the site.** The deployed files are just the app. All data is fetched at runtime with the person's token. A publicly reachable site therefore exposes nothing.
-5. **Untrusted content is rendered safely.** Issue text, specs, PR bodies and findings can contain hostile content (prompt injection, script tags). Everything is sanitised before display.
-6. **Works on a phone.** Approvals are often done on the go; every screen is responsive.
-7. **Looks and works like the prototype.** The clickable prototype in `lumen-factory-ui/` is the design: same screens, layout, wording and styles (its `assets/app.css` and icons become the dashboard's design system). [UI-FEATURE-MAP.md](UI-FEATURE-MAP.md) maps every prototype feature to how it is delivered.
+1. **Static only.** Plain files, no build step, no dependencies. Deployed to each factory repo's Pages by `engine-pages.yml`.
+2. **No tokens, no API.** The page requests only same-origin files (`config.json`, `labels.json`, `data/snapshot.json`). The content security policy allows `connect-src 'self'`. Tests fail if `api.github.com`, a token or an `Authorization` header appears in `src/`.
+3. **GitHub decides permissions.** Every link goes to a GitHub page that enforces branch protection, CODEOWNERS and environment reviewers. The UI never bypasses anything.
+4. **A comment is a command, not an API call.** `/factory <verb> <n>` comments are read by `engine-command.yml` (section 6.2). The comment text never reaches a model or a shell.
+5. **Untrusted content is rendered safely.** Titles and findings can contain hostile text. The page builds DOM with text nodes only; markdown is escaped first. The snapshot never carries issue bodies or comment bodies.
+6. **Works on a phone.** Every screen is responsive.
+7. **Looks and works like the prototype.** [UI-FEATURE-MAP.md](UI-FEATURE-MAP.md) maps every prototype feature to how it is delivered.
 
 ---
 
@@ -93,96 +76,37 @@ Bugs and security findings skip steps 2–4 and start at a fix with a reproducin
 ```mermaid
 flowchart LR
     subgraph Engine["factory-engine (mirror in client org)"]
-        SRC["ui/ source<br/>(Vite + React + TypeScript)"]
-        BLD["release asset<br/>dashboard-vX.Y.Z.zip"]
-        SRC -->|"engine CI builds"| BLD
+        SRC["dashboard/ (plain JS, no build)"]
+        SNAP["actions/snapshot/build_snapshot.py"]
     end
     subgraph Factory["acme-factory repo"]
-        WF["factory-pages.yml"]
-        CFG["dashboard section<br/>in factory.yml"]
-        PG["GitHub Pages site<br/>acme.github.io/acme-factory"]
+        WF["factory-pages.yml<br/>schedule, workflow_dispatch,<br/>after factory-reconcile"]
+        FD["factory-data branch"]
+        PG["GitHub Pages site"]
     end
-    BLD -->|"downloaded by"| WF
-    CFG -->|"baked in as config.json"| WF
-    WF -->|"deploy"| PG
-    U["People's browsers"] --> PG
-    U -->|"REST + GraphQL<br/>with their own token"| API["api.github.com"]
+    SRC --> WF
+    SNAP --> WF
+    FD -->|"read"| WF
+    WF -->|"config.json + data/snapshot.json + site"| PG
+    U["People's browsers"] -->|"same-origin GET"| PG
 ```
 
-- `factory-pages.yml` runs when the engine version or the `dashboard` section of `factory.yml` changes. It downloads the prebuilt dashboard for that engine version, writes a small `config.json` (owner, factory repo name, the App's **client ID** and the **sign-in helper URL** — both public values, **no secrets**) and deploys to Pages.
-- One dashboard per factory repo. A person with access to several factories can switch between them from the header (the list is stored in their browser).
-- Pages for a private repo needs a paid GitHub plan. Restricting *who can open the site* needs GitHub Enterprise Cloud; elsewhere the site is reachable but empty without a valid token (rule 4). Hosting per plan, including client-hosted builds for Free organisations or clients who want no public URL: DECISIONS.md, ADR-027.
+- `factory-pages.yml` (a caller of `engine-pages.yml`) runs every 15 minutes, on `workflow_dispatch`, after a `factory-reconcile` run completes (`workflow_run`), and when the dashboard files change. Reusable workflows cannot carry their own schedule, so the triggers live in the caller.
+- `engine-pages.yml` builds `data/snapshot.json` with the built-in token (contents, issues, pull requests, checks and actions: read), writes `config.json` (owner, repo, title, `snapshot_minutes`: public values, no secrets) and deploys to Pages. The deploy method is unchanged.
+- The line being stopped does not stop this workflow: the dashboard keeps publishing so it can show the stop banner.
+- Pages for a private repo needs a paid GitHub plan. Hosting per plan: DECISIONS.md, ADR-027.
 
 ---
 
-## 3. Signing in — "Sign in with your factory App"
+## 3. The snapshot, and what it cannot see
 
-The dashboard signs people in with the **same GitHub App** the factory already uses. GitHub calls this a *user access token*: it lets the App act **on behalf of the person**, limited to what both the App and the person are allowed to do.
+`data/snapshot.json` (contract and schema: CONTRACTS.md, `factory-dev/engine/schemas/snapshot.schema.json`) holds: work items with stage, app, tier, proof chip and linked pull requests; open factory pull requests with check status; latest runs and runs waiting for approval; findings and pen test summaries; releases; the latest weekly report (read generically, so a new metric becomes a tile); the receipts index; autonomy and settings from `factory.yml`; the `FACTORY_STOP` state; and `generated_at`.
 
-### 3.1 The sign-in flow
+It never holds secrets, tokens, raw comment bodies or agent logs.
 
-```mermaid
-sequenceDiagram
-    actor U as Person
-    participant P as Dashboard (Pages)
-    participant GH as github.com
-    participant H as Sign-in helper
-    participant API as api.github.com
-
-    U->>P: Click "Sign in with Acme Factory"
-    P->>P: Create random state, keep it in sessionStorage
-    P->>GH: Redirect to /login/oauth/authorize (App client_id, state)
-    GH-->>U: First time only: "Authorize Acme Factory?"
-    U->>GH: Authorize
-    GH->>P: Redirect back with code + state
-    P->>P: Check state matches
-    P->>H: POST /token with code
-    H->>GH: Exchange code (client_id + client_secret)
-    GH-->>H: user token (8 h) + refresh token
-    H-->>P: tokens
-    P->>API: GET /user, permissions, teams
-    P-->>U: Board + My inbox
-```
-
-- **Why a helper:** turning the code into a token needs the App's *client secret*, which a public web page cannot keep, and GitHub's login endpoints do not accept calls from browser pages. The helper is a ~40-line function ([examples/auth-helper/handler.mjs](../examples/auth-helper/handler.mjs)) in the client's own cloud. It holds only the client secret, accepts requests only from the dashboard's address, stores nothing and never sees repository data.
-- **Token lifetime:** user tokens last 8 hours. By default the dashboard keeps only that token, in `sessionStorage`, and asks you to sign in again when it expires — one click, because GitHub remembers your authorisation. Optional **Stay signed in on this device** keeps the refresh token in `localStorage` and renews silently through the helper's `/refresh` (convenient, but anyone with access to that browser profile could reuse it — leave it off on shared machines).
-- **Sign out** clears the browser and calls GitHub to revoke the token.
-- **Backup sign-in:** pasting a fine-grained personal token still works (Settings → *Advanced*), for break-glass access when the helper is down.
-- **Worth testing in Phase 0:** GitHub has been adding newer login options (e.g. PKCE). If a future option allows the code exchange from a browser without a secret, the helper can be removed; the design does not depend on it.
-
-### 3.2 What a signed-in person can do
-
-A user token can do **only what both allow**:
-
-- the **App's permissions** (the ceiling for everyone), and
-- the **person's own GitHub access** (their repo roles, teams, environment reviewer status),
-- in **repos the App is installed on**.
-
-So there are no special dashboard roles to manage. Roles come from GitHub:
-
-| Role | Comes from | Can do in the dashboard |
-|---|---|---|
-| Viewer | Read on the factory repo | See everything they can read |
-| Requester | Triage on the factory repo | New requests, comments, answer factory questions |
-| Spec approver | Member of the app's CODEOWNERS team | Approve and merge spec PRs (Gate 1) |
-| Engineer | Write on an app repo | Review, request revisions, merge app PRs (Gate 2) |
-| Security | Member of the security team | Run scans and pen tests, triage findings, manage pen-test authorisation |
-| Release manager | Required reviewer on environment `production` | Approve production deployments (Gate 3) |
-| Factory admin | Admin on the factory repo | Settings, secrets, people & roles, engine updates |
-
-On sign-in the dashboard reads `GET /user`, the person's permission on the factory repo and each app repo, their team memberships, and the `production` environment's reviewers, and builds a **capability map** (`canApproveSpec(app)`, `canMerge(repo)`, `canRelease`, `canAdmin`, …) that decides which buttons appear. GitHub still enforces everything; if it refuses, the dashboard shows GitHub's reason in plain words.
-
-### 3.3 Two tokens, two jobs
-
-| | User token (dashboard) | Installation token (workflows) |
-|---|---|---|
-| Acts as | The person, "via Acme Factory" | "Acme Factory[bot]" |
-| Created by | Sign-in helper exchange | `actions/create-github-app-token` inside a workflow job |
-| Lifetime | 8 hours | 1 hour |
-| Permissions | App permissions ∩ person's access | **Narrowed per job** to the minimum (e.g. contents + pull requests + issues on listed repos only) |
-| Used for | Human decisions and settings | Agent work |
-
-Because the dashboard needs admin powers for admins (secrets, environments, Pages, branch protection), the App itself holds those permissions. Workflows therefore always request **narrowed** installation tokens (`permission-*` inputs), so an agent job never carries admin powers. Admin powers are only ever used by a signed-in admin.
+- **Stale data.** The page shows "Data as of <time>". Older than twice the schedule (30 minutes by default) it adds a warning and the Refresh button turns into the call to action.
+- **What the built-in token cannot read.** It reaches only the factory repository. Pull requests in other repositories show "not readable with the built-in token" until the client uses a client App (ADR-040). Section 6.3 lists what else needs it.
+- **No live status.** Between snapshots the page can be up to one schedule old. After a command, the reconcile run refreshes it (`workflow_run`), usually within minutes.
 
 ---
 
@@ -192,8 +116,7 @@ The dashboard follows the structure of the clickable prototype (`lumen-factory-u
 
 ```mermaid
 flowchart TB
-    SIGN["Sign in with the factory App"] --> HOME["Home<br/>portfolio · waiting for you · results"]
-    SETUP["Factory setup wizard<br/>(first run)"] --> HOME
+    SETUP["Setup page"] --> HOME["Home<br/>portfolio · waiting for you · results"]
     HOME --> ME["Assigned to me"]
     HOME --> APPS["Applications"]
     HOME --> ACT["Activity<br/>(audit)"]
@@ -215,45 +138,17 @@ flowchart TB
     APPR --> ITEM
 ```
 
-Global header on every page: factory switcher, search (work item key, PR number), **Stop the line** (admins/security), signed-in person, sign out.
+Global header on every page: factory switcher, search (work item key, PR number), **Refresh** (opens the Run workflow page), **Stop the line** (opens the variables page), and "Data as of" with a stale warning.
 
 ---
 
 ## 5. Screens in detail
 
-Each screen lists what it shows, what you can do, and how each action is carried out. All calls use the signed-in person's **user token** (§3) unless stated otherwise. "Dispatch X" means `POST /repos/{owner}/{factory}/actions/workflows/X/dispatches`. Data marked *snapshot* comes from JSON on the `factory-data` branch written by workflows (ARCHITECTURE §19).
+Each screen lists what it shows and what you can do. Data comes from the snapshot (section 3). Every button is a handoff link as described in section 6; where a table below still describes an API call, read it as that handoff. "Dispatch X" now means the Run workflow page of X, or a `/factory` command.
 
-### 5.1 Setup wizard
+### 5.1 Setup page
 
-Shown when the factory is not fully set up; admins can reopen it from Settings.
-
-```mermaid
-flowchart TB
-    A["Open dashboard<br/>(nothing set up)"] --> B["Paste temporary setup token<br/>(expires in 1 day)"]
-    B --> C["Create factory App<br/>GitHub manifest page → Create"]
-    C --> D["Wizard saves App ID, private key,<br/>client ID + secret as encrypted secrets"]
-    D --> E["Install App<br/>pick factory repo + app repos on GitHub"]
-    E --> F["Deploy sign-in helper<br/>(workflow → AWS Lambda / Cloudflare Worker)"]
-    F --> G["Model provider · Run setup ·<br/>review factory.yml · people & roles · shadow mode"]
-    G --> H["Finish: drop setup token,<br/>Sign in with the App"]
-    H --> I["Revoke setup token on GitHub"]
-```
-
-| Step | What the person does | How |
-|---|---|---|
-| 1. Setup token | Creates a fine-grained token (admin on the factory repo, 1-day expiry) from a pre-filled link and pastes it | Kept only in `sessionStorage`; used only during the wizard because the App does not exist yet |
-| 2. Create App | Clicks **Create factory App** | The page posts our App manifest to `github.com/organizations/{org}/settings/apps/new`; the manifest's callback points at this dashboard; GitHub returns a one-time code |
-| 3. Save App credentials | Automatic | Browser exchanges the code (`POST /app-manifests/{code}/conversions`) for App ID, private key, client ID and client secret; encrypts each with the repo's public key (libsodium sealed box) and saves them as Actions secrets. Nothing is kept in the browser. Fallback if GitHub blocks the browser call: download the key from the App's settings page and drop it into the wizard |
-| 4. Install App | Clicks **Install**, picks repos on GitHub | Link to the App's install page; wizard waits until the installation appears |
-| 5. Sign-in helper | Picks AWS (default) or Cloudflare, clicks **Deploy** | Dispatch `factory-auth-helper`: deploys the helper with the client secret and the dashboard's address, using the AWS role (OIDC) or a Cloudflare token; writes the helper URL into `factory.yml` |
-| 6. Model provider | Picks Bedrock / Vertex / API key | Secrets encrypted as above; non-secret values go into `factory.yml` |
-| 7. Run setup | Clicks **Run setup** | Dispatch `factory-setup` → labels, issue templates, branch protection on `specs/**`, environment `production`, engine mirror sync, draft `factory.yml` PR |
-| 8. Review config | Edits the draft `factory.yml` in a form | Settings editor (5.12) commits to the setup PR |
-| 9. People & roles | Picks spec approver teams per app, release reviewers, security team | Writes `CODEOWNERS`, sets environment reviewers |
-| 10. Runners (optional) | Copies the runner registration command or launches the AWS template | Registration token endpoint + CloudFormation link |
-| 11. Jira (optional) | Copies the automation rule JSON | Generated from config |
-| 12. Mode | Chooses **Shadow** for week one | `policies.mode` in the setup PR |
-| 13. Finish | Clicks **Finish** | Merges the setup PR, redeploys Pages with the helper URL, clears the setup token, signs the admin in with the App, and links to the token's revoke page |
+Shows the latest `factory-setup` run (result, when, a link to its job summary where the checklist lives) and a link to run it again in `check` mode. If there is no run yet it links to the workflow. There is no wizard and no setup token: the client App, if the client wants one, is created from the manifest on GitHub as in [CLIENT-SETUP.md](CLIENT-SETUP.md). The old wizard steps (setup token, App creation in the browser, sign-in helper) are retired; their code is in `archive/`.
 
 ### 5.2 Home
 
@@ -533,7 +428,7 @@ Repos, Jira projects, Argo CD apps and scanners are set per application (Connect
 - **Where your code goes**: where runs happen (the client's own AWS account and region), code kept after a run (none — sandboxes destroyed), used for training (never; zero-retention model accounts), secrets agents can see (0); **See the data flow** opens a step-by-step diagram of where data travels.
 - **Accounts the applications pick from**: the GitHub App and Jira site, with how many apps use each.
 - **Models**: each vendor and its role (writer, reviewer from a different vendor, cheap first try), caps per task and per feature, spend this month vs budget.
-- **Sign-in and notifications**: single sign-on is the organisation's GitHub SSO (SAML/OIDC, e.g. Okta) — "Sign in with the factory App" goes through it; Slack channels per app.
+- **Notifications**: Slack channels per app. There is no sign-in; GitHub's own SSO applies on the pages the buttons open.
 - **Company rules** (always on, every app): e.g. features always stop at code review; code review uses a different model vendor; every production release has a release gate; agents never receive secrets; agents can never delete data, change permissions or turn off security controls. App-level settings cannot weaken these.
 - **Turn it off**: **Stop the line** pauses every agent within seconds (ARCHITECTURE §19.8); uninstalling leaves normal PRs and history in GitHub.
 
@@ -560,102 +455,99 @@ Repos, Jira projects, Argo CD apps and scanners are set per application (Connect
 
 ---
 
-## 6. Action → API reference
+## 6. Actions: handoff links
 
-"User" = the person's user token from *Sign in with the factory App*. "User → App" = the person starts a workflow, and the agents inside it work with the App's own narrowed token.
+Every action is built by one small module, `factory-dev/dashboard/src/handoff.js` (tested in `tests/handoff.test.js`). Four kinds:
 
-| Area | Action | API call | Token |
-|---|---|---|---|
-| Intake | New request | `POST /repos/{o}/{f}/issues` | User |
-| Intake | Import Jira key | Dispatch `factory-intake` | User (triggers App work) |
-| Spec | Generate / regenerate | Dispatch `factory-spec` | User → App |
-| Spec | Line comment | `POST /repos/{o}/{f}/pulls/{n}/comments` | User |
-| Spec | Edit spec | `PUT /repos/{o}/{f}/contents/{path}` on spec branch | User |
-| Spec | Approve | `POST /repos/{o}/{f}/pulls/{n}/reviews` (`APPROVE`) | User |
-| Spec | Merge (Gate 1) | `PUT /repos/{o}/{f}/pulls/{n}/merge` | User |
-| Build | Start / revise | Dispatch `factory-build` | User → App |
-| Review | Approve app PR | `POST /repos/{o}/{a}/pulls/{n}/reviews` | User |
-| Review | Merge app PR (Gate 2) | `PUT /repos/{o}/{a}/pulls/{n}/merge` | User |
-| Review | Re-run checks | `POST /repos/{o}/{a}/actions/runs/{id}/rerun-failed-jobs` | User |
-| Verify | Scan / pen test | Dispatch `factory-verify` | User → App |
-| Findings | Triage | Labels + comments on finding issue | User |
-| Fix | Send to fix | Dispatch `factory-fix` | User → App |
-| Release | Create | Dispatch `factory-release` | User → App |
-| Release | Approve (Gate 3) | `POST /repos/{o}/{f}/actions/runs/{id}/pending_deployments` | User |
-| Runs | Cancel / re-run | `POST .../actions/runs/{id}/cancel` / `rerun` | User |
-| State | Refresh | Dispatch `factory-reconcile` | User → App |
-| Settings | Change config | Branch + commit + PR + merge on `factory.yml` | User |
-| Settings | Secrets | `PUT /repos/{o}/{f}/actions/secrets/{name}` | User (admin) |
-| Settings | Release reviewers | `PUT /repos/{o}/{f}/environments/production` | User (admin) |
-| Engine | Update | Merge mirror update PR | User (admin) |
-| Controls | Change autonomy / gates / critical paths / spot checks | Config PR on `factory.yml` | User (control approvers) |
-| Controls | Approve a control change | Review + merge the control-change PR | User |
-| Spot check | Pass / problem found | Close item / dispatch `factory-intake` | User / User → App |
-| PRs | Hold for review | `POST .../issues/{n}/labels` (`hold-for-review`) on the app PR | User |
-| Runs | Pause / take over | Label `paused` / `needs-human` on the item | User |
-| QA | Add / edit hidden tests | PR on the holdout repo | User (QA team) |
-| Security | SBOM | Artifact download / `GET /repos/{o}/{a}/dependency-graph/sbom` | User |
-| Deployments | Pause / roll back canary, runbook action | Dispatch `factory-ops` → environment `production-ops` approval | User → ops runner |
-| Connections | Connect / edit / renew | Config PR + encrypted secret | User (app owner) |
-| Onboarding | Discover tools / first scan | Dispatch `factory-onboard` | User → App / ops runner |
-| Activity | Export for audit | Dispatch `factory-evidence` | User → App |
-| Global | Stop the line | `PATCH /repos/{o}/{f}/actions/variables/FACTORY_STOP` + cancel runs | User (admin / security) |
-| Setup | Create App | GitHub manifest flow + `POST /app-manifests/{code}/conversions` | Temporary setup token |
-| Setup | Deploy sign-in helper | Dispatch `factory-auth-helper` | Temporary setup token → App |
-| Sign-in | Exchange / refresh | Helper `POST /token`, `POST /refresh` | — |
-| Sign-out | Revoke | `DELETE /applications/{client_id}/token` via helper | — |
+| Kind | What the page does |
+|---|---|
+| **Link** | Opens a GitHub page in a new tab (`target="_blank"`, `rel="noopener noreferrer"`) |
+| **Command** | Copies `/factory <verb> <n>` to the clipboard, shows "Copied: /factory spec 12, paste it as a comment", and opens the issue or pull request at the comment box. GitHub cannot prefill a comment, so the person pastes it |
+| **Form** | `issues/new?template=<feature or bug>.yml&title=...&<field ids>`: the issue form opens prefilled. Long answers are shortened to keep the address under 7000 characters, and the page says so |
+| **Run workflow** | `actions/workflows/<file>`: GitHub's Run workflow page. Inputs cannot be prefilled, so the page lists what to type |
+
+### 6.1 Old to new mapping
+
+| Area | Old action (API with the person's token) | New handoff |
+|---|---|---|
+| Intake | New request: `POST /issues` | Form: prefilled `issues/new?template=feature.yml` or `bug.yml` |
+| Spec | Generate / regenerate: comment `/factory spec` | Command `/factory spec <n>` + issue link |
+| Issue | Comment, Close issue | Link to the issue |
+| Spec PR | Approve (`POST .../reviews`) | Link to `pull/<n>/files` ("Review changes") |
+| Spec PR, code PR | Merge (`PUT .../merge`), Comment | Link to the pull request |
+| Spec | Edit spec (`PUT .../contents`) | Link to GitHub's edit page on the spec branch (`edit/<branch>/<path>`) |
+| Code PR | Revise (`/factory revise <text>`) | Command `/factory revise` + PR link; the feedback goes in the PR's review comments |
+| Item | Retry | Command `/factory retry <n>` |
+| Item | Investigate, QA | Commands `/factory investigate <n>`, `/factory qa <n>` |
+| Item | Build | Command `/factory build <n>` |
+| State | Refresh (dispatch `factory-reconcile`) | Run workflow page of `factory-pages.yml` |
+| Global | Stop / Resume the line (`PATCH .../variables/FACTORY_STOP`) | Link to `settings/variables/actions` with instructions, or `/factory stop` / `/factory resume-line` (needs a client App, section 6.3) |
+| Release | Dispatch `factory-release` | Run workflow page of `factory-release.yml`; the app and issues to type are listed |
+| Release | Approve / reject a pending deployment | Link to the run page |
+| Ops | Run a runbook (dispatch `factory-ops`) | Run workflow page of `factory-ops.yml`; inputs listed |
+| Pen test | Start (dispatch `factory-pentest`) | Run workflow page of `factory-pentest.yml`; mode and engine listed |
+| Pen test | Stop | Link to the run page, where you cancel it |
+| Settings | Edit `factory.yml` via PR | Link to GitHub's edit page for `factory.yml` |
+| Activity | Export for audit | Download the snapshot's activity as JSON lines in the browser (no network) |
+| Sign-in | Sign in, sign out, paste a token | Removed |
+| Setup | Create App, deploy sign-in helper (temporary setup token) | Removed; see CLIENT-SETUP.md |
+
+Not carried over: the spec editor and the Request body and status-comment text inside the page (they needed API reads of raw text). The page links to GitHub instead.
+
+### 6.2 The `/factory` command workflow
+
+`engine-command.yml` (called by `factory-command.yml`, template caller of the same name) is the only workflow that listens for `issue_comment` (created). It replaced the comment triggers in the spec, build, fix, investigate and QA callers, which now run on `workflow_dispatch` only (plus label triggers where they had them).
+
+Grammar (`factory-dev/engine/actions/command/grammar.js`, tested in `tests/command.test.js`): the **first line** of the comment must start with ASCII `/factory`, then a verb, then at most one argument, at most 200 characters, ASCII only. Anything else is ignored (not a command) or answered with the usage line (looks like a command, is invalid). Other lines, lookalike Unicode characters and `/factory` in the middle of a line never count.
+
+| Verb | Argument | What it does |
+|---|---|---|
+| `spec` | issue number | Dispatches `factory-spec.yml` |
+| `build` | issue number | Dispatches `factory-build.yml` (mode build) |
+| `revise` | none, on a pull request | Finds the issue from the `factory/<n>-slug` branch; dispatches `factory-fix.yml` with mode revise, using the PR's review comments |
+| `retry` | issue number | Re-dispatches the stage the item is stuck at |
+| `investigate` | issue number | Dispatches `factory-investigate.yml` |
+| `qa` | issue number | Dispatches `factory-qa.yml` |
+| `stop` | none | Sets the repository variable `FACTORY_STOP` (needs `variables: write`) |
+| `resume-line` | none | Clears `FACTORY_STOP`; accepted while the line is stopped |
+
+Rules enforced by the workflow and by `tests/test_command_workflow.py`:
+- The commenter needs write, maintain or admin permission (the existing `check-permission` action). Others get no run.
+- The comment body goes only through environment variables, never into a shell script or a model. A test fails if any workflow puts an untrusted `github.event.comment.*` expression in a `run:` block.
+- The reply comes from the factory identity (the built-in token, or the client App).
+- While the line is stopped, only `resume-line` is accepted.
+- Verbs that need more than the built-in token ask the identity action for it (`needs`).
+- Not verbs: approve and merge (they happen on the pull request page, where GitHub enforces reviews) and promote (ladder, phase T6).
+
+### 6.3 What needs a client identity
+
+The built-in `GITHUB_TOKEN` cannot write repository variables, and cannot read other repositories. So `/factory stop` and `/factory resume-line`, and the dashboard's view of pull requests in app repositories, work fully only in `client-app` mode (ADR-040). In `github-token` mode the command replies with the manual steps (the variables page link) and the run fails visibly, and the snapshot marks those pull requests "not readable".
 
 ---
 
 ## 7. How the UI knows what is happening
 
-```mermaid
-sequenceDiagram
-    actor P as Person
-    participant UI as Dashboard
-    participant API as GitHub API
-    participant WF as Factory workflow
-
-    P->>UI: Click "Generate spec"
-    UI->>API: POST workflow dispatch (issue 42)
-    API-->>UI: 204 accepted
-    UI->>UI: Card shows "starting…" (optimistic)
-    API->>WF: Start run
-    WF->>API: Update status comment + labels as it works
-    loop every 10–15 s while a run is active (30–60 s when idle)
-        UI->>API: GraphQL query with ETag
-        API-->>UI: 304 not modified or new state
-    end
-    UI-->>P: "Spec ready for review" + notification
-```
-
-- **Polling, not push.** GitHub cannot push to a static page. The UI polls with conditional requests (`If-None-Match`); `304 Not Modified` responses do not count against the rate limit.
-- **Fast mode** (10–15 s) only while the person is looking at something running; otherwise 30–60 s; paused when the tab is hidden.
-- **Finding the run** after a dispatch: the dispatch carries a `request_id` input; the UI looks for the run whose name contains it.
-- **Browser notifications** (optional) when something in *My inbox* appears.
-- **Rate limits:** 5,000 requests/hour per user is plenty with GraphQL batching and ETags; the UI shows a warning if a person gets close.
+- **Snapshot, not polling the API.** The page reloads `data/snapshot.json` (`cache: no-store`) every 60 seconds and on the Reload button. The file itself is as fresh as the last `factory-pages` run: every 15 minutes, after each reconcile, or when you press Refresh and run the workflow.
+- **Stale warning.** More than twice the schedule old: "Data as of ... (older than expected)". A missing snapshot says to run `factory-pages`.
+- **After an action.** A command starts a workflow; the reconcile that follows triggers `factory-pages` through `workflow_run`. GitHub's own pages show live status in the meantime.
 
 ---
 
 ## 8. Data the UI reads
 
-| Data | Source |
-|---|---|
-| Work items, stages, metadata | Factory issues + status comment metadata (GraphQL) |
-| Specs | `specs/**` files and spec PRs |
-| App PRs, checks, reviews | App repos (GraphQL, user token — person needs read access) |
-| Runs, artifacts | Actions API on the factory repo |
-| Findings index, metrics, cost | JSON on the `factory-data` branch (`GET /repos/{o}/{f}/contents/...?ref=factory-data`) |
-| Config | `factory.yml` (parsed and validated in the browser) |
-| Staging versions | Reconciler-written metadata (never called directly from the browser) |
-| Deployments, canary, incidents | `factory-data/deployments/`, `incidents/` (ops runner snapshots) |
-| Track record, spot checks | `factory-data/track-record/<app>.json` |
-| QA and hidden-test stats | `factory-data/qa/<app>.json` (suite contents stay in the holdout repo) |
-| Connection health | `factory-data/connections.json` |
-| Onboarding reports | `factory-data/onboarding/<app>.json` |
-| Receipts, activity log | `factory-data/receipts/`, `activity/*.jsonl` |
+One file: `data/snapshot.json`, built by `build_snapshot.py` from:
 
-If a person lacks read access to an app repo, its PR panel shows "No access to acme/shop-payments" instead of failing the whole page.
+| Data | Source (read-only, built-in token) |
+|---|---|
+| Work items, stages, proof chips | Factory issues: labels and the status comment's metadata (the comment is trusted only from the factory's bot login; its text is not copied) |
+| Specs | `specs/**` directory listing (links only) |
+| Pull requests, checks | Open `factory/*` pull requests in the factory repo and their check runs |
+| Runs | Actions API on the factory repo |
+| Findings, pen test, receipts, report, activity | JSON on the `factory-data` branch |
+| Settings | `factory.yml` (text shown read-only, parsed for autonomy, limits, budgets) |
+| Stop line | The `FACTORY_STOP` variable passed in by the workflow |
+
+If something cannot be read (403, 404, an empty branch) the snapshot says so in that section and the page shows "not available" instead of failing.
 
 ---
 
@@ -663,44 +555,31 @@ If a person lacks read access to an app repo, its PR panel shows "No access to a
 
 | Risk | Control |
 |---|---|
-| XSS through issue/spec/PR content | Markdown rendered to HTML then sanitised (DOMPurify); Mermaid in strict security mode; no `dangerouslySetInnerHTML` on raw content |
-| Token theft | Strict Content Security Policy (`connect-src` only `api.github.com` and the sign-in helper; no inline scripts; no third-party scripts or fonts); 8-hour user tokens in `sessionStorage`; refresh token stored only if the person opts in; **Sign out** revokes the token |
-| Over-privileged tokens | User tokens are capped by both the App and the person's access; workflow tokens are narrowed per job; setup token expires in a day and is revoked after setup |
-| Sign-in forgery (CSRF) | Random `state` checked on return; helper accepts requests only from the dashboard's origin |
-| Helper compromise | Helper holds only the client secret (not the private key); can be rotated from the App settings; it stores nothing |
-| Clickjacking / accidental approvals | Confirmation sheet for every gate action showing exactly what is approved (spec version SHA, PR head SHA, release items) — the API call includes that SHA so a changed PR cannot be merged by mistake (`sha` parameter on merge) |
-| Supply chain of the UI | Dependencies pinned and audited in engine CI; built artifact checksummed; Pages deploy only from the factory's own workflow |
-| Sensitive findings | Evidence for high/critical findings shown only to the security role, and stored only in private repos |
+| Token theft | None to steal: no token, no sign-in, no storage except the theme choice. Content security policy `connect-src 'self'`; no inline scripts; no third-party scripts or fonts |
+| XSS through issue, spec or PR text | The page builds DOM with text nodes; markdown is escaped before rendering; the snapshot carries titles and fields, not bodies |
+| Data exposure | The snapshot is public to anyone who can open the site, so it holds no secrets, tokens, raw comments or agent logs (checked by the builder's tests and the schema) |
+| Command injection through a comment | Fixed grammar, first line only, ASCII only; the body is passed in environment variables only; write access required; tested |
+| Over-privileged workflow | `engine-pages` asks for read permissions only. `engine-command` asks for the variables token only in the step that needs it |
+| Clickjacking, accidental approvals | Every approval happens on GitHub's own page |
+| Supply chain of the UI | No dependencies and no build; the files are the source; deploy only from the factory's own workflow |
 
 ---
 
 ## 10. Building it (technical outline)
 
-| Concern | Choice | Why |
-|---|---|---|
-| Framework | Vite + React + TypeScript | Common, simple, static output |
-| GitHub client | Octokit (REST + GraphQL) | Official, typed |
-| Data cache | TanStack Query | Polling, caching, ETags, retries with little code |
-| Markdown | `marked` + DOMPurify; Mermaid (strict mode) | Specs contain diagrams |
-| Diffs | A lightweight diff viewer component | Code review tab |
-| Charts | One small chart library | Metrics |
-| Encryption for secrets | `libsodium-wrappers` (sealed box) | What GitHub's secrets API requires |
-| Config validation | `ajv` with `factory.schema.json` | Same schema as the workflows |
-| Styling | Plain CSS variables or Tailwind; light/dark | Keep it simple |
-| Tests | Vitest (logic) + Playwright against a mocked GitHub API | Gate actions must be tested |
+Plain ES modules, no dependencies, no build step (the files in `factory-dev/dashboard/` are what is deployed).
 
-```
-ui/
-├── src/
-│   ├── api/            # octokit wrappers: issues, prs, runs, contents, secrets, environments
-│   ├── auth/           # App sign-in (redirect, state, helper calls), setup token, capability map
-│   ├── model/          # work item parsing (labels + metadata), stage machine
-│   ├── screens/        # setup, home, new, item/*, security, releases, runs, metrics, settings/*
-│   ├── components/     # board, spec viewer, diff viewer, confirm sheet, findings table
-│   └── config.ts       # reads config.json written at deploy time
-├── public/
-└── tests/
-```
+| File | Job |
+|---|---|
+| `src/snapshot.js` | Check the snapshot, age and stale test, find an item and its pull requests |
+| `src/handoff.js` | The one place that builds links, commands and prefilled forms (tested) |
+| `src/actions.js` | Renders a handoff as a link, copies the command, shows the note |
+| `src/model.js`, `src/admin-model.js` | Pure logic: board grouping, report tiles, filters, routes, engine version compare |
+| `src/views.js`, `src/pentest.js`, `src/deployments.js`, `src/admin.js` | The screens, reading `ctx.snap` only |
+| `src/app.js` | Loads `config.json`, `labels.json`, `data/snapshot.json`; router; "Data as of" and stale warning |
+| `tests/` | `node --test`, with a small fake DOM; no network |
+
+The snapshot is built by `factory-dev/engine/actions/snapshot/build_snapshot.py` (Python, tested in `tests/test_snapshot.py`).
 
 ---
 
@@ -710,8 +589,6 @@ A few things GitHub only allows on github.com. The dashboard links straight to t
 
 - Creating the GitHub App (manifest flow ends on a GitHub confirmation page).
 - Installing the App and choosing repos (org owner, on GitHub).
-- Authorising the App the first time you sign in (one click on GitHub).
-- Creating the temporary setup token (first-time setup only).
 - Uploading images into issue bodies.
 
 Everything else in this document is done inside the dashboard.
@@ -722,8 +599,8 @@ Everything else in this document is done inside the dashboard.
 
 | Version | Scope | Plan phase |
 |---|---|---|
-| v0 — read-only | Sign-in (token paste for development), board, work item overview, spec viewer, PR status | Phase 2 |
+| v0 — read-only | Board (reads the published snapshot), work item overview, spec viewer, PR status | Phase 2 |
 | v1 — gates | Assigned to me, App · Line / Work / Approvals / Pull requests, work item page, new request, spec and code review actions, live run page with pause/take over/stop | Phase 3 |
 | v2 — security & QA | App · Security (findings, confirmed/reachable, SBOM, pen tests), App · QA (hidden tests, flaky, coverage) | Phases 4–5 |
 | v3 — full lifecycle | App · Deployments (releases, canary, incidents, production actions), Home results, Activity + audit export, receipts | Phase 6 |
-| v4 — self-service | Sign in with the factory App + helper, factory setup wizard, Applications + Add application wizard, App · Connections, App · Controls (autonomy ladder, track record, spot checks), Settings, Stop the line | Phase 7 |
+| v4 — self-service | factory setup page (the sign-in helper and wizard were retired by ADR-041), Applications + Add application wizard, App · Connections, App · Controls (autonomy ladder, track record, spot checks), Settings, Stop the line | Phase 7 |

@@ -589,7 +589,9 @@ The `report` bundle computes weekly, per app:
 | Slop-guard hits | Per 1,000 lines | Maintainability trend |
 | Cost per merged item | Model + compute cost / merged items | ROI |
 
-Results are written to `factory-data/metrics/`, shown in the UI, and summarised in a weekly issue comment / Slack message.
+Results are written to `factory-data/reports/<YYYY>-W<ww>.json`, shown in the UI, and summarised in a weekly issue comment / Slack message.
+
+Since round 4 the report opens with a **Business view** next to these seven metrics (ADR-042, [ROI.md](ROI.md)): hours saved (merged changes x the client's `report.baseline_minutes`), cost per change (receipt tokens x `report.price`), CVE exposure window (median and p90 days to fix, open count, oldest open), backlog burned, migrations done, DORA (deployment frequency, lead time, change failure rate, time to restore) and controls coverage. Each number is computed only from receipts, issues, PRs, the findings index, release records or values the client set; a missing input gives `n/a` and the reason, never a guess. Contract: CONTRACTS.md section 30.1.
 
 ---
 
@@ -641,6 +643,10 @@ flowchart LR
 **Track record.** The reconciler keeps `factory-data/track-record/<app>.json`: for each kind × code class, the number of *consecutive clean changes*. A change is clean when it merged, was not reverted within 30 days, had no slop-guard block, kept every existing test, and passed any spot check. A revert, a deleted or weakened test, or a failed spot check **resets the count to zero and immediately demotes** that kind back to "needs review".
 
 **Promotion is never automatic.** When a kind reaches its threshold (default 50), the reconciler opens a **control-change PR** on `factory.yml` ("Let bug fixes with a failing test pass code review on their own — 52 clean in a row"). It needs the approvers named for that app's controls (CODEOWNERS on the app's config section, e.g. product owner + AppSec). Company rules can forbid some promotions entirely (e.g. features always reviewed).
+
+**Measured (round 4 T6).** The track record is computed by the scheduled `engine-ladder` workflow from receipts, pull requests and the activity log, per app and kind of work (CONTRACTS.md section 40), with thresholds in `factory.yml` (`ladder.promote`, safe defaults in the engine). It writes `factory-data/ladder/track-record.json`. A promotion is one pull request on `factory.yml` that changes one line (`apps[].autonomy.kinds.<kind>`), carries the numbers and the receipts they came from, and is merged by the people who own that file; the factory never merges it. A revert, a deleted test flagged by slop-guard or a failed spot check lowers a kind at once through a record on `factory-data` that every reader applies, and opens the pull request that makes it permanent. The merge job for "pass on its own" is not built; it needs the client's identity (`ruleset-bypass`).
+
+**Learnings.** Review comments of people with write access on factory pull requests become proposed rules in `.factory/learnings/<topic>.md`, one line each with a link to the comment, in one pull request that a person merges (CONTRACTS.md section 41). Merged rules are added to the prompt of the bundles that write code or specs as an escaped, size-capped "Team rules" block. The files are the client's, in their repo.
 
 **Gates** per app (`apps[].gates`): spec approval, code review, release, production action — each with signers, exceptions ("every change stops here, except dependency updates, CI fixes…"), second-signer rules for critical code, a backup signer and an escalation time. Presets: **Strict** (everything stops at code review and release) and **Standard** (dependency updates and CI fixes skip spec approval from day one).
 

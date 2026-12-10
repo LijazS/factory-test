@@ -1,7 +1,7 @@
 {
   "name": "Acme Factory",
   "url": "https://github.com/acme/acme-factory",
-  "description": "Private GitHub App for the Acme software factory. Agents use it to open branches and pull requests in the app repos; people use it to sign in to the factory dashboard.",
+  "description": "Private GitHub App for the Acme software factory. Agents use it to open branches and pull requests in the app repos.",
   "public": false,
   "hook_attributes": {
     "url": "https://example.invalid/unused",

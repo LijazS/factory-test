@@ -162,7 +162,9 @@ Branch `factory-data` in the factory repo (orphan, created on first write via th
 - `activity/YYYY-MM.jsonl`: one line per event `{ts, issue, event, stage_from, stage_to, actor, run_url, detail, prev, hash}`. Hash chain: `hash` is the sha256 (hex) of the canonical JSON of the line without `hash` (keys sorted at every level, no spaces, UTF-8 not `\u`-escaped), and `prev` is the `hash` of the line before it (64 zeros for the first line ever; a new month's file continues the month before). A line from before the chain has neither; the chain starts again after it. Keep `detail` to strings and integers (Python and JavaScript print other numbers differently). `tests/fixtures/chain.jsonl` is checked by both `record_activity.test.js` and `test_verify_pack.py`.
 - `receipts/<issue>/<run_id>.json`: one per bundle run that produced a PR: `{issue, repo, pr, bundle, bundle_version, runtime, model, cost_usd, duration_s, checks: [{name, passed}], parent_sha, head_sha, run_url, created_at, versions, spec_approval, controls}`. Old receipts without the last three still load; nothing reads them as claiming a control.
 - `versions`: `{engine, bundle: {name, version, hash}, prompt_sha256, model, adapter}`. `hash` is the sha256 of `bundle.yml`, `prompt_sha256` of the bundle's prompt template as shipped, `engine` the `VERSION` file of the engine copy the run used. `bundle-runner` puts them in `input.json` `bundle` (`hash`, `prompt_sha256`, `engine`, null when unknown); the workflow passes them in the receipt input `versions`, otherwise `bundle`, `bundle_version`, `model` and `runtime` fill what they can and the rest is null.
-- `spec_approval`: `{pr, approvers: [login]}` of the approved spec, or null. Only a workflow that knows it fills it.
+- `spec_approval`: `{pr, approvers: [login]}` of the approved spec, or null. Only `engine-build.yml` fills it (a fix has no spec): step "Find who approved the spec" runs `spec_approval.js` with the identity token. The spec pull request is `spec_pr` from the status metadata, else the merged `spec/<issue>-<slug>` branch (an unmerged or unknown one gives null). An approver is a person whose latest review (APPROVED, CHANGES_REQUESTED or DISMISSED; COMMENTED is ignored) is APPROVED on the commit that was merged, who is not the pull request's author and not a bot. No approver gives `approvers: []`, so A 8.25 is not claimed.
+- `manual_baseline_minutes` and `migration: {mapped, approximated, unmapped, open_questions}`: set by `engine-migrate.yml` only (section 39), numbers, absent elsewhere; the weekly report reads them.
+- **Attestation.** The publish job of `engine-build.yml`, `engine-fix.yml` and `engine-migrate.yml` writes the exact receipt bytes to `$RUNNER_TEMP/receipt/receipt.json` (the `RECEIPT_FILE` env of the record step; the file on `factory-data` is the same bytes), then `actions/attest-build-provenance` (pinned to the SHA of `release-engine.yml`) signs it with the built-in token; `gh attestation verify <file> --repo <owner>/<repo>`. Only the job that attests holds `id-token: write` and `attestations: write` (never an agent job), and the job of the calling `factory-*.yml` must grant both (a reusable workflow cannot hold more than its caller gives). The attest step is `continue-on-error`: a plan without attestations gets receipts and no attestation. The same publish job shows `Controls: ...` on the pull request, read from that file (`proof.controlsLine`).
 - `controls`: `[{id, framework, ref, title, why, evidence: [field paths]}]`, decided by `buildReceipt` from `schemas/controls.json` with the pure function `controlsFor(receipt, rules)` (`actions/record-activity/controls.js`). A rule has `requires`, a list of receipt field paths (dots for nesting); the control is listed only when every one has a value (not null, not empty text, list or object), and `evidence` is that list, so a claim never points at an empty field. To claim another control or drop one, edit `controls.json`; ids must be plain (`[A-Za-z0-9._-]`).
 
 | Control | Claimed when (receipt fields filled) | Why |
@@ -179,11 +181,9 @@ Writes retry 3 times on a ref conflict (re-read, re-append). The dashboard reads
 
 ## 15. Dashboard v1 (gates)
 
-Writes go straight to the GitHub REST API with the signed-in user's token; the dashboard never triggers a write the user can't do themselves. Actions: new request (create issue from the feature/bug form), generate/regenerate spec (comment `/factory spec`), spec comment, spec edit (contents API on the spec branch), approve spec PR (review APPROVE), merge spec PR, revise (comment `/factory revise <text>` on the code PR), approve/merge app PRs, Refresh (dispatch `factory-reconcile.yml`). Runs tab: workflow runs for `factory-*.yml`. Activity tab: reads `factory-data`. Every write asks for confirmation and shows the API error text on failure.
+**Superseded by sections 42 and 43 (ADR-041).** The dashboard no longer writes: it holds no token and calls no API. Every action it used to take is now a link to GitHub, a copied `/factory` command, a prefilled issue form or a Run workflow page; the full old-to-new list is in `software-factory/docs/DASHBOARD.md` section 6.1. The Runs and Activity tabs read the snapshot. Sections 20, 27 and 33 describe the same pages: their reads come from the snapshot and their buttons are handoffs.
 
 ---
-
-# Phase 4 contracts (security loop, holdout tests)
 
 ## 16. Runners (ADR-033)
 
@@ -305,14 +305,49 @@ Pen test page: authorization status (parsed file: owner, targets, window, valid 
 
 ## 30. Weekly report
 
-- `report` script bundle + `engine-report.yml` (weekly cron in caller, plus dispatch): reads issues/PRs with factory labels and `factory-data` (receipts, activity, findings) for the past 7 days; writes `factory-data/reports/<YYYY>-W<ww>.json` with the PLAN success metrics: spec acceptance, factory PR merge rate, rework rate (human-changed lines on factory PRs after the factory's last commit / factory lines), reverts within 30 days (merged PRs reverted by title `Revert "…"`), median time to fix high/critical vuln, slop-guard hits per 1,000 lines (from proof lines), cost per merged item (receipts), counts per stage. Each metric has `value`, `numerator`, `denominator` and `note` when it can't be computed.
+- `report` script bundle + `engine-report.yml` (weekly cron in caller, plus dispatch): reads issues/PRs with factory labels and `factory-data` (receipts, activity, findings) for the past 7 days; writes `factory-data/reports/<YYYY>-W<ww>.json` with the PLAN success metrics: spec acceptance, factory PR merge rate, rework rate (human-changed lines on factory PRs after the factory's last commit / factory lines), reverts within 30 days (merged PRs reverted by title `Revert "…"`), median time to fix high/critical vuln, slop-guard hits per 1,000 lines (from proof lines), cost per merged item (receipts), counts per stage. Each metric has `value`, `numerator`, `denominator` and `note` when it can't be computed. The business numbers are in section 30.1.
 - Posts a summary comment on the pinned issue titled `Factory weekly report` (created once) and, if secret `FACTORY_SLACK_WEBHOOK` is set, the same text to Slack.
+
+### 30.1 Business view (`business`, round 4 T5, ADR-042)
+
+Beside `metrics` (the seven success metrics, unchanged) the report JSON has `business`, computed by `bundles/report/business.js` (pure). Docs for people: `software-factory/docs/ROI.md`. The pinned issue comment and the Slack text open with a "Business view" list (one line per number, plain words, the basis after it) before the metrics table.
+
+Inputs. Windows are `(from, to]`: this window is the last 7 days, "previous" the 7 days before it, both computed from the same data. The report reads the issues of the last 14 days, PRs of the last 30 days, the newest 300 receipts, `findings/index.json` and `releases/*/*.json` from `factory-data`, and `report` from `factory.yml` (`CONFIG_JSON`). New `factory.yml` keys (schema `report`): `baseline_minutes` (`{<kind>: minutes >= 0}`), `price` (`{<model name as in receipts>: {input, output}}`, per million tokens), `currency` (text). A change is a merged PR from a `factory/<issue>-*` branch; its kind comes from the **newest receipt** with the same `repo` and `pr` (`kind` field if present, else bundle `dev` = `feature`, `bugfix` = `bug`, `sec-fix`, `migrate-ci`, any other bundle = its own name); a change without a receipt is `unclassified`. Optional receipt fields read when present (written by `buildReceipt` for migrate-ci runs, see section 14; absent on other receipts and on older ones): `manual_baseline_minutes` (number, migrate-ci) and `migration: {mapped, approximated, unmapped, open_questions}` (numbers).
+
+Shape. Every entry has `value` (the headline number or `null`), `previous` (the headline of the previous window or `null`), `basis` (text: how it is computed) and `note` (text: why `value` is `null`, or what was left out; empty when nothing to say). Units are in `unit`. Rates are fractions. Times are rounded (days 2 decimals, hours 1, money 4).
+
+```
+business: {
+  hours_saved: {value: hours|null, unit: "hours", changes, changes_priced, review_time_subtracted: false, previous, basis, note,
+                by_kind: {<kind>: {changes, changes_priced, baseline_minutes|null, baseline_from_receipts, hours|null, note}}},
+  cost_per_change: {value: per merged change|null, unit: "currency", currency: text|null, total|null, per_change|null, changes,
+                receipts_priced, receipts_unpriced, previous, basis, note,
+                by_kind: {<kind>: {receipts, cost, changes, per_change|null}}},
+  cve_exposure_window: {value: median days|null, unit: "days", median_days, p90_days, closed, still_open, oldest_open_days, previous,
+                previous_window: {median_days, p90_days, closed, still_open, oldest_open_days}, basis, note},
+  backlog_burned: {value: closed - opened, unit: "items", opened, closed, open_now, previous, basis, note,
+                by_kind: {<type: label or "other">: {opened, closed, net}}},
+  migrations: {value: merged count, unit: "migrations", merged, with_counts, previous, basis, note,
+                jobs: {mapped, approximated, unmapped}|null, open_questions: number|null},
+  dora: {
+    deployment_frequency: {value: releases in the window|null, unit: "releases per week", previous, basis, note},
+    lead_time_for_changes: {value: median hours|null, unit: "hours", n, previous, basis, note},
+    change_failure_rate: {value: fraction|null, unit: "fraction", numerator, denominator, previous, basis, note},
+    time_to_restore: {value: median hours|null, unit: "hours", n, previous, basis, note}},
+  controls_coverage: {value: share claiming at least one control|null, unit: "fraction", numerator, denominator, without_receipt, previous, basis, note,
+                controls: {<control id>: {title, claimed, share}}}
+}
+```
+
+Rules. `hours_saved.value` = sum over kinds of (changes x baseline minutes) / 60, where a migrate-ci change uses its receipt's `manual_baseline_minutes` when it has one; kinds without a baseline are left out and named in `note`; `null` without any baseline, `0` when baselines exist and nothing was merged. Review time is not subtracted (not measured; `review_time_subtracted` is always `false`). `cost_per_change`: per receipt created in the window, input tokens / 1e6 x `price[model].input` + output tokens / 1e6 x `price[model].output` (model = receipt `model`, else `versions.model`); receipts without both token counts or without a price for the model are left out (`receipts_unpriced`); `total` is the cost of all priced receipts of the window, `per_change` = `total` / merged factory changes (`null` when none); cache-read tokens are not priced; `null` without `report.price`, without receipts, or when no receipt can be priced. `cve_exposure_window`: findings with `status: fixed` and `fixed_at` in the window, days = `fixed_at - first_seen`; p90 by nearest rank (`ceil(0.9 n)`-th smallest); `still_open` and `oldest_open_days` are as of the end of the window (previous: as of its end); all severities; `null` without an index. `dora.change_failure_rate`: failures / (merged factory PRs + merged PRs with label `hotfix`), a failure being a `hotfix` PR or a factory PR with a later merged `Revert "<title>"` PR in the same repo. `dora.time_to_restore`: issues labelled `incident` (or `type:incident`) closed in the window. `dora.deployment_frequency`: release records with `created_at` in the window; `null` when `factory-data` has no release record. `controls_coverage` uses the newest receipt of each merged change; a change without a receipt claims nothing.
 
 ## 31. Evidence export
 
 `engine-evidence.yml` (dispatch with `from`, `to`): collects activity lines, receipts, releases, findings indexes, pentest authorizations (file history with PR + approvers), and reports in the range into `evidence-<from>-<to>.zip` with a `manifest.json` (file list + sha256) as a 90-day artifact. Read-only token. Besides those files the pack holds `controls/index.json` (`{version, controls: [{id, framework, ref, title, why, file, receipts: [{path, issue, pr, evidence, values}], activity: [{file, line, event, hash}]}]}`; receipts are grouped by the controls they claim, activity lines are the ones with the same issue and run link, `line` counts lines of the file as stored in the pack), one `controls/<control-id>.md` per control, and `AUDITOR.md` (what is inside and how to check it, with the range and counts but no time stamp). A receipt without `controls` adds nothing. The zip stays byte-for-byte reproducible.
 
 `actions/evidence/verify_pack.py <zip> [--attestation FILE --repo OWNER/NAME]` checks a pack offline (Python standard library, no network): every file against `manifest.json` (sha256, size, nothing extra or missing); the activity hash chain of §14 line by line (lines without `hash` are counted as before the chain; a hashed line after the chain began must be hashed; the `prev` of the first line is the anchor and is printed when it is not 64 zeros); and every control entry against the pack (page, receipts, activity line numbers, evidence fields filled, every claim in a receipt listed in the index). Exit 0 when all pass, 1 with the list of problems, 2 for a usage error. With `--attestation` it runs `gh attestation verify` when `gh` is installed and `--repo` is given, otherwise it prints `SKIPPED` and why. It does not check signatures itself.
+
+`engine-evidence.yml` also runs `verify_pack.py` on the zip it built (a pack that fails its own checks fails the run) and attests the zip (`actions/attest-build-provenance`, built-in token, `continue-on-error`); its job holds `id-token: write` and `attestations: write`, and so does the `factory-evidence.yml` job that calls it. An auditor downloads the attestation with `gh attestation download <zip> --repo <owner>/<repo>` and passes it to `verify_pack.py --attestation`.
 
 ## 32. Jira intake
 
@@ -350,9 +385,9 @@ Implementation (Phase 7 part B): `engine-setup.yml` (inputs `mode`, `config`, `e
 
 ## 36. Stop the line
 
-Repo or org variable `FACTORY_STOP` (any non-empty value) halts the factory: every engine workflow's first job checks `vars.FACTORY_STOP` and exits with a notice, before any token is minted or bundle runs; reconcile and sensors still read but make no changes (like paused). Dashboard shows a red banner when the factory repo variable is set (readable via `GET /repos/{o}/{r}/actions/variables/FACTORY_STOP`, admin only; otherwise the banner is hidden) and a Stop/Resume button that sets/deletes it (confirm).
+Repo or org variable `FACTORY_STOP` (any non-empty value) halts the factory: every engine workflow's first job checks `vars.FACTORY_STOP` and exits with a notice, before any token is minted or bundle runs; reconcile and sensors still read but make no changes (like paused). The dashboard shows a red banner when the snapshot's `stop.stopped` is true (the snapshot job receives `vars.FACTORY_STOP`) with a link to the variables page to clear it, and a Stop link to the same page. `/factory stop` and `/factory resume-line` (section 43) set and clear it with the client App (the built-in token cannot write variables).
 
-Implementation (Phase 7 part B): each engine workflow except reconcile and sensors has a `stopped` job (`if: vars.FACTORY_STOP != ''`, a `::warning::` plus a line in the job summary, so a stopped run does not look green) and `if: vars.FACTORY_STOP == ''` on its first job; later jobs `needs` that job, so they are skipped too. Reconcile and sensors pass the variable to their script (`FACTORY_STOP` env; reconcile action input `stop`), which then behaves like paused mode. `tests/test_stop_line.py` fails for any `engine-*.yml` whose first job lacks the guard.
+Implementation (Phase 7 part B): each engine workflow except reconcile and sensors has a `stopped` job (`if: vars.FACTORY_STOP != ''`, a `::warning::` plus a line in the job summary, so a stopped run does not look green) and `if: vars.FACTORY_STOP == ''` on its first job; later jobs `needs` that job, so they are skipped too. Reconcile, sensors, `engine-pages` (so the dashboard can show the banner) and `engine-command` (so `resume-line` works) are exempt from the guard (`READ_ONLY` in the test). Reconcile and sensors pass the variable to their script (`FACTORY_STOP` env; reconcile action input `stop`), which then behaves like paused mode. `tests/test_stop_line.py` fails for any `engine-*.yml` whose first job lacks the guard.
 
 ## 37. Onboard
 
@@ -362,11 +397,7 @@ Implementation (Phase 7 part B): `engine-onboard.yml` (inputs `repo` (required, 
 
 ## 38. Dashboard v4 (sign-in and settings)
 
-- Sign-in helper `factory-dev/github-app/auth-helper/` (Cloudflare Worker + AWS Lambda handler sharing one pure module): GitHub App user-to-server OAuth code exchange; accepts only POST from the configured dashboard origin; stores nothing; returns the user token to the page; client secret from the platform's secret store. Tests for origin checks and error paths.
-- Dashboard: "Sign in with GitHub" when `config.json` has `auth_helper_url` and `client_id` (state + PKCE-style check in sessionStorage); token paste stays as fallback.
-- Setup page: checklist from the last `factory-setup` run summary (artifact `setup-report.json`) with links.
-- Settings: shows `factory.yml` (read-only render) and an "Edit via PR" editor that commits to a branch `config/<date>` and opens a PR (never to main).
-- Engine page: current `VERSION` in the engine mirror vs latest release; link to the open sync-engine PR.
+**Sign-in retired (ADR-041).** The sign-in helper `auth-helper/`, the dashboard's sign-in and API code and the callback page are in `archive/`. The pages stay: Setup (latest `factory-setup` run and a link to its job summary), Settings (`factory.yml` read-only from the snapshot, with a link to GitHub's edit page), Engine (`VERSION` against the latest release, open sync-engine pull requests). See section 42.
 
 ## 38. Trust, activity and missed work (reconcile, set-status)
 
@@ -374,3 +405,82 @@ Implementation (Phase 7 part B): `engine-onboard.yml` (inputs `repo` (required, 
 - **Activity.** `set-status` records one `stage-changed` line on `factory-data` per stage change (best effort, a failure only warns); a caller that records its own line passes `activity: false` (release). Needs contents write on the factory repo; reconcile mints a separate token for it (`activity` input defaults to `true`).
 - **Missed work.** Reconcile starts `factory-intake.yml` once for an open issue with no `stage:*` label, opened by a person through an issue form (`### ` sections), older than 15 minutes, with no factory status comment or intake marker; and starts `factory-build.yml` once for an item at `spec-review` whose spec PR (`meta.spec_pr`) merged more than 15 minutes ago (`meta.build_dispatched` marks it). Neither runs while stopped or paused.
 - **needs_human.** A build/fix leg that ends needs_human posts a fixed first line (`Needs a person: <reason>. Next: ...`), the agent summary quoted below, the last 15 lines of a failed check, and a link to the run's `factory-agent-*` artifact (kept 7 days) when the agent left a patch. The status table shows `State | needs a person` while the overlay is set.
+
+## 39. Migrate (`engine-migrate.yml`, CI mode of `migrate-ci`, round 4 T3)
+
+Caller: `factory-migrate.yml` (dispatch only; "Run workflow" or the dashboard hand-off, ADR-041). Inputs: `issue_number` (required: the work item for status, receipt and the branch `factory/<issue>-migrate-ci`), `target_repo` (owner/name in the factory repo's account; empty means the factory repo; the GitLab file must be at the repo root), `templates` (path inside the target repo of the golden-templates file; default `bundles.migrate-ci.templates`), `manual_baseline_minutes` (whole minutes; default `bundles.migrate-ci.manual_baseline_minutes`), `requested_by`, `config_path`. Local mode (`runtime/local.py migrate-ci`, a person in Claude Code) stays the way to migrate without a client identity.
+
+Jobs, same split as build (section 11): `stopped` and `resolve` (stop line; checks the inputs: positive issue, `owner/name` in the same account, whole-number baseline, templates path inside the repo; read-only) -> `announce` (asks the identity action for `workflow-files` and, for another repo, `cross-repo`: in github-token mode the run ends here, before any model, with the identity message plus a step that points to local mode; otherwise sets stage `building`) -> `fetch` (another repo only: read-only checkout handed over as a tar) -> `agent` (read-only token; no App key, Jira or write token) -> `publish`.
+
+- `agent`: stages the engine, runs `runtime/ci_migrate.py prepare` (the deterministic converter on the target checkout; its output is committed locally, so the agent's patch holds only the agent's edits and the bundle's `deny_paths` still protect `.gitlab-ci.yml` and `migration-report.json`; writes the bundle input), runs the `migrate-ci` bundle through `bundle-runner` (no egress lock: its shell is an allowlist and its network `model-only`) and uploads `factory-agent-<attempt>-0` (`leg.json`, `result.json`, `changes.patch`). A target without `.gitlab-ci.yml`, or with different files where the output goes, is a clean stop with its reason.
+- `publish` (fresh runner, the only job with `id-token` and `attestations`): validates the artifact (`verify_leg.py inspect`); checks out a clean copy of the target; `ci_migrate.py rebuild` runs the converter again with this job's engine and settings and commits its output (the patch is applied on **that** commit, never on the one the artifact names, so a patch made on other converter output is refused); `verify_leg.py apply` enforces the bundle's limits; `ci_migrate.py verify` runs every check of `migrate/verify.py` again (`yaml_valid`, `report_complete`, `no_inline_secrets`, `env_no_shell_refs`, `permissions_present`, `actions_pinned`, `actionlint` when installed, `mapped_unchanged`, `result_summary` against the trusted baseline), replaces the result's `checks` with what it ran, turns a failure into `needs_human` and moves HEAD back to the real parent so `publish.js` (`code-pr`, including `.github/workflows/**`) sees the whole change as uncommitted work. Then the receipt (checks verified here, `versions`, `manual_baseline_minutes`, `migration` counts from the report the converter wrote here, `open_questions` = the result's questions), record, attest, the `Controls:` line on the pull request and the final status (`actions/publish/migrate_status.js`: `code-review` with the pull request link and proof counts, or `needs-human` with the reason; Jira comments as usual).
+- Identity: the publish job needs `workflow-files` (+ `cross-repo`). The built-in token never has them. client-app: the App needs Workflows read and write (`permission-workflows: write` in the token step); client-token: a fine-grained token with Workflows read and write. Not verified on GitHub (build/ISSUES.md #68).
+- Tests: `test_migrate_workflow.py` (layout, stop line, identity, isolation, order, attestation permissions), `test_migrate_ci_mode.py` (the three `ci_migrate.py` commands in temp repos), `migrate_status.test.js`.
+
+## 40. Trust ladder (`engine-ladder.yml`, round 4 T6, ADR-020)
+
+Scheduled daily (caller cron) and by hand. Code: `actions/ladder/ladder.js` (pure functions plus the run), `propose.js` (one pull request from a branch the factory owns). Needs `contents: write` (the `factory-data` branch and the pull request branches) and `pull-requests: write`; with the built-in token the repository setting "Allow GitHub Actions to create and approve pull requests" must be on (build/ISSUES.md). The files it changes are not workflow files, so no client identity is needed. It never merges anything. Paused mode: computes and logs. Stop the line applies.
+
+**Level.** `apps[].autonomy.kinds.<kind>` if set, else `apps[].autonomy.mode`, else `watch`. Levels, lowest first: `watch`, `propose`, `open-prs`, `pass-on-its-own`. Kind is the receipt's kind (section 30.1: `feature`, `bug`, `sec-fix`, `migrate-ci`, other bundle names). Intake maps its type to a kind (`bug` to `bug`, `vuln` to `sec-fix`, `feature` to `feature`) and reads `kinds` before `mode` when it decides whether a sensor issue starts a fix. A code class is not tracked (nothing in `factory.yml` defines one yet).
+
+**Numbers** per app and kind, from receipts (newest per repo and PR, only repos of the app), the PRs of those repos and the activity log. A change is decided when its PR is merged or closed; open PRs are not counted. `changes` = decided, `merged`, `accepted_share` = merged / changes. Harm events: `revert` (a later merged PR titled `Revert "<title>"` in the same repo; the revert's merge time), `test-deleted` (the merged PR body's slop-guard proof line names `test-tampering`; the merge time), `spot-check` (an activity line `{event: "spot-check-failed", detail: {repo, pr}}`; nothing writes these lines yet, the ladder only reads them). `consecutive_clean` = merged changes, newest first, until one has a harm event. `clean_days` = days since the newest harm event, or since the first change when there is none.
+
+**Thresholds** (`factory.yml`, schema `ladder`): `ladder.promote.<level moved to>: {min_changes, min_accepted_share, clean_days}`; defaults `propose` 5 / 0.8 / 7, `open-prs` 10 / 0.8 / 14, `pass-on-its-own` 50 / 0.9 / 30. `min_changes` is the number of clean merged changes in a row. `ladder.never_promote: [kind]` lists kinds that never get a promotion pull request.
+
+**Promotion.** A kind below `pass-on-its-own`, not in `never_promote`, whose numbers meet every threshold of the next level gets ONE pull request: branch `ladder/<app>/<kind>`, one changed line in the config file (`setLevel` edits the text so comments stay; an inline-written `autonomy` or `kinds` is refused with a warning), body with a marker `<!-- factory:ladder {...} -->`, the thresholds with have and needed, the numbers and a table of every counted change with the path of its receipt on `factory-data`. Reruns update the same pull request and change the branch only when the file differs. A pull request whose decision no longer holds is closed with a comment. A pull request a person closed without merging is not opened again until a newer change of that kind has been decided.
+
+**Demotion.** A kind at `pass-on-its-own` with a harm event newer than that level's `clean_days` goes to `open-prs`: the same kind of pull request (lowering the line) AND, first, `ladder/demotions.json` on `factory-data` is rewritten: `{version, demotions: {"<app>/<kind>": {app, kind, from, to, at, reason, branch}}}`. `applyDemotions(config, record)` lowers `autonomy.kinds.<kind>` to `to` (never raises); intake does this before it builds the bundle input (`engine-intake.yml`, "Build bundle input"), so the factory acts at the lower level from the next run, before the pull request is merged. The record is dropped when the config level is at or under `to` (the lowering was merged) or the harm event is older than the window. Any new reader of the level calls `applyDemotions(config, await readDemotions(github, repo))` first.
+
+**Merge.** The ladder never merges. The "pass on its own" merge job is not built (it would need `needs: ruleset-bypass`, a client identity); when it is, it must read `ladder/track-record.json` and refuse a kind whose `level` is not `pass-on-its-own` after `applyDemotions`.
+
+**Output** on `factory-data`: `ladder/track-record.json` `{version, generated_at, groups: [{app, kind, level, changes, merged, accepted_share, reverts, tests_flagged, spot_check_failures, consecutive_clean, clean_days, last_harm_at, first_change_at, last_decided_at, harm: [{type, at, repo, pr}], list: [{repo, pr, issue, receipt, result}]}]}` and `ladder/demotions.json` as above.
+
+## 41. Learnings (`.factory/learnings/`, round 4 T6, TRUST-FIRST principle 5)
+
+**Proposal** (second step of `engine-ladder.yml`, `actions/learnings/learnings.js`). Sources: reviews (`CHANGES_REQUESTED`, `COMMENTED`; not `APPROVED`) and inline review comments on pull requests from `factory/*` branches updated in the last 90 days, in the factory repo and the app repos the identity can read. Only authors of type `User` with write, maintain or admin permission on that repo (`GET .../collaborators/{user}/permission`; a failed lookup means no) and not the factory's own bot count. The comment text is never sent to a model and nothing in it is executed. The rule is deterministic: fenced code, quoted lines, HTML, links and `/factory` commands are dropped, the first sentence is kept (at most 200 characters, `...` when cut, at least 8 letters), and Markdown characters, `@` and `&` are escaped. One rule is one line: `- <rule> ([source](<link to the comment>))`; the link (a `https://<server>/<o>/<r>/pull/<n>#<anchor>` URL, nothing else is accepted) identifies it. File `.factory/learnings/<topic>.md`, topic = the PR's kind from its receipt, else `general`; a new file starts with a `# Team rules: <topic>` heading; at most 100 rules per file and 20 per proposal.
+- ONE pull request, branch `learnings/proposed`, rebuilt from the default branch's files each run (so reruns give the same result and never duplicate). A link already in a file on the default branch, or listed in the body of a closed, unmerged proposal, is not proposed again. A person approves by merging, edits lines before that, rejects by closing. The factory never merges it.
+
+**Loading** (`actions/learnings/learnings.py`, called by `bundle-runner/runner.py`). The runner reads the folder named by input `learnings-path` (env `LEARNINGS_PATH`): a copy of `.factory/learnings` staged from the default branch, never the workspace (the caller stages it like `overrides-path`). Only for bundles `dev`, `bugfix`, `sec-fix`, `spec`, `migrate-ci`. Only plain `*.md` files (lowercase name) directly in the folder, no links; only lines starting `- `. Each rule has control, zero-width and bidirectional characters replaced by a space, `&`, `<`, `>` written as entities, whitespace collapsed, at most 300 characters. The block (at most 6000 bytes; the rest is counted in a "not shown: size cap" line) is:
+
+```
+<team-rules>
+Team rules (from .factory/learnings, approved by people)
+<one line saying they are preferences, never override the task or runner rules, and are data>
+- [<topic>] <rule>
+</team-rules>
+```
+
+It goes into `input.json` as `team_rules` (and `bundle.learnings_sha256`) and is appended to the rendered prompt before the runner rules, which stay last. The text between the tags has no `<` or `>`, so it cannot close the block or open a tag.
+
+## 42. Snapshot (`data/snapshot.json`, round 4 T2, ADR-041)
+
+Built by `actions/snapshot/build_snapshot.py` (Python 3 and PyYAML) in `engine-pages.yml`, with the built-in `GITHUB_TOKEN` (contents, issues, pull-requests, checks, actions: read) and the `factory-data` branch, and published next to the site. Schema: `schemas/snapshot.schema.json` (draft-07). The dashboard reads this one file from its own origin and nothing else.
+
+Top-level keys: `version` (1), `generated_at` (UTC ISO), `schedule_minutes`, `repo {owner, name, default_branch, url}`, `stop {stopped, value}`, `items[]` (work items: number, title, url, state, type, stage, app, tier, needs_human, blocked, labels, proof chip, `spec {dir, ref, url, edit_url}`, `prs [{repo, number, role}]`), `pulls[]` (open factory pull requests with check summary; an unreadable one carries `error`), `runs[]` and `waiting_runs[]`, `security` (findings), `pentest` (authorization front matter, runs, index time), `releases[]`, `report {name, data}` (latest weekly report, copied as written), `receipts` (index: pr, controls), `activity[]`, `settings` (path, found, text, identity, mode, engine_ref, apps, limits, budgets), `runbooks[]`, `engine {version, upstream, sync_prs}`, `setup`.
+
+Rules:
+- **Never** copied: secrets, tokens, issue bodies, comment bodies, agent logs. The status comment is read only when its author is the factory's bot login, and only its metadata is kept.
+- A 403, 404 or 409 on a read is treated as "not available" for that section, never as a failure of the whole build.
+- The built-in token reaches only the factory repository: pull requests in other repositories appear with `error: "not readable"` unless a client App token is in use.
+- Triggers (in the callers, since reusable workflows have no schedule): `schedule` every 15 minutes (`snapshot_minutes`), `workflow_dispatch`, `workflow_run` after `factory-reconcile` completes, and `push` on the dashboard paths. The Refresh button is a link to the Run workflow page.
+- The dashboard shows "Data as of `generated_at`" and a warning when older than twice `schedule_minutes`.
+- Tests: `tests/test_snapshot.py` (fake API), `dashboard/tests/snapshot.test.js` and `views.test.js`.
+
+## 43. Command workflow (`engine-command.yml`, round 4 T2, ADR-041)
+
+The only workflow that listens for `issue_comment` (created), through the caller `factory-command.yml` (dogfood and template). Job `if` is `startsWith(comment_body, '/factory ')`. Steps: `check-permission` (write, maintain or admin), parse (`actions/command`, comment body in environment variables only), identity (`needs` from the parse step, for verbs that need more than the built-in token), run (dispatches or writes the variable, then replies from the factory identity with a marker `<!-- factory:command -->`).
+
+Grammar (`actions/command/grammar.js`): the first line only; it must start with ASCII `/factory`; a verb; at most one argument (a positive issue number); at most 200 characters; ASCII only. `parse` returns `none` (not a command), `invalid` (looks like one; the reply is the usage line) or `ok`.
+
+| Verb | Argument | Effect | Needs |
+|---|---|---|---|
+| `spec` | issue | dispatch `factory-spec.yml` (`issue_number`) | built-in token with `actions: write` |
+| `build` | issue | dispatch `factory-build.yml` (`issue_number`, `mode: build`) | same |
+| `revise` | none (on a pull request) | issue from the `factory/<n>-slug` branch; dispatch `factory-fix.yml` (`mode: revise`) | same |
+| `retry` | issue | dispatch the stage workflow the item is stuck at (`retryTarget`) | same |
+| `investigate` | issue | dispatch `factory-investigate.yml` | same |
+| `qa` | issue | dispatch `factory-qa.yml` | same |
+| `stop` | none | set the variable `FACTORY_STOP` | `variables-write` (client App) |
+| `resume-line` | none | delete `FACTORY_STOP` | `variables-write` |
+
+While `FACTORY_STOP` is set only `resume-line` is accepted. In `github-token` mode `stop` and `resume-line` reply with the manual steps and fail the job. The spec, build, fix, investigate and QA callers no longer listen for comments; the free-text feedback after `/factory revise` is no longer read (the engine uses the pull request's review comments). Not verbs: approve and merge (on the pull request page), promote (ladder, section 40). Tests: `tests/command.test.js` (grammar: valid, unknown verb, extra lines, Unicode lookalikes, mid-line `/factory`, very long input; the plan per verb), `tests/test_command_workflow.py` (no untrusted `github.event.comment.*` in any `run:` or script block of any workflow; only the command caller listens for comments; check-permission before parse; the dispatch inputs exist in the callers).

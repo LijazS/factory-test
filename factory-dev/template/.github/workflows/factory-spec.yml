@@ -7,18 +7,11 @@ on:
         description: Issue number to write a spec for
         type: string
         required: true
-  issue_comment:  # zizmor: ignore[dangerous-triggers] -- /factory commands; the engine checks the commenter has write access and runs no PR code
-    types: [created]
 
 permissions: {}
 
 jobs:
   spec:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'issue_comment' &&
-      !github.event.issue.pull_request &&
-      startsWith(github.event.comment.body, '/factory spec'))
     permissions:
       contents: write
       pull-requests: write
@@ -27,9 +20,7 @@ jobs:
     # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
     uses: acme/factory-engine/.github/workflows/spec.yml@v1
     with:
-      issue_number: ${{ inputs.issue_number || github.event.issue.number }}
-      requested_by: ${{ github.event_name == 'issue_comment' && github.actor || '' }}
-      review_comments: ${{ github.event_name == 'issue_comment' && github.event.comment.body || '' }}
+      issue_number: ${{ inputs.issue_number }}
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

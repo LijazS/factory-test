@@ -1,0 +1,30 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-command.yml).
+# The only workflow that reacts to "/factory <verb> [arg]" comments (ADR-041). The engine checks that the commenter has
+# write access and reads only the first line, by a fixed grammar. The other factory-*.yml callers no longer listen for comments;
+# this one starts them with workflow_dispatch.
+name: factory-command
+
+on:
+  issue_comment:  # zizmor: ignore[dangerous-triggers] -- /factory commands; the engine checks the commenter has write access, reads only the first line by a fixed grammar and runs no pull request code
+    types: [created]
+
+permissions: {}
+
+jobs:
+  command:
+    if: startsWith(github.event.comment.body, '/factory ')
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      actions: write
+    uses: ./.github/workflows/engine-command.yml
+    with:
+      comment_body: ${{ github.event.comment.body }}
+      actor: ${{ github.actor }}
+      thread_number: ${{ github.event.issue.number }}
+      is_pull_request: ${{ github.event.issue.pull_request && 'true' || 'false' }}
+    secrets:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      FACTORY_CLIENT_TOKEN: ${{ secrets.FACTORY_CLIENT_TOKEN }}

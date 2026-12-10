@@ -1,0 +1,32 @@
+# Publishes the dashboard and its data snapshot to GitHub Pages (ADR-041). The dashboard holds no token: it reads only
+# data/snapshot.json, which this workflow rebuilds from your repo's issues, pull requests and runs with the built-in token.
+# Settings, Pages, Source must be "GitHub Actions" (factory-setup checks this).
+# Runs every 15 minutes, after factory-reconcile and by hand. If you change the cron, change snapshot_minutes to match:
+# the dashboard warns when its data is older than twice that.
+name: factory-pages
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_run:
+    workflows: [factory-reconcile]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  pages:
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+      actions: read
+      issues: read
+      pull-requests: read
+      checks: read
+    # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+    uses: acme/factory-engine/.github/workflows/pages.yml@v1
+    with:
+      title: Factory
+      snapshot_minutes: '15'

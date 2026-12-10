@@ -1,4 +1,4 @@
-# Started by a "/factory qa" comment on an issue whose spec is merged, or by hand. Writes starter hidden tests to the holdout repo.
+# Started by the "/factory qa" command (factory-command.yml dispatches this) on an issue whose spec is merged, or by hand. Writes starter hidden tests to the holdout repo.
 name: factory-qa
 
 on:
@@ -8,27 +8,18 @@ on:
         description: Issue number whose merged spec the hidden tests are written for
         type: string
         required: true
-  issue_comment:  # zizmor: ignore[dangerous-triggers] -- /factory commands; the engine checks the commenter has write access and runs no PR code
-    types: [created]
 
 permissions: {}
 
 jobs:
   qa:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'issue_comment' &&
-      !github.event.issue.pull_request &&
-      startsWith(github.event.comment.body, '/factory qa'))
     permissions:
       contents: read
       issues: write
     # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
     uses: acme/factory-engine/.github/workflows/qa.yml@v1
     with:
-      issue_number: ${{ inputs.issue_number || github.event.issue.number }}
-      requested_by: ${{ github.event_name == 'issue_comment' && github.actor || '' }}
-      review_comments: ${{ github.event_name == 'issue_comment' && github.event.comment.body || '' }}
+      issue_number: ${{ inputs.issue_number }}
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

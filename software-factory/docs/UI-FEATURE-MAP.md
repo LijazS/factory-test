@@ -2,16 +2,18 @@
 
 This document takes **every feature in the clickable prototype** (`lumen-factory-ui/`) and says exactly how the GitHub-native factory delivers it from the Pages dashboard: where the data comes from, what the button does, and which GitHub mechanism enforces it.
 
+> **Round 4 (ADR-041):** the dashboard holds no token and calls no API. Where this map says **Native**, read it as: the dashboard shows the data from the published snapshot, and the action is a handoff to GitHub (a link, a copied `/factory` command, or a prefilled issue form). The full old-to-new action list is in [DASHBOARD.md section 6](DASHBOARD.md#6-actions-handoff-links). The sign-in helper and setup wizard are retired (`archive/`).
+
 Screen-by-screen behaviour is in [DASHBOARD.md](DASHBOARD.md). The new backend pieces this map needs (autonomy ladder, hidden tests, deployments, connections, stop switch, receipts) are in [ARCHITECTURE.md §19](ARCHITECTURE.md#19-governance-and-operations-features).
 
 ## How each feature is delivered
 
 | Mark | Meaning |
 |---|---|
-| **Native** | The dashboard does it directly with the signed-in person's GitHub token |
-| **Workflow** | The dashboard starts a factory workflow; the agents/App do the work |
+| **Native** | Shown from the snapshot; the action is a link to the GitHub page that does it (ADR-041) |
+| **Workflow** | A link to the workflow's Run workflow page, or a `/factory` command, starts a factory workflow; the agents do the work |
 | **Runner** | Needs a self-hosted runner inside the client's network (Argo CD, Kubernetes, Grafana, Sentry, PagerDuty, internal scanners). A workflow on that runner reads or acts on the tool and writes a snapshot to the `factory-data` branch, which the dashboard reads |
-| **Helper** | Needs a small addition to the sign-in helper function |
+| **Helper** | Retired with the sign-in helper; now needs the `/factory` command workflow (`engine-command.yml`) |
 | **Later** | Designed, but not in v1 |
 
 Nothing in this list needs a server or database of our own.
@@ -215,7 +217,7 @@ Nothing in this list needs a server or database of our own.
 | GitLab app | **Later** | GitHub-native v1 only (ADR-017) |
 | **Models**: several vendors, each with a role (specs/features, review by a different vendor, cheap first try self-hosted) | Native | `models` in config (§19.6) |
 | Caps per task / per feature, monthly spend | Native | `budgets` |
-| **Single sign-on** (Okta) | Native | GitHub Enterprise SAML/OIDC SSO: "Sign in with the factory App" goes through GitHub, so org SSO applies automatically |
+| **Single sign-on** (Okta) | Native | GitHub Enterprise SAML/OIDC SSO applies on every GitHub page a button opens; the dashboard itself has no sign-in |
 | Slack: gate requests to each app's channel | Workflow | Notification step |
 | **Company rules** (always on, apply to every app) | Native | `company_rules` in config; app config cannot weaken them (schema + runner check) |
 | **Stop the line** (pause every agent in seconds) | Native | Sets repository variable `FACTORY_STOP=1` and cancels running factory runs; every runner step checks the variable (§19.8) |
@@ -229,7 +231,7 @@ Nothing in this list needs a server or database of our own.
 
 | Delivery | Features |
 |---|---|
-| Native (dashboard + GitHub API) | Most of the screens: boards, lists, approvals, merges, reviews, controls, settings, exports |
+| Native (snapshot + GitHub links) | Most of the screens: boards, lists, approvals, merges, reviews, controls, settings, exports |
 | Workflow | Agent work, metrics, receipts, spot checks, evidence export, scans, onboarding scan |
 | Runner (inside client network) | Argo CD, canary analysis, Grafana, Kubernetes, PagerDuty, Sentry, ops actions, internal tool discovery |
 | Helper | One-click approve inside Slack (v2) |

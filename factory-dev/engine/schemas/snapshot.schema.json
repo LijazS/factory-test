@@ -1,0 +1,182 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Dashboard snapshot (CONTRACTS.md section 39, ADR-041)",
+  "description": "data/snapshot.json, published next to the dashboard by engine-pages. Only what the dashboard shows. Never secrets, tokens, raw comment bodies or agent logs.",
+  "type": "object",
+  "required": ["version", "generated_at", "schedule_minutes", "repo", "stop", "items", "pulls", "runs", "waiting_runs", "security", "pentest", "releases", "report", "receipts", "activity", "settings", "runbooks", "engine", "setup"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"const": 1},
+    "generated_at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+    "schedule_minutes": {"type": "integer", "minimum": 1},
+    "repo": {
+      "type": "object",
+      "required": ["owner", "name", "default_branch", "url"],
+      "additionalProperties": false,
+      "properties": {
+        "owner": {"type": "string"}, "name": {"type": "string"}, "default_branch": {"type": "string"}, "url": {"type": "string", "pattern": "^https://"}
+      }
+    },
+    "stop": {
+      "type": "object",
+      "required": ["stopped", "value"],
+      "additionalProperties": false,
+      "properties": {"stopped": {"type": "boolean"}, "value": {"type": "string", "maxLength": 100}}
+    },
+    "items": {
+      "type": "array",
+      "maxItems": 300,
+      "items": {
+        "type": "object",
+        "required": ["number", "title", "url", "state", "type", "stage", "app", "tier", "needs_human", "blocked", "labels", "proof", "message", "prs", "spec"],
+        "additionalProperties": false,
+        "properties": {
+          "number": {"type": "integer", "minimum": 1},
+          "title": {"type": "string", "maxLength": 200},
+          "url": {"type": "string"},
+          "state": {"enum": ["open", "closed"]},
+          "updated_at": {"type": ["string", "null"]},
+          "opened_by": {"type": "string"},
+          "type": {"type": "string"},
+          "stage": {"type": "string"},
+          "app": {"type": "string"},
+          "tier": {"type": ["integer", "string", "null"]},
+          "needs_human": {"type": "boolean"},
+          "blocked": {"type": "boolean"},
+          "labels": {"type": "array", "items": {"type": "string"}, "maxItems": 30},
+          "proof": {"type": ["object", "null"], "required": ["text", "kind"], "properties": {"text": {"type": "string"}, "kind": {"type": "string"}}},
+          "message": {"type": "string", "maxLength": 600, "description": "What the factory wrote when it needs a person; empty otherwise. Written by the factory's own login, never a person's comment."},
+          "prs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["repo", "number", "role"],
+              "additionalProperties": false,
+              "properties": {"repo": {"type": "string"}, "number": {"type": "integer", "minimum": 1}, "role": {"enum": ["spec", "code"]}}
+            }
+          },
+          "spec": {
+            "type": ["object", "null"],
+            "required": ["dir", "ref", "url", "edit_url"],
+            "additionalProperties": false,
+            "properties": {"dir": {"type": "string"}, "ref": {"type": "string"}, "url": {"type": "string"}, "edit_url": {"type": "string"}}
+          }
+        }
+      }
+    },
+    "pulls": {
+      "type": "array",
+      "description": "Open pull requests linked from work items, with check status. An entry with error could not be read with the built-in token (for example a pull request in another repository).",
+      "items": {
+        "type": "object",
+        "required": ["repo", "number", "item", "role"],
+        "properties": {
+          "repo": {"type": "string"}, "number": {"type": "integer"}, "item": {"type": "integer"}, "role": {"enum": ["spec", "code"]},
+          "title": {"type": "string"}, "url": {"type": "string"}, "state": {"enum": ["open", "draft", "merged", "closed"]},
+          "checks": {"enum": ["passing", "failing", "pending", "none", "unknown"]},
+          "verify": {"type": "object", "required": ["label", "kind", "title", "url"], "properties": {"label": {"type": "string"}, "kind": {"type": "string"}, "title": {"type": "string"}, "url": {"type": "string"}}},
+          "branch": {"type": "string"}, "branch_repo": {"type": "string"}, "error": {"type": "string"}
+        }
+      }
+    },
+    "runs": {"type": "array", "maxItems": 60, "items": {"$ref": "#/definitions/run"}},
+    "waiting_runs": {
+      "type": "array",
+      "items": {"type": "object", "required": ["id", "workflow", "title", "url"], "properties": {"id": {"type": "integer"}, "workflow": {"type": "string"}, "title": {"type": "string"}, "url": {"type": "string"}, "created_at": {"type": ["string", "null"]}}}
+    },
+    "security": {
+      "type": ["object", "null"],
+      "required": ["updated_at", "findings"],
+      "properties": {
+        "updated_at": {"type": ["string", "null"]},
+        "findings": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "required": ["fingerprint", "tool", "severity", "title", "repo", "app", "path", "line", "package", "installed_version", "fixed_version", "status", "issue"],
+            "properties": {
+              "severity": {"enum": ["critical", "high", "medium", "low"]}, "status": {"enum": ["open", "fixed"]},
+              "line": {"type": ["integer", "null"]}, "issue": {"type": ["integer", "null"]}
+            }
+          }
+        }
+      }
+    },
+    "pentest": {
+      "type": "object",
+      "required": ["authorization", "runs", "index_updated_at"],
+      "additionalProperties": false,
+      "properties": {
+        "authorization": {"type": ["string", "null"], "maxLength": 6000, "description": "The YAML front matter of security/pentest-authorization.md; null when the file is missing."},
+        "runs": {"type": "array", "items": {"$ref": "#/definitions/run"}},
+        "index_updated_at": {"type": ["string", "null"]}
+      }
+    },
+    "releases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["app", "releases"],
+        "properties": {
+          "app": {"type": "string"},
+          "releases": {"type": "array", "maxItems": 5, "items": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}, "version": {"type": "string"}, "items": {"type": "array", "items": {"type": "integer"}}, "approved_by": {"type": "string"}, "created_at": {"type": ["string", "null"]}, "run_url": {"type": "string"}, "notes": {"type": "string", "maxLength": 4000}, "error": {"type": "string"}}}}
+        }
+      }
+    },
+    "report": {
+      "type": ["object", "null"],
+      "required": ["name", "data"],
+      "additionalProperties": false,
+      "properties": {"name": {"type": "string", "pattern": "^\\d{4}-W\\d{2}\\.json$"}, "data": {"description": "The newest weekly report exactly as the report workflow wrote it; the dashboard shows what it knows."}}
+    },
+    "receipts": {
+      "type": "object",
+      "required": ["count", "note", "recent"],
+      "additionalProperties": false,
+      "properties": {
+        "count": {"type": "integer"}, "note": {"type": "string"},
+        "recent": {"type": "array", "items": {"type": "object", "required": ["issue", "pr", "bundle", "controls", "created_at"], "properties": {"issue": {"type": "integer"}, "pr": {"type": "string"}, "bundle": {"type": "string"}, "controls": {"type": "array", "items": {"type": "string"}}, "created_at": {"type": ["string", "null"]}}}}
+      }
+    },
+    "activity": {
+      "type": "array",
+      "maxItems": 300,
+      "items": {"type": "object", "required": ["ts", "issue", "event", "stage_from", "stage_to", "actor", "detail", "run_url"], "properties": {"ts": {"type": "string"}, "issue": {"type": ["integer", "null"]}, "event": {"type": "string"}, "stage_from": {"type": "string"}, "stage_to": {"type": "string"}, "actor": {"type": "string"}, "detail": {"type": "string", "maxLength": 300}, "run_url": {"type": "string"}}}
+    },
+    "settings": {
+      "type": "object",
+      "required": ["path", "found", "text", "identity", "mode", "engine_ref", "apps", "limits", "budgets"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {"type": "string"}, "found": {"type": "boolean"}, "text": {"type": "string", "maxLength": 100000},
+        "identity": {"type": "string"}, "mode": {"type": "string"}, "engine_ref": {"type": "string"},
+        "apps": {"type": "array", "items": {"type": "object", "required": ["name", "criticality", "autonomy", "repos"], "properties": {"name": {"type": "string"}, "criticality": {"type": "string"}, "autonomy": {"type": "string"}, "repos": {"type": "array", "items": {"type": "string"}}}}},
+        "limits": {"type": "object", "additionalProperties": {"type": "number"}},
+        "budgets": {"type": "object", "additionalProperties": {"type": "number"}}
+      }
+    },
+    "runbooks": {"type": "array", "maxItems": 30, "items": {"type": "object", "required": ["name", "description"], "properties": {"name": {"type": "string"}, "description": {"type": "string"}}}},
+    "engine": {
+      "type": "object",
+      "required": ["version", "upstream", "sync_prs"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {"type": "string"},
+        "upstream": {"type": ["object", "null"], "required": ["repo", "tag", "url", "published_at", "notes"]},
+        "sync_prs": {"type": "array", "items": {"type": "object", "required": ["number", "title", "url"]}}
+      }
+    },
+    "setup": {"type": ["object", "null"], "required": ["id", "outcome", "kind", "event", "url", "created_at"]}
+  },
+  "definitions": {
+    "run": {
+      "type": "object",
+      "required": ["id", "workflow", "title", "outcome", "kind", "status", "branch", "event", "actor", "url", "created_at"],
+      "properties": {
+        "id": {"type": "integer"}, "workflow": {"type": "string"}, "title": {"type": "string"}, "outcome": {"type": "string"}, "kind": {"type": "string"},
+        "status": {"type": "string"}, "branch": {"type": "string"}, "event": {"type": "string"}, "actor": {"type": "string"}, "url": {"type": "string"}, "created_at": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

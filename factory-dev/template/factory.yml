@@ -57,6 +57,14 @@ policies:
 #     example-model-name: { input: 3.00, output: 15.00 }   # EXAMPLE: use your provider's price list
 #   currency: USD
 
+# ladder:                          # trust ladder (CONTRACTS.md section 40); the factory-ladder workflow opens a pull request on this file when a kind has earned a level
+#   promote:                       # keyed by the level a kind would move TO; each key is optional, the values shown are the defaults
+#     propose:          { min_changes: 5,  min_accepted_share: 0.8, clean_days: 7 }
+#     open-prs:         { min_changes: 10, min_accepted_share: 0.8, clean_days: 14 }
+#     pass-on-its-own:  { min_changes: 50, min_accepted_share: 0.9, clean_days: 30 }   # min_changes = clean merged changes in a row
+#   never_promote: [feature]       # kinds that always stay under review
+# An app's level per kind of work is apps[].autonomy.kinds (for example kinds: { bug: open-prs }); the ladder edits that line, never `mode`.
+
 runners:
   verify: ubuntu-latest            # label for scans and verify jobs; use factory-verify for your own runners (runners/README.md)
 

@@ -1,6 +1,6 @@
 # Client setup
 
-> **Round 4 (December 2026):** steps 2–4b (create and install the App, App secrets, sign-in helper) are dropped by ADR-040 and ADR-041. This guide is rewritten in phase T7 of [build/PLAN-ROUND4.md](../../build/PLAN-ROUND4.md).
+> **Round 4 (December 2026):** steps 2–4 (create and install the App, App secrets) are dropped by ADR-040, and the sign-in helper (step 4b) and the dashboard setup wizard by ADR-041: the dashboard needs no sign-in. This guide is rewritten in phase T7 of [build/PLAN-ROUND4.md](../../build/PLAN-ROUND4.md).
 
 How a client goes from nothing to a working factory. Target: **under one day**, most of it waiting for approvals inside their own company.
 
@@ -23,7 +23,7 @@ Who should do it: a GitHub organisation owner (for the App) plus a platform engi
 
 ## Steps
 
-> **Easiest path:** after step 1, open the factory's dashboard and follow the **setup wizard** — it walks through every step below with buttons, using a temporary setup token until the App exists, then switches everyone to **Sign in with your factory App** (see [DASHBOARD.md §0](DASHBOARD.md#0-how-you-use-it--a-walkthrough) and [§5.1](DASHBOARD.md#51-setup-wizard)). The manual steps below are what the wizard does for you.
+> **Dashboard:** there is no wizard and no sign-in. After step 5 the dashboard publishes itself: run **factory-pages** once (or wait up to 15 minutes), then open the Pages address. Its Setup page shows the result of the latest `factory-setup` run. Every button on it opens GitHub (see [DASHBOARD.md §6](DASHBOARD.md#6-actions-handoff-links)).
 
 ### 1. Create the factory repo
 
@@ -46,16 +46,10 @@ Who should do it: a GitHub organisation owner (for the App) plus a platform engi
 |---|---|
 | `FACTORY_APP_ID` | App ID |
 | `FACTORY_APP_PRIVATE_KEY` | Contents of the `.pem` |
-| `FACTORY_APP_CLIENT_ID` | App client ID (public; also written into the dashboard config) |
-| `FACTORY_APP_CLIENT_SECRET` | App client secret (used only to deploy the sign-in helper) |
 | `FACTORY_AWS_ROLE_ARN` | (Bedrock) IAM role trusted for GitHub OIDC from this repo |
 | `FACTORY_MODEL_API_KEY` | (only if not using OIDC) |
 | `JIRA_API_TOKEN` | (optional) |
 | `SLACK_WEBHOOK_URL` | (optional) |
-
-### 4b. Deploy the dashboard sign-in helper
-
-Actions → **factory-auth-helper** → Run (choose AWS or Cloudflare). It deploys the small function that lets people **Sign in with** the factory App, restricted to the dashboard's address, and records its URL in `factory.yml`.
 
 ### 5. Run the setup workflow
 
@@ -65,7 +59,7 @@ Actions → **factory-setup** → Run. It:
 - creates labels and issue templates,
 - protects `main` and requires `CODEOWNERS` review on `specs/**`,
 - creates environment `production` (you add the required reviewers),
-- enables Pages for the dashboard,
+- enables Pages for the dashboard (the `factory-pages` workflow then publishes the snapshot every 15 minutes),
 - scans the installed app repos and opens a PR with a **draft `factory.yml`** (detected stacks and build/test commands).
 
 ### 6. Review and merge the draft `factory.yml`
@@ -128,6 +122,6 @@ Use a fine-grained token limited to the factory repo.
 | Change a bundle version | Edit `bundles:` in `factory.yml` |
 | Pause the factory | Set `policies.mode: paused` (runs exit immediately) |
 | Rotate App key | Generate new key in App settings → update secret → delete old key |
-| Rotate client secret | Generate new secret in App settings → update secret → re-run `factory-auth-helper` |
-| Remove someone's access | Remove them from the GitHub team/repo; their dashboard access ends with it |
+| Remove someone's access | Remove them from the GitHub team/repo; every button on the dashboard opens GitHub, which enforces it |
+| Stop or resume the line | Set or delete the repository variable `FACTORY_STOP` (Settings, Secrets and variables, Actions, Variables), or comment `/factory stop` / `/factory resume-line` when a client App is configured |
 | Offboard | Uninstall App, archive factory repo; app repos are unaffected |

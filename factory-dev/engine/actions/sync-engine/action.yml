@@ -9,7 +9,7 @@ inputs:
     description: owner/repo of the client's engine mirror.
     required: true
   token:
-    description: Token that can push branches, including workflow files, and open PRs in the mirror (the client identity's token: the client's own App token with contents, pull requests and workflows write on the mirror, or a client-owned fine-grained token with the same permissions).
+    description: Token that can push branches, including workflow files, and open PRs in the mirror (the client identity's token, meaning the client's own App token with contents, pull requests and workflows write on the mirror, or a client-owned fine-grained token with the same permissions).
     required: true
   upstream-token:
     description: Optional token that can read the upstream releases. Empty means no token (public upstream).

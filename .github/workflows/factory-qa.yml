@@ -1,5 +1,5 @@
 # Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-qa.yml).
-# Started by a "/factory qa" comment on an issue whose spec is merged, or by hand. Writes starter hidden tests to the holdout repo.
+# Started by the "/factory qa" command (factory-command.yml dispatches this) on an issue whose spec is merged, or by hand. Writes starter hidden tests to the holdout repo.
 name: factory-qa
 
 on:
@@ -9,28 +9,18 @@ on:
         description: Issue number whose merged spec the hidden tests are written for
         type: string
         required: true
-  issue_comment:  # zizmor: ignore[dangerous-triggers] -- /factory commands; the engine checks the commenter has write access and runs no PR code
-    types: [created]
 
 permissions: {}
 
 jobs:
   qa:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'issue_comment' &&
-      !github.event.issue.pull_request &&
-      startsWith(github.event.comment.body, '/factory qa'))
     permissions:
       contents: read
       issues: write
     uses: ./.github/workflows/engine-qa.yml
     with:
-      issue_number: ${{ inputs.issue_number || github.event.issue.number }}
-      # Dispatch already needs write access; a comment can come from anyone, so the engine checks the commenter.
-      requested_by: ${{ github.event_name == 'issue_comment' && github.actor || '' }}
+      issue_number: ${{ inputs.issue_number }}
       config_path: factory-dev/dogfood/factory.yml
-      review_comments: ${{ github.event_name == 'issue_comment' && github.event.comment.body || '' }}
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

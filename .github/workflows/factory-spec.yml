@@ -1,5 +1,5 @@
 # Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-spec.yml).
-# Started by intake (workflow_dispatch) or by a "/factory spec" comment on an issue (re-draft, with feedback).
+# Started by intake (workflow_dispatch) or by the "/factory spec" command (factory-command.yml starts this with workflow_dispatch).
 name: factory-spec
 
 on:
@@ -9,18 +9,11 @@ on:
         description: Issue number to write a spec for
         type: string
         required: true
-  issue_comment:  # zizmor: ignore[dangerous-triggers] -- /factory commands; the engine checks the commenter has write access and runs no PR code
-    types: [created]
 
 permissions: {}
 
 jobs:
   spec:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'issue_comment' &&
-      !github.event.issue.pull_request &&
-      startsWith(github.event.comment.body, '/factory spec'))
     permissions:
       contents: write
       pull-requests: write
@@ -28,12 +21,8 @@ jobs:
       id-token: write
     uses: ./.github/workflows/engine-spec.yml
     with:
-      issue_number: ${{ inputs.issue_number || github.event.issue.number }}
-      # Dispatch already needs write access; a comment can come from anyone, so the engine checks the commenter.
-      requested_by: ${{ github.event_name == 'issue_comment' && github.actor || '' }}
+      issue_number: ${{ inputs.issue_number }}
       config_path: factory-dev/dogfood/factory.yml
-      # The engine strips the leading "/factory spec" and uses the rest as reviewer feedback.
-      review_comments: ${{ github.event_name == 'issue_comment' && github.event.comment.body || '' }}
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

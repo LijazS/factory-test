@@ -48,6 +48,16 @@ Nothing needs to be installed from outside your organisation. The workflows use 
 - **Private engine copy.** Packaged workflows fetch your engine repo (`<org>/factory-engine`) at run time. If the repo is private, use `FACTORY_IDENTITY` `client-app` and install your App on it too: each job (or, for jobs that run agents or untrusted code, a separate `engine-fetch` job that passes the engine on as an artifact) mints a short-lived token with `contents: read` on that one repo (only in `client-app` mode) and checks the engine out with it. In the other modes, or with a public engine, the default `github.token` is used (a private engine then needs the repo's Actions access setting; to verify, build/ISSUES.md). The App key is passed only to the token step, never in env.
 - **Dashboard domain (recommended, not required).** On `<org>.github.io` the dashboard shares an origin with every other Pages site of the org. Give it a custom domain (Settings, Pages, Custom domain; add the DNS record; enforce HTTPS) and set the sign-in helper's `DASHBOARD_ORIGIN` to it. `factory-setup` shows a `warn` item until you do; the dashboard keeps working on github.io.
 
+## Trust ladder and learnings (`factory-ladder.yml`)
+
+The workflow runs daily and by hand. It measures each kind of work (bug, sec-fix, feature, migrate-ci ...) from receipts and opens **one pull request** on `factory.yml` when a kind has earned the next level, or lost one. It never merges. CODEOWNERS of `/factory.yml` approve, as for every other change to the controls.
+
+- Where the level lives: `apps[].autonomy.mode` for the app, `apps[].autonomy.kinds.<kind>` for one kind. The workflow changes only the `kinds` line.
+- Thresholds (optional, `ladder` in `factory.yml`): `promote.<level>` with `min_changes` (clean merged changes in a row), `min_accepted_share` and `clean_days`. Defaults for `pass-on-its-own`: 50, 0.9 and 30. `never_promote: [feature]` keeps a kind at review for good.
+- A revert, a deleted test or a failed spot check lowers the kind at once (the factory reads a record on the `factory-data` branch) and opens the pull request that makes it permanent.
+- It opens pull requests with the built-in token only when the repository setting "Allow GitHub Actions to create and approve pull requests" is on (Settings, Actions, General).
+- **Learnings.** The same run proposes team rules from review comments of people with write access as one pull request on `.factory/learnings/<topic>.md`. Merge it to approve; edit or close to change or reject. Merged rules reach the agents that write code or specs in a clearly marked block. `/.factory/` is in CODEOWNERS.
+
 ## Rules
 
 - Keep callers thin: no logic here, only `uses: <org>/factory-engine/...@v1` plus inputs and secrets.

@@ -107,6 +107,7 @@ Bundles are swappable. A client can pin versions, replace one with their own, or
 | Document | What's in it |
 |---|---|
 | [docs/TRUST-FIRST.md](docs/TRUST-FIRST.md) | **Current direction (round 4):** no outside identity, token-free dashboard, evidence packs for auditors, business report, CI migration first, delivered as a UST accelerator |
+| [docs/ROI.md](docs/ROI.md) | The business numbers in the weekly report (hours saved, cost per change, CVE exposure window, DORA, controls coverage): how each is computed, what the client sets, a worked example |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Every component in depth: repos, GitHub App, workflows, state model, bundle runtime, UI, runners, models, security |
 | [docs/UI-FEATURE-MAP.md](docs/UI-FEATURE-MAP.md) | Every feature of the clickable prototype (`lumen-factory-ui/`) and how the Pages dashboard delivers it |
 | [docs/DASHBOARD.md](docs/DASHBOARD.md) | The Pages dashboard: how to use it (walkthrough), sign-in with the factory App, every screen and action, roles, security, build order |

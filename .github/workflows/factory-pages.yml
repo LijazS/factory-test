@@ -1,8 +1,18 @@
-# Dogfood caller: publishes this repo's dashboard with its own engine copy (./.github/workflows/engine-pages.yml).
+# Dogfood caller: publishes this repo's dashboard and its data snapshot with its own engine copy (./.github/workflows/engine-pages.yml).
+# The dashboard holds no token and reads only data/snapshot.json (ADR-041), so it is republished often:
+#   - on a schedule (every 15 minutes; if you change the cron, change snapshot_minutes below to match, the dashboard warns when the data is older than twice that),
+#   - after factory-reconcile finishes (reconcile runs every 10 minutes and moves the stages),
+#   - by hand ("Run workflow", which is also what the dashboard's Refresh button links to),
+#   - when the dashboard files change.
 name: factory-pages
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_run:
+    workflows: [factory-reconcile]
+    types: [completed]
   push:
     branches: [main]
     paths:
@@ -16,8 +26,12 @@ jobs:
       contents: read
       pages: write
       id-token: write
-      actions: read          # deploy-pages lists this run's artifacts (needed on private repos)
+      actions: read          # deploy-pages lists this run's artifacts; the snapshot reads workflow runs
+      issues: read           # the snapshot reads work items
+      pull-requests: read    # ... their pull requests
+      checks: read           # ... and the checks of those pull requests
     uses: ./.github/workflows/engine-pages.yml
     with:
       dashboard_path: factory-dev/dashboard
       config_path: factory-dev/dogfood/factory.yml
+      snapshot_minutes: '15'

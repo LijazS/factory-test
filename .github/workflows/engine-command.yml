@@ -1,0 +1,145 @@
+# Engine: command (reusable). Dev copy; the release pipeline moves it to factory-engine as command.yml.
+# The one place that reacts to "/factory <verb> [arg]" comments on issues and pull requests (ADR-041, CONTRACTS.md section 40).
+# The dashboard's buttons end here: each copies or opens a /factory command, a person pastes it, and this workflow starts
+# the matching engine workflow with workflow_dispatch.
+#
+# Safety rules, each tested (engine/tests/test_command_workflow.py):
+#   - only the first line of the comment is read, by a fixed grammar (actions/command/grammar.js); verbs: spec, build, revise,
+#     retry, investigate, qa, stop, resume-line; everything else is ignored or answered with the list of verbs;
+#   - the commenter must have write, maintain or admin access (check-permission);
+#   - the comment text is passed in environment variables only: never interpolated into a shell script, never given to a model;
+#   - the verbs that need more than the built-in token (stop and resume-line write a repository variable) ask the identity action
+#     for variables-write and fail with its message in github-token mode;
+#   - replies come from the factory identity.
+# While the line is stopped every verb except resume-line is refused (the script gets FACTORY_STOP), so this workflow has no stop guard of its own.
+name: engine-command
+
+on:
+  workflow_call:
+    inputs:
+      comment_body:
+        description: The comment text. Used only as data by the grammar parser.
+        type: string
+        required: true
+      actor:
+        description: Login of the commenter. Checked for write access.
+        type: string
+        required: true
+      thread_number:
+        description: Number of the issue or pull request the comment is on.
+        type: string
+        required: true
+      is_pull_request:
+        description: "'true' when the thread is a pull request."
+        type: string
+        default: 'false'
+    secrets:
+      FACTORY_APP_ID:
+        description: Id of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_CLIENT_TOKEN:
+        description: A token the client owns. Used only when the variable FACTORY_IDENTITY is client-token.
+        required: false
+
+jobs:
+  command:
+    # A cheap filter before a runner starts; the real parse is in the script. Bot comments (including our own replies) never match.
+    if: startsWith(inputs.comment_body, '/factory ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write          # the reply comment
+      pull-requests: read
+      actions: write         # workflow_dispatch of the engine workflow
+    env:
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Check permission
+        uses: ./factory-dev/engine/actions/check-permission
+        with:
+          actor: ${{ inputs.actor }}
+
+      - name: Parse the command
+        id: parse
+        uses: ./factory-dev/engine/actions/command
+        with:
+          mode: parse
+          comment-body: ${{ inputs.comment_body }}
+          actor: ${{ inputs.actor }}
+          thread-number: ${{ inputs.thread_number }}
+          is-pull-request: ${{ inputs.is_pull_request }}
+          token: ${{ github.token }}
+
+      - name: Work out the token scope
+        id: scope
+        run: echo "repositories=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Create the App token
+        id: app-token
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-issues: write
+          permission-actions: write
+          permission-pull-requests: read
+
+      - name: Pick the identity
+        id: token
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.app-token.outputs.token }}
+          app-slug: ${{ steps.app-token.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+
+      # Only stop and resume-line need this: they write a repository variable, which the built-in token cannot. In github-token
+      # mode the identity action fails here with its message; the next step then tells the person how to do it by hand and fails the run.
+      - name: Create the App token for variables
+        id: app-token-vars
+        if: env.HAS_APP == 'true' && steps.parse.outputs.needs != ''
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-variables: write
+
+      - name: Pick the identity for variables
+        id: token-vars
+        if: steps.parse.outputs.needs != ''
+        continue-on-error: true
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.app-token-vars.outputs.token }}
+          app-slug: ${{ steps.app-token-vars.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+          needs: ${{ steps.parse.outputs.needs }}
+
+      - name: Run the command
+        uses: ./factory-dev/engine/actions/command
+        with:
+          mode: run
+          comment-body: ${{ inputs.comment_body }}
+          actor: ${{ inputs.actor }}
+          thread-number: ${{ inputs.thread_number }}
+          is-pull-request: ${{ inputs.is_pull_request }}
+          stop: ${{ vars.FACTORY_STOP }}
+          token: ${{ steps.token.outputs.token }}
+          variables-token: ${{ steps.token-vars.outputs.token }}
+          needs-ok: ${{ steps.token-vars.outcome == 'success' }}

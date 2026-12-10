@@ -9,10 +9,14 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("engine-*.yml"))
-# These two keep reading when the line is stopped (like paused mode): they pass FACTORY_STOP to their script instead.
+# These keep reading when the line is stopped (like paused mode): they pass FACTORY_STOP to their script instead.
+# engine-pages only reads and publishes the dashboard, which must show the stop banner. engine-command must still accept
+# "/factory resume-line" while stopped; its script refuses every other verb then.
 READ_ONLY = {
     "engine-reconcile.yml": "stop: ${{ vars.FACTORY_STOP }}",
     "engine-sensors.yml": "FACTORY_STOP: ${{ vars.FACTORY_STOP }}",
+    "engine-pages.yml": "FACTORY_STOP: ${{ vars.FACTORY_STOP }}",
+    "engine-command.yml": "stop: ${{ vars.FACTORY_STOP }}",
 }
 
 

@@ -1,5 +1,5 @@
 # Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-investigate.yml).
-# Started by a "/factory investigate" comment on an issue, by the label "incident" (a separate trigger from intake, which
+# Started by the "/factory investigate" command (factory-command.yml dispatches this), by the label "incident" (a separate trigger from intake, which
 # only runs when an issue is opened), or by hand. Posts an analysis comment with up to 3 suggested runbooks; runs nothing.
 name: factory-investigate
 
@@ -10,8 +10,6 @@ on:
         description: Incident issue to investigate
         type: string
         required: true
-  issue_comment:  # zizmor: ignore[dangerous-triggers] -- /factory commands; the engine checks the commenter has write access and runs no PR code
-    types: [created]
   issues:
     types: [labeled]
 
@@ -21,9 +19,6 @@ jobs:
   investigate:
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'issue_comment' &&
-      !github.event.issue.pull_request &&
-      startsWith(github.event.comment.body, '/factory investigate')) ||
       (github.event_name == 'issues' && github.event.label.name == 'incident')
     permissions:
       contents: write
@@ -33,8 +28,6 @@ jobs:
     uses: ./.github/workflows/engine-investigate.yml
     with:
       issue_number: ${{ inputs.issue_number || github.event.issue.number }}
-      # Dispatch already needs write access; a comment can come from anyone, so the engine checks the commenter.
-      requested_by: ${{ github.event_name == 'issue_comment' && github.actor || '' }}
       config_path: factory-dev/dogfood/factory.yml
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

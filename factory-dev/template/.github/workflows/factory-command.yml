@@ -1,0 +1,30 @@
+# Starts the engine workflow that handles "/factory <verb> [arg]" comments (ADR-041). It is the only workflow that listens for comments.
+# The engine checks that the commenter has write access and reads only the first line, by a fixed grammar; it then starts the matching
+# factory-* workflow with workflow_dispatch. Verbs: spec, build, revise, retry, investigate, qa, stop, resume-line.
+name: factory-command
+
+on:
+  issue_comment:  # zizmor: ignore[dangerous-triggers] -- /factory commands; the engine checks the commenter has write access, reads only the first line by a fixed grammar and runs no pull request code
+    types: [created]
+
+permissions: {}
+
+jobs:
+  command:
+    if: startsWith(github.event.comment.body, '/factory ')
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      actions: write
+    # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+    uses: acme/factory-engine/.github/workflows/command.yml@v1
+    with:
+      comment_body: ${{ github.event.comment.body }}
+      actor: ${{ github.actor }}
+      thread_number: ${{ github.event.issue.number }}
+      is_pull_request: ${{ github.event.issue.pull_request && 'true' || 'false' }}
+    secrets:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      FACTORY_CLIENT_TOKEN: ${{ secrets.FACTORY_CLIENT_TOKEN }}

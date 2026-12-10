@@ -1,6 +1,10 @@
 # Engine: pages (reusable). Dev copy; the release pipeline moves it to factory-engine as pages.yml.
-# Publishes the dashboard to GitHub Pages. The site holds only app files plus a public config.json
-# (owner, repo, title, and the optional public sign-in and engine keys). Nothing else may be in it (ADR-027); the job fails if it is.
+# Publishes the dashboard to GitHub Pages: app files, a public config.json (owner, repo, title, snapshot schedule and
+# optional engine keys) and data/snapshot.json (ADR-041, CONTRACTS.md section 39). The dashboard holds no token: it reads
+# only that file. The snapshot is built here from the GitHub API with the built-in token (read permissions) and the
+# factory-data branch. Nothing else may be in the site (ADR-027); the job fails if it is.
+# The callers (factory-pages.yml) run this on a schedule, by hand and after factory-reconcile; a reusable workflow cannot have its own schedule.
+# When the line is stopped (FACTORY_STOP) it still publishes: it only reads, and the dashboard shows the stop banner (like reconcile and sensors).
 name: engine-pages
 
 on:
@@ -18,46 +22,31 @@ on:
         description: Optional owner/name of the hidden-test repo, linked from the QA view
         type: string
         default: ''
-      auth_helper_url:
-        description: Optional https address of the sign-in helper; turns on "Sign in with GitHub" and is added to the page's connect-src
+      snapshot_minutes:
+        description: How often the caller republishes (minutes). The dashboard warns when the data is older than twice this. Set it to the caller's schedule.
         type: string
-        default: ''
-      client_id:
-        description: Optional GitHub App client ID (public); needed together with auth_helper_url
-        type: string
-        default: ''
+        default: '15'
       engine_upstream:
         description: Optional owner/name of the engine repository whose latest release the Engine page compares with VERSION
         type: string
         default: ''
       config_path:
-        description: Optional path of factory.yml in the factory repo when it is not at the root; the Settings page reads it
+        description: Optional path of factory.yml in the factory repo when it is not at the root; the snapshot reads it for the Settings page
         type: string
         default: ''
 
 jobs:
-  # Stop the line (CONTRACTS.md section 36): with FACTORY_STOP set the first job below is skipped, so every later job is too.
-  stopped:
-    if: vars.FACTORY_STOP != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 1
-    permissions: {}
-    env:
-      REASON: ${{ vars.FACTORY_STOP }}
-    steps:
-      - run: |
-          echo "::warning::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
-          echo "Factory stopped: FACTORY_STOP=$REASON, nothing ran. Clear the variable to resume." >> "$GITHUB_STEP_SUMMARY"
-
   deploy:
     runs-on: ubuntu-latest
-    if: vars.FACTORY_STOP == ''
     timeout-minutes: 10
     permissions:
       contents: read
       pages: write
       id-token: write
-      actions: read          # deploy-pages lists this run's artifacts (needed on private repos)
+      actions: read          # deploy-pages lists this run's artifacts (needed on private repos); the snapshot reads workflow runs
+      issues: read           # the snapshot reads work items
+      pull-requests: read    # ... their pull requests
+      checks: read           # ... and the checks of those pull requests
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -74,8 +63,7 @@ jobs:
           DASHBOARD_PATH: ${{ inputs.dashboard_path }}
           TITLE: ${{ inputs.title }}
           HOLDOUT: ${{ inputs.holdout_repo }}
-          AUTH_HELPER_URL: ${{ inputs.auth_helper_url }}
-          CLIENT_ID: ${{ inputs.client_id }}
+          SNAPSHOT_MINUTES: ${{ inputs.snapshot_minutes }}
           ENGINE_UPSTREAM: ${{ inputs.engine_upstream }}
           CONFIG_PATH: ${{ inputs.config_path }}
           OWNER: ${{ github.repository_owner }}
@@ -91,15 +79,7 @@ jobs:
           # Not part of the site: tests, dev-only files, and any config.json that was committed by mistake.
           rm -rf "$RUNNER_TEMP/site/tests" "$RUNNER_TEMP/site/package.json" "$RUNNER_TEMP/site/.gitignore" \
                  "$RUNNER_TEMP/site/config.json.example" "$RUNNER_TEMP/site/config.json"
-          # Sign-in helper: both values or neither. The helper's origin is added to connect-src in index.html (the page's CSP is a static meta tag).
-          if [ -n "$AUTH_HELPER_URL$CLIENT_ID" ]; then
-            [ -n "$AUTH_HELPER_URL" ] && [ -n "$CLIENT_ID" ] || { echo "auth_helper_url and client_id go together"; exit 1; }
-            printf '%s' "$AUTH_HELPER_URL" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$' || { echo "auth_helper_url must be a plain https URL"; exit 1; }
-            printf '%s' "$CLIENT_ID" | grep -Eq '^[A-Za-z0-9._-]+$' || { echo "client_id has characters a client ID does not have"; exit 1; }
-            HELPER_ORIGIN=$(printf '%s' "$AUTH_HELPER_URL" | sed -E 's#^(https://[^/]+).*#\1#')
-            sed -i "s#connect-src 'self' https://api.github.com#connect-src 'self' https://api.github.com $HELPER_ORIGIN#" "$RUNNER_TEMP/site/index.html"
-            grep -qF "https://api.github.com $HELPER_ORIGIN" "$RUNNER_TEMP/site/index.html" || { echo "Could not add the helper to the page's connect-src"; exit 1; }
-          fi
+          printf '%s' "$SNAPSHOT_MINUTES" | grep -Eq '^[1-9][0-9]{0,3}$' || { echo "snapshot_minutes must be a whole number of minutes"; exit 1; }
           if [ -n "$ENGINE_UPSTREAM" ]; then
             printf '%s' "$ENGINE_UPSTREAM" | grep -Eq '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$' || { echo "engine_upstream must be owner/name"; exit 1; }
           fi
@@ -108,13 +88,28 @@ jobs:
           fi
           # Public values only. Never put a secret here.
           jq -n --arg owner "$OWNER" --arg repo "$REPO" --arg title "$TITLE" --arg holdout "$HOLDOUT" \
-                --arg helper "$AUTH_HELPER_URL" --arg client "$CLIENT_ID" --arg upstream "$ENGINE_UPSTREAM" --arg cfgpath "$CONFIG_PATH" \
-            '{owner: $owner, repo: $repo, title: $title}
+                --argjson minutes "$SNAPSHOT_MINUTES" --arg upstream "$ENGINE_UPSTREAM" --arg cfgpath "$CONFIG_PATH" \
+            '{owner: $owner, repo: $repo, title: $title, snapshot_minutes: $minutes}
              + (if $holdout == "" then {} else {holdout_repo: $holdout} end)
-             + (if $helper == "" then {} else {auth_helper_url: $helper, client_id: $client} end)
              + (if $upstream == "" then {} else {engine_upstream: $upstream} end)
              + (if $cfgpath == "" then {} else {config_path: $cfgpath} end)' > "$RUNNER_TEMP/site/config.json"
           cat "$RUNNER_TEMP/site/config.json"
+
+      - name: Install PyYAML
+        run: pip install --quiet pyyaml
+
+      # Read-only: the built-in token with the read permissions above, plus the factory-data branch. Writes one file into the site.
+      # A failure here fails the deploy, so the last good snapshot stays up (the dashboard shows its age).
+      - name: Build the snapshot (data/snapshot.json)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FACTORY_STOP: ${{ vars.FACTORY_STOP }}
+          FACTORY_BOT_LOGIN: ${{ vars.FACTORY_BOT_LOGIN }}
+          FACTORY_IDENTITY: ${{ vars.FACTORY_IDENTITY }}
+          SNAPSHOT_MINUTES: ${{ inputs.snapshot_minutes }}
+          CONFIG_PATH: ${{ inputs.config_path }}
+          ENGINE_UPSTREAM: ${{ inputs.engine_upstream }}
+        run: python3 factory-dev/engine/actions/snapshot/build_snapshot.py --out "$RUNNER_TEMP/site/data/snapshot.json"
 
       - name: Check the site holds only app files (ADR-027)
         env:

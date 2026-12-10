@@ -22,7 +22,8 @@ Round 3 (`build/PLAN-NEXT.md`) is committed locally and waiting for the owner to
 ### Where the overnight run stands (round 4)
 - History rewritten 2026-12-10 to drop Claude co-author/session trailers (owner asked); backup branch `backup/before-trailer-rewrite` is local only. Pushing now needs `git push --force-with-lease origin main` (owner's call).
 - Running check.sh on the mounted folder is slow; run it on a copy: `rsync -a --delete --exclude node_modules <repo>/ ~/work/repo/ && cd ~/work/repo && bash factory-dev/scripts/check.sh` (about 30 s). actionlint/zizmor can't be installed on this machine (no network to github.com/PyPI).
-- In progress: T2 dashboard (snapshot + handoff + engine-command), T5 business report, wiring of T4 workflow edits + engine-migrate CI mode. Next: T6, T7, independent review, re-run full checks.
+- T5 business report committed (459df88).
+- Usage limit hit about 01:15 IST; builders resumed 06:40 IST. In progress (uncommitted, three builders): T2 dashboard (snapshot, handoff, engine-command), T4 workflow wiring + engine-migrate CI mode, T6 ladder + learnings. Next: T7, independent review, full checks, morning summary at 08:50.
 
 ## Rounds 1–3 (PLAN.md phases)
 
