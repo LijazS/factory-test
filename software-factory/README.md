@@ -1,6 +1,6 @@
 # Software Factory
 
-> **Round 4 (December 2026):** the direction is now **trust-first**: no GitHub App, the built-in token by default, a dashboard with no sign-in, evidence packs and modernization lanes first. Read [docs/TRUST-FIRST.md](docs/TRUST-FIRST.md). Sections below that mention the GitHub App describe the optional `client-app` mode.
+> **Round 4 (December 2026):** the direction is **trust-first**: no GitHub App of ours, the built-in token by default, a dashboard with no sign-in, evidence packs and modernization lanes first. Read [docs/TRUST-FIRST.md](docs/TRUST-FIRST.md). Where this README or the docs mention a GitHub App, it is the client's own, in the optional `client-app` mode.
 
 **An agentic, "lights-on" software factory that runs a product's whole lifecycle — requirements, specs, code, tests, staging, vulnerability scanning, pen testing, fixes and releases — inside the client's own GitHub, with humans approving every decision that matters.**
 
@@ -59,14 +59,14 @@ Monorepo or twenty microservices — it is the same factory repo; a microservice
 
 ## One dashboard for everything
 
-Each factory has a dashboard on GitHub Pages, built to the design of the clickable prototype in `lumen-factory-ui/`. From it you can see every application's line, sign everything assigned to you, review PRs with their receipts, watch live agent runs (and pause, take over or stop them), manage hidden tests, fix security findings, follow canaries and incidents, approve releases and production actions, connect tools, set each app's gates and autonomy, add new applications, export audit evidence, and stop the line. It has no server and holds no tokens (ADR-041). It shows a snapshot the factory publishes, and every button opens GitHub pre-filled, so you confirm the action on GitHub as yourself: you can only do what you are already allowed to do, and GitHub records every approval under your name.
+Each factory has a dashboard on GitHub Pages, built to the design of the clickable prototype in `lumen-factory-ui/`. From it you can see every application's line, see everything assigned to you, review PRs with their receipts, watch live agent runs (and pause, take over or stop them), manage hidden tests, fix security findings, follow canaries and incidents, approve releases and production actions, connect tools, set each app's gates and autonomy, add new applications, export audit evidence, and stop the line. It has no server and holds no tokens (ADR-041). It shows a snapshot the factory publishes, and every button opens GitHub pre-filled, so you confirm the action on GitHub as yourself: you can only do what you are already allowed to do, and GitHub records every approval under your name.
 
 ```mermaid
 flowchart LR
-    U["You, in the dashboard"] -->|"Sign in with Acme Factory"| ACT["Your clicks<br/>(as you, via the App)"]
+    U["You, in the dashboard<br/>(reads a snapshot, no sign-in)"] -->|"open on GitHub"| ACT["Your clicks<br/>(as you, on GitHub)"]
     ACT -->|"approve · merge · release · settings"| GH["GitHub<br/>factory repo + app repos"]
-    ACT -->|"start a stage"| WF["Factory workflows"]
-    WF -->|"agent work, as the App"| GH
+    ACT -->|"comment /factory ... or Run workflow"| WF["Factory workflows"]
+    WF -->|"agent work, with the job's token"| GH
 ```
 
 A step-by-step walkthrough of using it, from first-time setup to a feature reaching production, is in [docs/DASHBOARD.md §0](docs/DASHBOARD.md#0-how-you-use-it--a-walkthrough).
@@ -108,9 +108,9 @@ Bundles are swappable. A client can pin versions, replace one with their own, or
 |---|---|
 | [docs/TRUST-FIRST.md](docs/TRUST-FIRST.md) | **Current direction (round 4):** no outside identity, token-free dashboard, evidence packs for auditors, business report, CI migration first, delivered as a UST accelerator |
 | [docs/ROI.md](docs/ROI.md) | The business numbers in the weekly report (hours saved, cost per change, CVE exposure window, DORA, controls coverage): how each is computed, what the client sets, a worked example |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Every component in depth: repos, GitHub App, workflows, state model, bundle runtime, UI, runners, models, security |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Every component in depth: repos, identity modes, workflows, state model, bundle runtime, UI, runners, models, security |
 | [docs/UI-FEATURE-MAP.md](docs/UI-FEATURE-MAP.md) | Every feature of the clickable prototype (`lumen-factory-ui/`) and how the Pages dashboard delivers it |
-| [docs/DASHBOARD.md](docs/DASHBOARD.md) | The Pages dashboard: how to use it (walkthrough), sign-in with the factory App, every screen and action, roles, security, build order |
+| [docs/DASHBOARD.md](docs/DASHBOARD.md) | The Pages dashboard: how to use it (walkthrough), the snapshot, every screen, the GitHub handoff for every action, security, build order |
 | [docs/BUNDLES.md](docs/BUNDLES.md) | Bundle format and every bundle's inputs, outputs, tools and guardrails |
 | [docs/FLOWS.md](docs/FLOWS.md) | Flowcharts and sequence diagrams for every flow |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decision records: what we chose, the alternatives, and what is still open |
@@ -119,7 +119,7 @@ Bundles are swappable. A client can pin versions, replace one with their own, or
 | [docs/SELF-RUNNING.md](docs/SELF-RUNNING.md) | December 2026 update: sensors create work orders, proof gate, closest competing products |
 | [docs/CLIENT-SETUP.md](docs/CLIENT-SETUP.md) | Step-by-step onboarding for a client |
 | [pilot/](pilot/README.md) | Pilot kit: security review pack, threat model, ROI calculator, UST pitch outline, pilot plan |
-| [examples/](examples/) | Example `factory.yml`, workflows, bundle manifest, issue template, GitHub App manifest, sign-in helper, pen-test authorization |
+| [examples/](examples/) | Example `factory.yml`, workflows, bundle manifest, issue template, GitHub App manifest (optional `client-app` mode), pen-test authorization |
 | [diagrams/](diagrams/) | Every diagram from the docs as a standalone SVG, for slides and sharing |
 
 ## Glossary
@@ -133,8 +133,9 @@ Bundles are swappable. A client can pin versions, replace one with their own, or
 | **Bundle runner** | The common action that loads a bundle and runs it safely |
 | **Work item** | One factory issue: a feature, bug, vulnerability, finding or migration |
 | **Gate** | A human approval point (spec, merge, release) |
-| **Factory App** | The client's private GitHub App: agents use it as themselves; people sign in to the dashboard with it |
-| **Sign-in helper** | A tiny function in the client's cloud that completes "Sign in with the factory App" |
+| **Client identity** | Optional: the client's own GitHub App or service-account token (`FACTORY_IDENTITY` = `client-app` or `client-token`), for other repos and unattended merges; the default is the workflow's built-in token |
+| **Snapshot** | The one JSON file (`data/snapshot.json`) the factory's workflows publish with the dashboard; the dashboard reads only that |
+| **Handoff** | A dashboard button that opens GitHub pre-filled: a page, a copied `/factory` command, an issue form or the Run workflow screen |
 | **Lights-on** | People sign the gates; autonomy for a kind of work is earned from its record and granted by a person |
 | **Autonomy mode** | Watch · Propose · Open PRs · Pass on its own, set per application |
 | **Hidden tests** | Tests kept in a separate repo the agents cannot read, run after the agent finishes |

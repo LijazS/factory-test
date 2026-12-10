@@ -1,6 +1,6 @@
 # Pilot kit
 
-Everything a UST team needs to take Lumen Factory to a client's security team, finance sponsor and first pilot. Built in phase T7 of [PLAN-ROUND4.md](../../build/PLAN-ROUND4.md). The rewritten client setup guide is the remaining T7 item and waits for the dashboard phase (T2).
+Everything a UST team needs to take Lumen Factory to a client's security team, finance sponsor and first pilot. Built in phase T7 of [PLAN-ROUND4.md](../../build/PLAN-ROUND4.md).
 
 | File | For | What it is |
 |---|---|---|

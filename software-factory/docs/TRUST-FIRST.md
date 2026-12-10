@@ -48,7 +48,8 @@ The Pages dashboard stays the factory floor, but it holds **no tokens and no sig
 
 - **Data** comes from a snapshot the factory's own workflows publish with each Pages deploy.
 - **Actions** hand off to GitHub, where the person is already signed in:
-  - approve, retry, resume, promote → a pre-filled issue comment such as `/factory approve 12`
+  - start or repeat work → a `/factory` command the dashboard copies for the person to paste as a comment, such as `/factory spec 12`. The verbs are `spec`, `build`, `revise`, `retry`, `investigate`, `qa`, `stop` and `resume-line`
+  - approving a spec is **merging the spec pull request** (ADR-004), and promotion up the autonomy ladder is **merging the ladder's pull request**; both happen on GitHub's pull request page, not through a command
   - new order → a pre-filled issue form
   - run a workflow → GitHub's own "Run workflow" screen
 - The person confirms on GitHub, so GitHub records the action under their name.

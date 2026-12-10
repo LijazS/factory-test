@@ -8,7 +8,7 @@ How each part of the factory is tested, versioned and shipped, and the standard 
 |---|---|---|---|
 | Engine | `factory-dev/engine/` | `factory-engine` repo, mirrored into each client org (ADR-007) | Semver tag `vX.Y.Z` plus moving major tag `vX` |
 | Dashboard | `factory-dev/dashboard/` | Built static files attached to the engine release; deployed by the client's `factory-pages` workflow | Same as engine |
-| GitHub App + sign-in helper | `factory-dev/github-app/` | Manifest and helper code inside the engine release | Same as engine; manifest has its own `permissions_version` |
+| Client App files (optional, `client-app` mode) | `factory-dev/github-app/` | Manifest and `permissions.md` inside the engine release; the sign-in helper is archived (ADR-041) | Same as engine |
 | Template | `factory-dev/template/` | `factory-template` repo | Same as engine; changes noted in release notes |
 
 One version number for everything keeps support simple: a client is "on v1.4".
@@ -21,7 +21,7 @@ Workflows in the repo root `.github/workflows/`, each filtered to its folder's p
 |---|---|---|
 | `ci-engine` | `factory-dev/engine/**` | `actionlint`, `zizmor`, JSON Schema validation, bundle tests on a fixture repo |
 | `ci-dashboard` | `factory-dev/dashboard/**` | Lint, unit tests, build, link and accessibility check |
-| `ci-github-app` | `factory-dev/github-app/**` | Manifest validation, helper unit tests, every permission documented in `permissions.md` |
+| `ci-github-app` | `factory-dev/github-app/**` | Manifest validation, every permission documented in `permissions.md` |
 | `ci-template` | `factory-dev/template/**` | `actionlint`, `factory.yml` schema validation |
 | `e2e` | Nightly and before every release | Creates a repo from the template in a test org, runs setup, runs one order end to end (feature and CVE fix) |
 
@@ -54,8 +54,8 @@ Version rules: patch = fixes only; minor = new features, backward compatible; ma
 
 ## 6. Permission-change SOP
 
-A new App permission or event changes what clients have agreed to.
+A new client-App permission or event changes what clients who use `client-app` mode have agreed to. Clients on the default built-in token are not affected (they grant permissions in their own workflow files, which the upgrade pull request shows).
 
 1. Record it in an ADR and in `github-app/permissions.md` (which lane needs it, and why).
-2. Bump `permissions_version` in the manifest; mark the release as having permission changes.
+2. Update `manifest.json` in the same change (CI checks the two agree); mark the release as having permission changes, which the `sync-engine` pull request flags in its "Permission changes" section.
 3. Client: an org owner approves the new permissions in the App settings before merging the upgrade. Until then, the lane that needs it stays off; nothing else breaks.

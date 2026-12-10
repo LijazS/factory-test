@@ -21,7 +21,7 @@ Current direction (round 4, December 2026) — **trust-first**. Read `software-f
   - receipts and the hash-chained activity log
   - hidden tests, Stop the line, the autonomy ladder, bring-your-own model
 
-Docs written before round 4 that describe the GitHub App or dashboard sign-in carry a banner and are rewritten in the phase that changes them.
+Docs that described the GitHub App or dashboard sign-in were rewritten for ADR-040 and ADR-041. Only `software-factory/docs/PLAN.md` still carries a banner, as history (its exit-test items for the sign-in and setup wizard are marked superseded inline). `DASHBOARD.md` and `UI-FEATURE-MAP.md` keep a short note that parts of their screens describe a longer-term design than the snapshot dashboard that is built.
 
 ## Rules
 
@@ -60,6 +60,7 @@ Don't load more than you need; most tasks need one context file.
 - Where you are: `build/PROGRESS.md`. Problems found: `build/ISSUES.md`. Decisions: ADRs in `software-factory/docs/DECISIONS.md`.
 - Code goes in `factory-dev/`, four parts with a README each: `engine/`, `dashboard/`, `github-app/`, `template/` (ADR-026; overview in `factory-dev/README.md`).
 - CI/CD and releases: `software-factory/docs/RELEASE.md`.
+- Run `check.sh` on a copy when the folder is slow (the mounted folder is): `rsync -a --delete --exclude node_modules <repo>/ ~/work/repo/ && cd ~/work/repo && bash factory-dev/scripts/check.sh` (about 30 s).
 
 ## Map
 

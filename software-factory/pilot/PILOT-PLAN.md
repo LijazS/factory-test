@@ -1,6 +1,6 @@
 # Pilot plan
 
-A step-by-step plan for a [2 to 4]-week pilot of Lumen Factory in a client's GitHub. The setup guide ([CLIENT-SETUP.md](../docs/CLIENT-SETUP.md)) is being rewritten for the no-App mode in phase T7; until then use it with [TRUST-FIRST.md](../docs/TRUST-FIRST.md) and [SECURITY-REVIEW.md](SECURITY-REVIEW.md) section 3 open beside it. Where a step depends on something not yet verified on GitHub it says so; do the first week on a non-production repo.
+A step-by-step plan for a [2 to 4]-week pilot of Lumen Factory in a client's GitHub. The setup guide ([CLIENT-SETUP.md](../docs/CLIENT-SETUP.md)) is written for the no-App mode; keep [TRUST-FIRST.md](../docs/TRUST-FIRST.md) and [SECURITY-REVIEW.md](SECURITY-REVIEW.md) section 3 open beside it. Where a step depends on something not yet verified on GitHub it says so; do the first week on a non-production repo.
 
 ## Prerequisites (agree these before day 1)
 

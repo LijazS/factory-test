@@ -10,7 +10,7 @@ For the client's security team. Every statement below is about the code in this 
 | The AI agent | An `agent` job on a GitHub-hosted or the client's own runner | Holds the model credential and a read-only or no repository token. No write token. |
 | Publishing (branch, pull request, status, receipt) | A separate `publish` job on a fresh runner | Validates the agent's output before writing anything. |
 | Model | The model endpoint the client chooses (see section 6) | The factory has no model of its own. |
-| Dashboard | GitHub Pages of the client's repo | Reads a snapshot published by the factory's own workflows. Holds no token (ADR-041). The dashboard is being reworked in phase T2; see [DASHBOARD.md](../docs/DASHBOARD.md) for its current state. |
+| Dashboard | GitHub Pages of the client's repo | Reads a snapshot published by the factory's own workflows. Holds no token (ADR-041). It reads one same-origin file and makes no API call; see [DASHBOARD.md](../docs/DASHBOARD.md). |
 | Data at rest | The client's repo: issues, pull requests, and the `factory-data` branch (receipts, activity log, reports) | No database and no server of ours. |
 
 ## 2. What is installed
@@ -114,7 +114,6 @@ Generated from `.github/workflows/engine-*.yml` by `software-factory/pilot/tools
 How to read it:
 - Jobs named `agent` ask for `contents: read` at most (some also `issues: read`, `pull-requests: read`), or nothing. No `agent` job has a write permission.
 - `id-token: write` and `attestations: write` appear only in the `publish`, `evidence` and Pages-deploy jobs, never in an agent job (CONTRACTS.md section 14).
-- `engine-pages.yml` is being reworked in phase T2 and its row may change; re-run the script.
 
 ## 5. Secrets, by mode
 
@@ -130,7 +129,7 @@ How to read it:
 | `PENTEST_CREDENTIALS` | the pen-test job, in a restricted `pentest` environment | Optional authenticated pen test | Only the pen-test job |
 | `FACTORY_SETUP_TOKEN` | `engine-setup.yml` (admin token for repo settings) | Optional, setup only; read the job before approving | No |
 
-`github-token` mode needs none of the identity secrets. Secrets are never mapped into job `env`; they are read at the step that needs them (CONTRACTS.md section 10). `FACTORY_APP_CLIENT_ID` and `FACTORY_APP_CLIENT_SECRET` are still declared by `engine-setup.yml` for the old dashboard sign-in; phase T2 removes that dependency.
+`github-token` mode needs none of the identity secrets. Secrets are never mapped into job `env`; they are read at the step that needs them (CONTRACTS.md section 10). The setup workflow no longer needs `FACTORY_APP_CLIENT_ID` or `FACTORY_APP_CLIENT_SECRET`; the dashboard sign-in they served was removed (ADR-041).
 
 ## 6. Data flows
 
@@ -217,4 +216,4 @@ From `build/ISSUES.md`. Items marked "to verify" have not been run against real 
 | 72 | Ladder and learnings PRs need the "Allow GitHub Actions to create and approve pull requests" setting; collaborator permission lookup with the built-in token | Without it the step fails or no learnings are proposed. |
 | 73 | Spot checks and the auto-merge job are not built | Nothing merges by itself today. |
 
-Also: [ARCHITECTURE.md](../docs/ARCHITECTURE.md) section 13 still describes App tokens (written before ADR-040); read it together with section 3 above. The round-2 adversarial test pass in built-in-token mode (PLAN-ROUND4 T7) has not been re-run yet.
+Also: [ARCHITECTURE.md](../docs/ARCHITECTURE.md) sections 7 and 13 describe the identity modes and the security model for ADR-040 and ADR-041. The round-2 adversarial test pass in built-in-token mode (PLAN-ROUND4 T7) has not been re-run yet.

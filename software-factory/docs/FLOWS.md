@@ -79,7 +79,7 @@ sequenceDiagram
     alt clear and new
         BR-->>WF: result next = spec or fix
         WF->>GH: add labels, post status comment
-        WF->>NX: dispatch factory-spec or factory-fix (App token)
+        WF->>NX: dispatch factory-spec or factory-fix (job's token)
     else duplicate
         WF->>GH: comment link to original, label stage:rejected
     else unclear
@@ -115,25 +115,24 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     actor L as Tech lead
-    participant UI as Pages UI
-    participant API as GitHub API
+    participant UI as Pages dashboard
+    participant API as GitHub
     participant WF as factory-spec workflow
     participant BR as bundle-runner (spec)
     participant FR as Factory repo
     participant B as factory-build workflow
 
-    Note over WF: Started by intake dispatch, or "Generate spec" in UI
-    UI->>API: workflow_dispatch factory-spec (issue number)
-    API-->>WF: run
+    Note over WF: Started by intake dispatch, or by the person: /factory spec 42 (the dashboard copies it) or Run workflow
+    L->>API: comment /factory spec 42 (or Run workflow factory-spec)
+    API-->>WF: command workflow dispatches factory-spec
     WF->>BR: spec bundle with work item + read-only repo checkout
     BR-->>WF: spec.md + slices.json + result.json
     WF->>FR: push branch spec/42-coupons, open spec PR
     WF->>FR: status comment: spec ready, label stage:spec-review
-    UI->>API: poll issue + PR
-    UI-->>L: Show rendered spec
+    UI-->>L: Snapshot links to the spec PR on GitHub
     alt needs changes
-        L->>FR: Review comments on spec PR, comment /factory spec
-        FR-->>WF: issue_comment → regenerate with comments
+        L->>FR: Review comments on spec PR, comment /factory spec 42
+        FR-->>WF: command workflow → regenerate with comments
     else approve
         L->>FR: Approve + merge spec PR (CODEOWNERS required)
         FR-->>B: pull_request closed (merged) on specs/**
@@ -146,7 +145,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TB
-    S["Spec merged<br/>slices.json"] --> T["Mint App token<br/>scoped to affected repos"]
+    S["Spec merged<br/>slices.json"] --> T["Identity action: job token<br/>(client identity for other repos)"]
     T --> C["Checkout each affected repo"]
     C --> L{"Next slice<br/>(dependency order)"}
     L --> W["Write tests from acceptance criteria"]
@@ -180,8 +179,8 @@ sequenceDiagram
     E->>AR: Review factory PR
     alt changes requested
         E->>AR: Comment with requested changes
-        E->>FR: /factory revise (or UI "Revise")
-        FR-->>WF: issue_comment
+        E->>AR: /factory revise (comment on the PR)
+        AR-->>WF: command workflow dispatches factory-fix (revise)
         WF->>AR: dev bundle re-runs on same branch with review comments
         WF->>AR: push commits, reply to each comment
     else approved
@@ -289,13 +288,14 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     actor RM as Release manager
-    participant UI as Pages UI / issue
+    participant UI as Run workflow page / issue
     participant WF as factory-release workflow
     participant ENV as Environment "production"
     participant AR as App repos
     participant CD as App CI/CD
     participant J as Jira
 
+    RM->>UI: open Run workflow factory-release (the dashboard links it)
     UI->>WF: dispatch release(items ready_to_release)
     WF->>WF: release bundle drafts notes from specs + PRs
     WF->>ENV: job uses environment production
@@ -304,7 +304,7 @@ sequenceDiagram
     ENV-->>WF: continue
     WF->>AR: create tag / GitHub release per repo (or dispatch app deploy workflow)
     AR-->>CD: app's own pipeline deploys to production
-    WF->>UI: items → stage:released
+    WF->>UI: items → stage:released (labels)
     WF->>J: transition tickets to Done
 ```
 
@@ -333,17 +333,15 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    A["1. Create factory repo<br/>from template"] --> W["Open dashboard → setup wizard<br/>(temporary setup token)"]
-    W --> B["2. Create factory App<br/>from manifest (one click)"]
-    B --> C["3. Install App on factory repo<br/>+ chosen app repos"]
-    C --> D["4. Secrets saved by wizard<br/>App keys, client secret, model role/key"]
-    D --> D2["4b. Deploy sign-in helper"]
-    D2 --> E["5. Run 'factory-setup' workflow<br/>creates labels, mirror, Pages, branch protection on specs/"]
-    E --> F["6. Fill factory.yml<br/>(setup PR proposes a draft by scanning the repos)"]
-    F --> G["7. Optional: self-hosted runners<br/>verify + pentest"]
+    A["1. Create factory repo<br/>from template"] --> B["2. Optional: choose a client identity<br/>(FACTORY_IDENTITY: client-app or client-token)"]
+    B --> D["3. Add secrets<br/>model role or key, optional Jira and Slack"]
+    D --> E["4. Run 'factory-setup' workflow<br/>labels, factory-data branch, Pages,<br/>review rule on specs/, draft factory.yml PR"]
+    E --> F["5. Review and merge factory.yml<br/>(the draft PR scanned the repos)"]
+    F --> P["6. Create environment 'production'<br/>with required reviewers"]
+    P --> G["7. Optional: self-hosted runners<br/>verify + pentest"]
     G --> H["8. Optional: Jira automation rule"]
     H --> I["9. Shadow mode first week<br/>draft PRs only"]
-    I --> J["10. Go live<br/>everyone: Sign in with the factory App"]
+    I --> J["10. Go live<br/>everyone opens the Pages dashboard<br/>(no sign-in; actions open GitHub)"]
 ```
 
 Details in [CLIENT-SETUP.md](CLIENT-SETUP.md).
@@ -380,7 +378,7 @@ flowchart TB
     Q2 -->|"no"| HUM
     Q2 -->|"yes"| Q3{"Label hold-for-review?"}
     Q3 -->|"yes"| HUM
-    Q3 -->|"no"| MG["Merge with App token<br/>(bypasses review ruleset only;<br/>required checks still enforced)"]
+    Q3 -->|"no"| MG["Merge with the client identity<br/>(bypasses review ruleset only;<br/>required checks still enforced;<br/>needs a client identity, ADR-040)"]
     MG --> RC["Receipt: rule used + who approved that rule"]
     MG --> SP{"Sampled for spot check?"}
     SP -->|"yes"| SC["Spot-check item for a reviewer"]
@@ -428,12 +426,12 @@ sequenceDiagram
     OS->>IV: Start investigation
     IV->>IV: Read logs, metrics, recent deploys
     IV-->>UI: Analysis + evidence + suggested runbook actions
-    SRE->>UI: Click "Roll back" (or suggested action)
+    SRE->>UI: Open Run workflow factory-ops (dashboard link; action and app typed in)
     UI->>OPS: workflow dispatch (action, app)
     OPS->>ENV: Wait for approval (unless drilled + allowed for agent)
     SRE->>ENV: Approve
     OPS->>AR: Perform runbook action with scoped credentials
-    OPS-->>UI: Result in deployments snapshot + activity log
+    OPS-->>UI: Result in the next snapshot + activity log
 ```
 
 ## 16. Hidden tests in verify

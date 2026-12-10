@@ -1,23 +1,24 @@
 # github-app/
 
-> **Round 4 (December 2026):** no longer part of the default install (ADR-040). Kept only for the optional `client-app` mode; the sign-in helper moves to `archive/` in phase T2.
+> **Optional (ADR-040, ADR-041).** Not part of the default install: the factory uses the workflow's built-in token. This folder is only for the `client-app` identity mode, where a client creates **their own** private GitHub App for cross-repo work, workflow-file changes or unattended merges.
 
-Everything the client needs to create and use **their own private** factory GitHub App (ADR-006, ADR-019; ARCHITECTURE.md §7).
+What the client needs to create and use that App (ADR-006; ARCHITECTURE.md §7).
 
 ## Contents
 
 ```
-manifest.json        App manifest: name, permissions, events, callback URL (start from software-factory/examples/github-app-manifest.json)
+manifest.json        App manifest: name, permissions, events. Workflow permissions only: no user sign-in, no callback or redirect URL
 permissions.md       Every permission and event, which lane needs it, and why
-auth-helper/         Dashboard sign-in helper: AWS Lambda and Cloudflare Worker versions (start from software-factory/examples/auth-helper/handler.mjs)
 ```
+
+The dashboard sign-in helper (`auth-helper/`) and the dashboard's sign-in code were removed with ADR-041 and are in `archive/` at the repo root, for reference only.
 
 ## Rules
 
-- We never hold client keys: the client creates the App from the manifest in their own org.
+- We never hold client keys: the client creates the App from the manifest in their own org, installs it, and puts `FACTORY_APP_ID` and `FACTORY_APP_PRIVATE_KEY` in their repo secrets. They then set the repository variable `FACTORY_IDENTITY` to `client-app` (`factory-dev/template/README.md`).
 - Ask for the fewest permissions; tie each one to a lane so clients can see what turning a lane on grants (SELF-RUNNING.md).
-- The sign-in helper stores nothing and accepts calls only from the dashboard's origin.
+- The App is used one way: workflows mint a short-lived token per job. People never sign in with it.
 
 ## CI and release
 
-CI: manifest validated against GitHub's manifest format, helper unit tests, a check that every permission in `manifest.json` is listed in `permissions.md`. Released inside each engine release. **A permission change is a breaking change for clients**: it needs the permission-change SOP in RELEASE.md.
+CI (`ci-github-app`): manifest validation and a check that every permission in `manifest.json` is listed in `permissions.md`. Shipped inside each engine release (`github-app.tar.gz`). **A permission change is a breaking change for clients who use the App**: it needs the permission-change SOP in RELEASE.md.

@@ -52,7 +52,7 @@ Nothing in this list needs a server or database of our own.
 | List of apps with team, criticality, connected tools, gates waiting, status, shipped in 7 days | Native | `factory.yml` apps + connection health (`factory-data/connections.json`) + open items |
 | Filters: All, Critical, Setting up | Native | `criticality`, `status: onboarding` in config |
 | Status badges (vulnerabilities, low coverage, canary, incident, setup blocked) | Native | Findings index, QA snapshot, deployments snapshot, onboarding report |
-| **Add application** | Native + Workflow | Opens the onboarding wizard (§14) |
+| **Add application** | Workflow | Today: a `factory.yml` pull request plus the `factory-onboard` readiness report; the wizard (§14) is the longer-term design (DASHBOARD.md §5.5) |
 
 ## 4. App · Line (`app-overview.html`)
 
@@ -213,7 +213,7 @@ Nothing in this list needs a server or database of our own.
 |---|---|---|
 | Where your code goes: runs in your AWS account, code kept after a run: none, training: never, secrets agents see: 0 | Native | Static facts from config + runner type (ephemeral self-hosted runners) |
 | **Data flow** view | Native | Static page generated from config |
-| Accounts apps pick from: GitHub App, Jira site | Native | |
+| Accounts apps pick from: the client's own identity (App or service account, if any), Jira site | Native | |
 | GitLab app | **Later** | GitHub-native v1 only (ADR-017) |
 | **Models**: several vendors, each with a role (specs/features, review by a different vendor, cheap first try self-hosted) | Native | `models` in config (§19.6) |
 | Caps per task / per feature, monthly spend | Native | `budgets` |

@@ -46,7 +46,7 @@ Nothing needs to be installed from outside your organisation. The workflows use 
 ## Engine access and the dashboard address (ADR-039)
 
 - **Private engine copy.** Packaged workflows fetch your engine repo (`<org>/factory-engine`) at run time. If the repo is private, use `FACTORY_IDENTITY` `client-app` and install your App on it too: each job (or, for jobs that run agents or untrusted code, a separate `engine-fetch` job that passes the engine on as an artifact) mints a short-lived token with `contents: read` on that one repo (only in `client-app` mode) and checks the engine out with it. In the other modes, or with a public engine, the default `github.token` is used (a private engine then needs the repo's Actions access setting; to verify, build/ISSUES.md). The App key is passed only to the token step, never in env.
-- **Dashboard domain (recommended, not required).** On `<org>.github.io` the dashboard shares an origin with every other Pages site of the org. Give it a custom domain (Settings, Pages, Custom domain; add the DNS record; enforce HTTPS) and set the sign-in helper's `DASHBOARD_ORIGIN` to it. `factory-setup` shows a `warn` item until you do; the dashboard keeps working on github.io.
+- **Dashboard domain (recommended, not required).** On `<org>.github.io` the dashboard shares an origin with every other Pages site of the org. Give it a custom domain (Settings, Pages, Custom domain; add the DNS record; enforce HTTPS). The dashboard holds no token, so the risk is smaller than it was, but the snapshot is readable by any script on that origin. `factory-setup` shows a `warn` item until you do; the dashboard keeps working on github.io.
 
 ## Trust ladder and learnings (`factory-ladder.yml`)
 

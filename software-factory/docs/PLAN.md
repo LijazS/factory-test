@@ -48,7 +48,7 @@ flowchart LR
 - [x] Implement `load-config` and `set-status` actions.
 - [x] Engine CI: `actionlint`, `zizmor`, schema validation.
 - [x] Decide ADR-015 (first bundle to sell) provisionally.
-- [ ] Spike: create an App from the manifest, convert the code from a browser page, and sign in with a user token through a test helper. Confirms the setup wizard and ADR-019 assumptions.
+- [ ] ~~Spike: create an App from the manifest, convert the code from a browser page, and sign in with a user token through a test helper. Confirms the setup wizard and ADR-019 assumptions.~~ Superseded by ADR-040 and ADR-041: dropped.
 
 **Exit test:** opening an issue produces a status comment and correct labels via a no-op intake workflow.
 
@@ -77,7 +77,7 @@ flowchart LR
 - [x] `slop-guard` deterministic rules (swallowed exceptions, loosened types, test tampering, size).
 - [x] Spec-merge trigger → build; `/factory revise` on review comments.
 - [x] `bugfix` bundle (repro-first).
-- [x] Dashboard v0 (read-only): board, work item overview, spec viewer, PR status. Token-paste sign-in. (DASHBOARD.md §12)
+- [x] Dashboard v0 (read-only): board, work item overview, spec viewer, PR status. Token-paste sign-in (removed by ADR-041: the dashboard reads a snapshot and holds no token). (DASHBOARD.md §12)
 - [x] Budgets enforced from `result.json` metrics.
 
 **Exit test:** on your own repo, over 15 work items: merge rate ≥ 50%, median rework measured and written down, zero slop-guard bypasses merged, bugfix produces a failing-then-passing test in ≥ 70% of reproducible bugs.
@@ -156,12 +156,12 @@ flowchart LR
 - [ ] Autonomy ladder: Watch/Propose modes, track record, control-change PRs, rulesets (checks without bypass; review with App bypass), `merge` bundle, spot checks, escalation to backup signers.
 - [x] Stop the line (`FACTORY_STOP`).
 - [ ] `onboard` bundle + Add application wizard.
-- [ ] Dashboard v4: "Sign in with the factory App" + sign-in helper (`factory-auth-helper`), setup wizard (App creation, secrets, setup run), settings editor via config PRs, secrets, people & roles, engine updates.
+- [ ] Dashboard v4: ~~"Sign in with the factory App" + sign-in helper (`factory-auth-helper`), setup wizard (App creation, secrets, setup run)~~ superseded by ADR-041 (no sign-in, no wizard; the Setup page shows the latest `factory-setup` run); settings editor via config PRs, secrets, people & roles, engine updates (now links to GitHub's own pages).
 - [ ] [CLIENT-SETUP.md](CLIENT-SETUP.md) verified by a fresh install on a second GitHub org.
 - [x] (review done 2026-12-08; fixes in progress) Security review of the engine (threat model in ARCHITECTURE.md §13).
 - [ ] Pilot with one team: 1 week shadow, 3 weeks live.
 
-**Exit test:** a pilot team installs in under one day **using only the setup wizard**, runs for 4 weeks, and the weekly report shows merge rate ≥ 50% and at least one security finding fixed end-to-end. The team says they would keep using it.
+**Exit test:** a pilot team installs in under one day **using only the setup guide and the `factory-setup` workflow** (originally "only the setup wizard"; the wizard was removed by ADR-041), runs for 4 weeks, and the weekly report shows merge rate ≥ 50% and at least one security finding fixed end-to-end. The team says they would keep using it.
 
 ---
 

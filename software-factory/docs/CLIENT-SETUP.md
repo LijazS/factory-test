@@ -1,10 +1,8 @@
 # Client setup
 
-> **Round 4 (December 2026):** steps 2–4 (create and install the App, App secrets) are dropped by ADR-040, and the sign-in helper (step 4b) and the dashboard setup wizard by ADR-041: the dashboard needs no sign-in. This guide is rewritten in phase T7 of [build/PLAN-ROUND4.md](../../build/PLAN-ROUND4.md).
+How a client goes from nothing to a working factory. Target: **under one day**, most of it waiting for approvals inside their own company. Nothing is installed from outside the client's organisation (ADR-040): the workflows use the built-in token, and the dashboard needs no sign-in (ADR-041).
 
-How a client goes from nothing to a working factory. Target: **under one day**, most of it waiting for approvals inside their own company.
-
-Who should do it: a GitHub organisation owner (for the App) plus a platform engineer (for runners and model access).
+Who should do it: a GitHub organisation admin or repo admin, plus a platform engineer (for runners and model access). With a UST delivery engagement, UST engineers do these steps with you.
 
 ---
 
@@ -23,50 +21,61 @@ Who should do it: a GitHub organisation owner (for the App) plus a platform engi
 
 ## Steps
 
-> **Dashboard:** there is no wizard and no sign-in. After step 5 the dashboard publishes itself: run **factory-pages** once (or wait up to 15 minutes), then open the Pages address. Its Setup page shows the result of the latest `factory-setup` run. Every button on it opens GitHub (see [DASHBOARD.md §6](DASHBOARD.md#6-actions-handoff-links)).
+> **Dashboard:** there is no wizard, no sign-in and no setup token. After step 4 the dashboard publishes itself: run **factory-pages** once (or wait up to 15 minutes), then open the Pages address. Its Setup page shows the result of the latest `factory-setup` run. Every button on it opens GitHub (see [DASHBOARD.md §6](DASHBOARD.md#6-actions-handoff-links)).
 
 ### 1. Create the factory repo
 
-- From `factory-template`, click **Use this template** → create a **private** repo, e.g. `acme-factory`.
+- From `factory-template`, click **Use this template** and create a **private** repo, e.g. `acme-factory`. By default the factory lives in the app repo it works on (ADR-040); for several app repos see step 7.
+- Make sure the engine copy the callers point to exists in your org (`<org>/factory-engine`, private; the release's `factory-engine.tar.gz`, RELEASE.md). The `sync-engine` workflow then opens a pull request for each new release.
 
-### 2. Create the GitHub App (one click)
+### 2. Choose the identity (usually: do nothing)
 
-- Open the setup link in the template README. It posts our App manifest ([example](../examples/github-app-manifest.json)) to GitHub.
-- GitHub shows the permissions; the org owner clicks **Create GitHub App**.
-- Save the **App ID** and **download the private key**.
+The workflows write with the built-in `GITHUB_TOKEN`. That is enough while the factory lives in the app repo. A client who needs other repos, a holdout repo, Dependabot alerts or the `sync-engine` workflow sets the repository variable `FACTORY_IDENTITY` (Settings, Secrets and variables, Actions, Variables) to one of:
 
-### 3. Install the App
+| Value | You add |
+|---|---|
+| `github-token` (default, also when unset) | nothing |
+| `client-app` | your **own** private GitHub App (created from `factory-dev/github-app/manifest.json` in your org; permissions in `permissions.md`) and the secrets `FACTORY_APP_ID`, `FACTORY_APP_PRIVATE_KEY` |
+| `client-token` | the secret `FACTORY_CLIENT_TOKEN`, a fine-grained token of an account you own (use a dedicated service account) |
 
-- Install it on the org, choosing **Only select repositories**: the factory repo + each app repo the factory should work on.
-- Adding a microservice later: add the repo to the installation and to `factory.yml`.
+A step that needs more than the built-in token stops at once and says what to set. Workflow-file changes (CI migrations, engine upgrades) can also be made by a named person in Claude Code. Details: `factory-dev/template/README.md`.
 
-### 4. Add secrets to the factory repo
+### 3. Add secrets to the factory repo
 
 | Secret | Value |
 |---|---|
-| `FACTORY_APP_ID` | App ID |
-| `FACTORY_APP_PRIVATE_KEY` | Contents of the `.pem` |
 | `FACTORY_AWS_ROLE_ARN` | (Bedrock) IAM role trusted for GitHub OIDC from this repo |
-| `FACTORY_MODEL_API_KEY` | (only if not using OIDC) |
-| `JIRA_API_TOKEN` | (optional) |
-| `SLACK_WEBHOOK_URL` | (optional) |
+| `ANTHROPIC_API_KEY` | (only if not using OIDC) |
+| `JIRA_BASE_URL`, `JIRA_USER`, `JIRA_TOKEN` | (optional) Jira comments |
+| `FACTORY_SLACK_WEBHOOK` | (optional) weekly report in Slack |
+| `FACTORY_SETUP_TOKEN` | (optional) a fine-grained token with Administration write on this repo, only so setup can create the review rule for `specs/`; otherwise that rule is a manual step |
+| `FACTORY_APP_ID`, `FACTORY_APP_PRIVATE_KEY` or `FACTORY_CLIENT_TOKEN` | only for a client identity (step 2) |
 
-### 5. Run the setup workflow
+### 4. Run the setup workflow
 
-Actions → **factory-setup** → Run. It:
+Actions, **factory-setup**, Run (mode `apply`; `check` only reports). It:
 
-- creates the engine mirror repo (or verifies it exists) and syncs the configured version,
-- creates labels and issue templates,
-- protects `main` and requires `CODEOWNERS` review on `specs/**`,
-- creates environment `production` (you add the required reviewers),
-- enables Pages for the dashboard (the `factory-pages` workflow then publishes the snapshot every 15 minutes),
-- scans the installed app repos and opens a PR with a **draft `factory.yml`** (detected stacks and build/test commands).
+- creates labels and the `factory-data` branch,
+- enables Pages for the dashboard (with the built-in token this may need a client identity, or the Pages setting by hand; the report says which) and warns when the address is on `github.io` (a custom domain is recommended),
+- creates a ruleset requiring `CODEOWNERS` review on `specs/**` when `FACTORY_SETUP_TOKEN` is set; otherwise it reports the manual step,
+- checks which secrets are present (names only),
+- opens a pull request from `setup/factory-yml` with a **draft `factory.yml`**, one app per repository it can see, in `shadow` mode.
 
-### 6. Review and merge the draft `factory.yml`
+The checklist is in the run's job summary and the `setup-report` artifact. Re-run it any time something changes.
 
-Check build/test commands, staging URLs, model IDs, budgets, and which bundles are enabled. See [examples/factory.yml](../examples/factory.yml).
+### 5. Review and merge the draft `factory.yml`
 
-### 7. (Optional) Self-hosted runners
+Check build/test commands, staging URLs, model IDs, budgets, and which bundles are enabled. See [examples/factory.yml](../examples/factory.yml). Protect `main` with "Require review from Code Owners" and put your security team in CODEOWNERS (`factory-dev/template/README.md`).
+
+### 6. Create the production environment
+
+Settings, Environments, create **`production`** and add the required reviewers. Releases wait there for approval.
+
+### 7. (Optional) More repos, or the factory in its own repo
+
+When the app has several repos, or you keep the factory repo separate from the app repo, set a client identity (step 2), add each repo to its access (the App installation, or the token's repositories) and list it under `apps[].repos` in `factory.yml`. Without a client identity the factory works in one repo.
+
+### 7a. (Optional) Self-hosted runners
 
 | Label | Purpose | Network |
 |---|---|---|
@@ -78,11 +87,11 @@ On AWS, CodeBuild-hosted GitHub Actions runners or Actions Runner Controller on 
 
 ### 7b. Holdout repo for hidden tests
 
-Create a private repo (e.g. `acme-factory-holdouts`) that only the QA team and the factory App can access, and add it to the App installation. The factory gives it only to the model-free `verify` job, never to agents.
+Create a private repo (e.g. `acme-factory-holdouts`) that only the QA team and the factory identity can access (this needs a client identity, step 2). The factory gives it only to the model-free `verify` job, never to agents.
 
 ### 7c. Rulesets on app repos
 
-The setup workflow creates two rulesets on each app repo's default branch: `factory-checks` (required checks, no bypass) and `human-review` (required approvals; the factory App is added as bypass only for apps whose mode is *Pass on its own*).
+Create two rulesets on each app repo's default branch: `factory-checks` (required checks, no bypass) and `human-review` (required approvals). Add the factory identity as bypass of `human-review` only for apps whose mode is *Pass on its own*, and only when you chose a client identity; without one nothing auto-passes and every change is merged by a person (ARCHITECTURE.md §19.2).
 
 ### 8. (Optional) Pen-test authorization
 
@@ -103,7 +112,7 @@ Create a Jira Automation rule: *When issue transitions to "Ready for Factory" �
 }
 ```
 
-Use a fine-grained token limited to the factory repo.
+Use a fine-grained token limited to the factory repo (it lives in Jira's automation secrets, not in the factory).
 
 ### 10. Shadow mode, then live
 
@@ -117,11 +126,11 @@ Use a fine-grained token limited to the factory repo.
 
 | Task | How |
 |---|---|
-| Upgrade engine | Merge the "Update engine to vX" PR in the mirror |
-| Add a repo | Add to App installation + `factory.yml` |
+| Upgrade engine | Merge the "Update engine to vX" PR in the mirror (the `sync-engine` workflow needs a client identity, or a named person makes the change in Claude Code) |
+| Add a repo | Give the client identity access to it (if you use one) and add it to `factory.yml` |
 | Change a bundle version | Edit `bundles:` in `factory.yml` |
 | Pause the factory | Set `policies.mode: paused` (runs exit immediately) |
-| Rotate App key | Generate new key in App settings → update secret → delete old key |
+| Rotate a client-app key | Generate a new key in the App settings, update `FACTORY_APP_PRIVATE_KEY`, delete the old key |
 | Remove someone's access | Remove them from the GitHub team/repo; every button on the dashboard opens GitHub, which enforces it |
-| Stop or resume the line | Set or delete the repository variable `FACTORY_STOP` (Settings, Secrets and variables, Actions, Variables), or comment `/factory stop` / `/factory resume-line` when a client App is configured |
-| Offboard | Uninstall App, archive factory repo; app repos are unaffected |
+| Stop or resume the line | Set or delete the repository variable `FACTORY_STOP` (Settings, Secrets and variables, Actions, Variables), or comment `/factory stop` / `/factory resume-line` when a client identity is configured |
+| Offboard | Remove the client App or token if you made one, archive the factory repo; app repos are unaffected |

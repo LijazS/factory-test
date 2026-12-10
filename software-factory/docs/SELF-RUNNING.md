@@ -1,29 +1,27 @@
 # Self-running factory (update, December 2026)
 
-> **Round 4 (December 2026):** "One GitHub App" below is replaced by the built-in token and the client's own optional identity (ADR-040); sensors already poll, so they need no App. See [TRUST-FIRST.md](TRUST-FIRST.md).
-
 The factory now creates its own work. It watches signals the client already has, turns them into **work orders**, does the work in the client's GitHub Actions, and hands people a finished change with **proof**. People approve; they don't drive.
 
-This adds to the existing design. Nothing in [ARCHITECTURE.md](ARCHITECTURE.md) is replaced: same GitHub App, same factory repo, same Pages dashboard, same bundles.
+This adds to the existing design. Nothing in [ARCHITECTURE.md](ARCHITECTURE.md) is replaced: same factory repo (the workflow's built-in token, or the client's own optional identity, ADR-040), same Pages dashboard, same bundles.
 
 ## Two ways an order starts
 
 | Source | Signal | Example order |
 |---|---|---|
-| Sensor | Dependabot or code-scanning alert (App webhook) | Patch a CVE in a dependency |
+| Sensor | Dependabot or code-scanning alert (polled by the sensors workflow; Dependabot alerts need a client identity) | Patch a CVE in a dependency |
 | Sensor | Failed workflow run on the default branch | Fix the failing build |
 | Sensor | New issue, including ones Jira or Sentry push into GitHub | Fix a reported production error |
 | Sensor | Nightly scheduled workflow | Upgrade stale dependencies |
-| Person | "New order" on the dashboard, or a new issue | Build a feature: spec, approve, build, PR |
+| Person | "New order" on the dashboard (opens a pre-filled issue form on GitHub), or a new issue | Build a feature: spec, approve, build, PR |
 
-Sensors are only the GitHub events the App already receives plus one scheduled workflow. No extra service.
+Sensors are one scheduled workflow that polls GitHub (alerts, failed runs, new issues) plus a nightly check. No webhook, no extra service.
 
 ## Simplest shape
 
-- **One GitHub App.** No separate server or infrastructure.
+- **Nothing installed from outside the client.** The workflows use the built-in `GITHUB_TOKEN` by default; the client's own App or service account is optional, for other repos and unattended merges (ADR-040). No separate server or infrastructure.
 - **Brain and hands run as GitHub Actions** in the client's factory repo, with the client's own model keys.
 - **Memory is plain files and issues** in the factory repo, building org-wide knowledge over time.
-- **The Pages dashboard is the factory floor:** every order, its current station, and its proof.
+- **The Pages dashboard is the factory floor:** every order, its current station, and its proof. It reads a published snapshot and holds no tokens; actions open GitHub (ADR-041).
 - **Permissions follow lanes:** a client that turns on only vulnerability fixing grants only what that lane needs.
 
 ## The proof gate

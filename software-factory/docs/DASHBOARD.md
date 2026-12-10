@@ -121,7 +121,7 @@ flowchart TB
     HOME --> APPS["Applications"]
     HOME --> ACT["Activity<br/>(audit)"]
     HOME --> SET["Settings<br/>(company-wide)"]
-    APPS --> ADD["Add application<br/>(5-step wizard)"]
+    APPS --> ADD["Add application<br/>(design only: today a factory.yml PR)"]
     APPS --> APP["One application"]
     APP --> LINE["Line"]
     APP --> WORK["Work"]
@@ -148,7 +148,7 @@ Each screen lists what it shows and what you can do. Data comes from the snapsho
 
 ### 5.1 Setup page
 
-Shows the latest `factory-setup` run (result, when, a link to its job summary where the checklist lives) and a link to run it again in `check` mode. If there is no run yet it links to the workflow. There is no wizard and no setup token: the client App, if the client wants one, is created from the manifest on GitHub as in [CLIENT-SETUP.md](CLIENT-SETUP.md). The old wizard steps (setup token, App creation in the browser, sign-in helper) are retired; their code is in `archive/`.
+Shows the latest `factory-setup` run (result, when, a link to its job summary where the checklist lives) and a link to run it again in `check` mode. If there is no run yet it links to the workflow. There is no wizard and no setup token (the setup wizard, App creation in the browser and the sign-in helper were removed by ADR-041; their code is in `archive/`). A client App, if the client wants one, is created on GitHub as in [CLIENT-SETUP.md](CLIENT-SETUP.md).
 
 ### 5.2 Home
 
@@ -187,6 +187,8 @@ A note explains that the same requests arrive as GitHub review requests and Slac
 | **Add application** | Factory admin / app owner | Opens §5.5 |
 
 ### 5.5 Add application (wizard)
+
+> **Design only (ADR-041):** this wizard is not built in the snapshot dashboard. Today a new application is a pull request that adds an `apps[]` entry to `factory.yml` (the draft from `factory-setup` is the starting point), and the readiness report comes from the **factory-onboard** workflow via its Run workflow page. Repo lists below that say "from the App's installation" apply to `client-app` mode only. The steps stay as the longer-term design.
 
 Five steps; the draft is a branch and PR `onboard/<app>` on the factory repo, so it can be saved and resumed.
 
@@ -426,7 +428,7 @@ A single chronological list built from issue events, PR reviews, merges, deploym
 Repos, Jira projects, Argo CD apps and scanners are set per application (Connections). Settings holds what applies to every app:
 
 - **Where your code goes**: where runs happen (the client's own AWS account and region), code kept after a run (none — sandboxes destroyed), used for training (never; zero-retention model accounts), secrets agents can see (0); **See the data flow** opens a step-by-step diagram of where data travels.
-- **Accounts the applications pick from**: the GitHub App and Jira site, with how many apps use each.
+- **Accounts the applications pick from**: the client's own identity (their App or service account, if any) and Jira site, with how many apps use each.
 - **Models**: each vendor and its role (writer, reviewer from a different vendor, cheap first try), caps per task and per feature, spend this month vs budget.
 - **Notifications**: Slack channels per app. There is no sign-in; GitHub's own SSO applies on the pages the buttons open.
 - **Company rules** (always on, every app): e.g. features always stop at code review; code review uses a different model vendor; every production release has a release gate; agents never receive secrets; agents can never delete data, change permissions or turn off security controls. App-level settings cannot weaken these.
@@ -490,7 +492,7 @@ Every action is built by one small module, `factory-dev/dashboard/src/handoff.js
 | Settings | Edit `factory.yml` via PR | Link to GitHub's edit page for `factory.yml` |
 | Activity | Export for audit | Download the snapshot's activity as JSON lines in the browser (no network) |
 | Sign-in | Sign in, sign out, paste a token | Removed |
-| Setup | Create App, deploy sign-in helper (temporary setup token) | Removed; see CLIENT-SETUP.md |
+| Setup | Setup wizard: create App, deploy sign-in helper (temporary setup token) | Removed (ADR-041); run `factory-setup` as in CLIENT-SETUP.md |
 
 Not carried over: the spec editor and the Request body and status-comment text inside the page (they needed API reads of raw text). The page links to GitHub instead.
 
@@ -587,8 +589,7 @@ The snapshot is built by `factory-dev/engine/actions/snapshot/build_snapshot.py`
 
 A few things GitHub only allows on github.com. The dashboard links straight to the right page and then picks up the result:
 
-- Creating the GitHub App (manifest flow ends on a GitHub confirmation page).
-- Installing the App and choosing repos (org owner, on GitHub).
+- Creating and installing the client's own GitHub App, in `client-app` mode only (manifest flow ends on a GitHub confirmation page; org owner, on GitHub).
 - Uploading images into issue bodies.
 
 Everything else in this document is done inside the dashboard.

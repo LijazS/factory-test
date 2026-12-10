@@ -96,9 +96,9 @@ Residual: a misled agent can still write a wrong or malicious-looking patch into
 
 | STRIDE | Threat | Control | Enforced by |
 |---|---|---|---|
-| Spoofing, Elevation | A token stolen from the browser | The dashboard holds no token and has no sign-in; every action is a GitHub link confirmed by the person on GitHub (ADR-041). Being rebuilt in T2; **not re-verified here** | `software-factory/docs/DASHBOARD.md` when T2 lands |
+| Spoofing, Elevation | A token stolen from the browser | The dashboard holds no token and has no sign-in; every action is a GitHub link confirmed by the person on GitHub (ADR-041). The Content Security Policy is `connect-src 'self'` | `factory-dev/dashboard/tests/views.test.js` ("the dashboard source holds no token, sign-in or API call"); `software-factory/docs/DASHBOARD.md` section 9 |
 | Information disclosure | Private findings or items published on public Pages | The snapshot holds only what the dashboard shows. Private Pages is a GitHub Enterprise Cloud feature the client must enable; **Gap:** no engine check that Pages is private when findings are present | TRUST-FIRST.md; ADR-027 |
-| Tampering | Snapshot altered | It is rebuilt and deployed by a workflow with `pages: write`; the data is read-only in the browser | `.github/workflows/engine-pages.yml` (being reworked in T2) |
+| Tampering | Snapshot altered | It is rebuilt and deployed by a workflow with `pages: write`; the data is read-only in the browser | `.github/workflows/engine-pages.yml` |
 
 ## Summary of gaps
 

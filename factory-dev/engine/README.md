@@ -20,7 +20,7 @@ Note (ADR-028): GitHub only calls reusable workflows from the repo root, so duri
 
 The built-in `GITHUB_TOKEN` is the default. The repository variable `FACTORY_IDENTITY` switches a repo to the client's own identity: `github-token` (default), `client-app` (the client's own GitHub App; secrets `FACTORY_APP_ID`, `FACTORY_APP_PRIVATE_KEY`) or `client-token` (a token the client owns; secret `FACTORY_CLIENT_TOKEN`).
 
-`actions/identity` (action.yml + `identity.js`) replaces the old "Pick the token" steps. Every job that writes has one identity step, after the checkout and after its App step:
+`actions/identity` (action.yml + `identity.js`) replaces the old "Pick the token" steps. Every job that writes has one identity step, after the checkout. This is the normal token step; it returns the built-in token unless the client chose another mode. The App token step before it exists only for `client-app` mode and runs only then (`if: env.HAS_APP == 'true'`); in the default mode its outputs are empty and unused:
 
 ```yaml
 - name: Pick the identity
@@ -28,8 +28,8 @@ The built-in `GITHUB_TOKEN` is the default. The repository variable `FACTORY_IDE
   uses: ./factory-dev/engine/actions/identity
   with:
     mode: ${{ vars.FACTORY_IDENTITY }}
-    app-token: ${{ steps.app-token.outputs.token }}      # the App step runs only if env.HAS_APP == 'true'
-    app-slug: ${{ steps.app-token.outputs.app-slug }}
+    app-token: ${{ steps.app-token.outputs.token }}      # client-app only: the output of the create-github-app-token step (id app-token)
+    app-slug: ${{ steps.app-token.outputs.app-slug }}   # client-app only
     client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
     fallback-token: ${{ github.token }}
     needs: cross-repo                                    # only what the job really needs; empty otherwise

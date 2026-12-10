@@ -1,6 +1,6 @@
 # Architecture
 
-> **Round 4 (December 2026):** the sign-in parts of §9 are being replaced by a snapshot the dashboard reads (ADR-041). Identity is in §7: the default is the built-in token (ADR-040). See [TRUST-FIRST.md](TRUST-FIRST.md).
+> Current direction (round 4, December 2026): identity is the built-in token by default, with the client's own identity optional (§7, ADR-040); the dashboard holds no tokens and reads a snapshot (§9, ADR-041). See [TRUST-FIRST.md](TRUST-FIRST.md).
 
 This document describes every part of the Software Factory in depth. Design principles first, then the components one by one, then cross-cutting concerns (security, reliability, cost, observability).
 
@@ -13,8 +13,8 @@ This document describes every part of the Software Factory in depth. Design prin
 1. **GitHub-native, no backend in v1.** GitHub Issues is the database, Actions is the compute, pull requests are the output, branch protection and environments are the approval system. We add no server until something cannot be done without one.
 2. **Lights-on by default, autonomy earned.** Agents propose; humans approve at the gates (spec, code review, release, production actions). A kind of work may pass code review on its own only after a person turns that on for it, once it has a measured clean record (§19.1). Agents never deploy to production and never approve their own work.
 3. **Verifiable work first.** Prefer tasks where success can be checked by a machine (a failing test that now passes, a proof-of-concept exploit that now fails, a scanner finding that clears).
-4. **Client keeps control.** Code, runners, model credentials and the GitHub App key all live in the client's organisation and cloud.
-5. **One central factory repo per client.** App repos stay untouched; the factory reaches them through the client's GitHub App.
+4. **Client keeps control.** Code, runners, model credentials and any identity the factory uses (the job's own token, or the client's own App or service account) live in the client's organisation and cloud. Nothing is installed from outside it.
+5. **One central factory repo per client.** App repos stay untouched. By default the factory lives in the app repo and uses the job's built-in token; for other repos it uses the client's own identity (§7).
 6. **Bundles are the unit of capability.** Every stage is a versioned, swappable bundle run by the same bundle runner.
 7. **Simple, predictable, boring.** Plain YAML config, plain Markdown specs, plain labels for status, explicit triggers. No hidden magic.
 
@@ -35,7 +35,7 @@ flowchart TB
         AR1["App repo A"]
         AR2["App repo B"]
         AR3["App repo C"]
-        APP["Client's private GitHub App"]
+        APP["Client identity (optional)<br/>own App or service account"]
         ENG["Engine mirror<br/>(our versioned engine)"]
     end
 
@@ -47,10 +47,8 @@ flowchart TB
     end
 
     JIRA["Jira (optional)"]
-    HELP["Sign-in helper<br/>(client cloud)"]
     DASH["Dashboard users<br/>(browser)"]
-    DASH -->|"Sign in with the App"| HELP
-    DASH -->|"user token via App"| FR
+    DASH -->|"reads snapshot;<br/>actions open GitHub"| FR
     SCN["Scanners & pentest engines<br/>(inside runner images)"]
 
     JIRA -->|"automation webhook"| FR
@@ -58,8 +56,9 @@ flowchart TB
     DEV --> AR1 & AR2 & AR3
     RM --> FR
     FR -->|"uses"| ENG
-    FR -->|"App token"| APP
-    APP -->|"branches, PRs"| AR1 & AR2 & AR3
+    FR -->|"cross-repo work only"| APP
+    FR -->|"job token: branches, PRs"| AR1
+    APP -->|"branches, PRs"| AR2 & AR3
     FR --> RUN
     RUN --> STG
     RUN --> SCN
@@ -92,7 +91,7 @@ flowchart LR
     ENGSRC -->|"release tag v1.x"| ENGM
     TPL -->|"Use this template"| FR
     FR -->|"uses: .../factory-engine/...@v1.x"| ENGM
-    FR -->|"PRs via GitHub App"| A1 & A2 & A3
+    FR -->|"PRs (job token, or client identity for other repos)"| A1 & A2 & A3
 ```
 
 ### 3.1 Engine repo (`factory-engine`) — ours
@@ -112,7 +111,7 @@ factory-engine/
 │   └── report.yml
 ├── actions/                    # composite actions used by the workflows
 │   ├── load-config/            # reads + validates factory.yml
-│   ├── app-token/              # wraps actions/create-github-app-token, scoped per job
+│   ├── identity/               # picks the job's token by identity mode (ADR-040)
 │   ├── bundle-runner/          # loads and runs a bundle (see §8)
 │   ├── set-status/             # updates labels + status comment on the work item
 │   ├── checkout-targets/       # checks out the app repos a work item touches
@@ -160,7 +159,7 @@ acme-factory/
 │   │   ├── factory-reconcile.yml
 │   │   ├── factory-report.yml
 │   │   ├── factory-pages.yml
-│   │   ├── factory-auth-helper.yml # deploys the dashboard sign-in helper
+│   │   ├── factory-command.yml     # reads /factory comments (the only comment listener)
 │   │   └── factory-setup.yml       # one-time setup (labels, protection, Pages, draft config)
 │   ├── ISSUE_TEMPLATE/             # feature.yml, bug.yml, change.yml
 │   └── CODEOWNERS                  # who approves specs (specs/**)
@@ -285,25 +284,24 @@ Every stage is a reusable workflow in the engine, called by a thin workflow in t
 | Workflow | Triggered by |
 |---|---|
 | `intake` | `issues: opened`, `repository_dispatch: jira-intake`, `workflow_dispatch` |
-| `spec` | dispatched by `intake`; `workflow_dispatch` from UI ("Regenerate spec"); `issue_comment` command `/factory spec` |
+| `spec` | dispatched by `intake`; `workflow_dispatch` ("Run workflow" page, linked from the dashboard); the `/factory spec` command (via `command`) |
 | `build` | `pull_request: closed` (merged) on `specs/**` in the factory repo; `workflow_dispatch` |
 | `fix` | dispatched by `intake` (bug/vuln/pentest); `workflow_dispatch` |
 | `verify` | dispatched by `reconcile` when staging shows the new version; schedule (nightly full scan) |
-| `release` | `workflow_dispatch` from UI or issue command; uses environment `production` with required reviewers |
-| `reconcile` | `schedule` every 10 min; `repository_dispatch` from optional notify workflows; `workflow_dispatch` ("Refresh") |
+| `release` | `workflow_dispatch` (Run workflow page); uses environment `production` with required reviewers |
+| `reconcile` | `schedule` every 10 min; `repository_dispatch` from optional notify workflows; `workflow_dispatch` |
 | `report` | `schedule` weekly; `workflow_dispatch` |
-| `pages` | engine version or `dashboard` config change; `workflow_dispatch` |
-| `setup` | `workflow_dispatch` from the dashboard setup wizard |
-| `auth-helper` | `workflow_dispatch` from the setup wizard; re-run to rotate the client secret |
-| `selftest` | `workflow_dispatch` ("Test connection" in dashboard settings) |
+| `pages` | `schedule` every 15 minutes (`snapshot_minutes`), after a `reconcile` run, dashboard file changes; `workflow_dispatch` ("Refresh") |
+| `command` | `issue_comment` created, only when the first line starts with `/factory ` (§6.1 below) |
+| `setup` | `workflow_dispatch` (Actions, `factory-setup`; modes `apply` and `check`) |
 
-Every `workflow_dispatch` accepts a `request_id` input that the run puts in its name, so the dashboard can find the run it just started.
+The dashboard starts nothing itself (ADR-041): its buttons open GitHub's Run workflow page, a pre-filled issue form, or copy a `/factory` command (DASHBOARD.md §6).
 
-Commands in issue comments (`/factory spec`, `/factory build`, `/factory retry`, `/factory cancel`) are accepted only from users with `write` permission on the factory repo; the workflow checks this through the API before acting.
+Commands in issue and pull request comments are read by one workflow, `command`. It accepts a fixed grammar only (first line, a verb, at most one issue number): `spec`, `build`, `revise`, `retry`, `investigate`, `qa`, `stop` and `resume-line`. It acts only for users with write, maintain or admin permission (checked through the API first) and never passes comment text to a model or a shell. Approving a spec is merging the spec pull request (gate 1); promotion is merging the autonomy ladder's pull request (§19.1). Neither is a command. Grammar and per-verb effects: CONTRACTS.md §43.
 
 ### 6.2 Chaining
 
-A stage that finishes successfully starts the next one **explicitly**, using `gh workflow run` with a GitHub App token (events from an App token do trigger workflows). Human gates are the only places the chain pauses.
+A stage that finishes successfully starts the next one **explicitly**, with a `workflow_dispatch` call made with the job's token from the identity action (§7). `workflow_dispatch` is the one event the built-in token may start, so the chain works in every identity mode. Human gates are the only places the chain pauses.
 
 ### 6.3 Concurrency and idempotency
 
@@ -315,7 +313,7 @@ A stage that finishes successfully starts the next one **explicitly**, using `gh
 Because app repos have no factory workflows, the factory learns about merges and deployments by checking. Every 10 minutes `reconcile`:
 
 1. Lists open work items in `code_review`, `deploying`, `verifying`.
-2. For each, reads linked PR states (via App token) and staging version (`apps[].staging.version_url`).
+2. For each, reads linked PR states (with the identity's token; other repos are skipped with a notice when it cannot reach them) and staging version (`apps[].staging.version_url`).
 3. Moves items forward (e.g. all PRs merged → `deploying`; staging shows the merge commit → dispatch `verify`).
 4. Flags stuck items (`stage:needs-human` after configurable timeouts).
 
@@ -323,7 +321,7 @@ It is a single, predictable loop; the "Refresh" button in the UI runs it on dema
 
 ---
 
-## 7. GitHub App
+## 7. Identity and the optional client App
 
 ### Identity modes (ADR-040)
 
@@ -344,43 +342,15 @@ The rest of this section describes the `client-app` mode.
 
 ### The client's own App (`client-app` mode)
 
-Each client creates **their own private App** from our manifest ([examples/github-app-manifest.json](../examples/github-app-manifest.json)), using the dashboard's setup wizard. We never hold their keys.
+An optional mode. A client who wants cross-repo work, workflow-file changes or unattended merges can create **their own private App** in their own org, from the manifest in `factory-dev/github-app/manifest.json`, and install it on the repos the factory works on. We never hold their keys, and the App is not part of the default install.
 
-The same App is used in **two ways**:
+The App is used one way only: **workflows mint a short-lived installation token** (`actions/create-github-app-token`, from the private key in the factory repo's secrets; 1 hour) and the `identity` action hands it to the job. The App has no user sign-in, no callback URL and no webhook: nobody signs in to the dashboard (§9).
 
-| | Installation token | User token |
-|---|---|---|
-| Acts as | The App ("Acme Factory[bot]") | A signed-in person, "via Acme Factory" |
-| Used by | Factory workflows (agent work) | The Pages dashboard (human decisions, settings) |
-| Created by | `actions/create-github-app-token` in a job, from the private key in secrets | "Sign in with Acme Factory" + the sign-in helper, from the client secret |
-| Can do | What the job's narrowed permissions allow, on listed repos | App permissions ∩ the person's own GitHub access |
-| Lifetime | 1 hour | 8 hours (refreshable) |
-
-**Repository permissions:**
-
-| Permission | Level | Used by workflows (agents) | Used by dashboard (people) |
-|---|---|---|---|
-| Metadata | Read | ✓ | ✓ |
-| Contents | Read & write | Branches, commits | Spec edits, config PRs |
-| Pull requests | Read & write | Open/update PRs | Reviews, merges |
-| Issues | Read & write | Status comments, findings | Requests, triage |
-| Checks / Commit statuses | Read | Read CI results | Show CI results |
-| Actions | Read & write | Dispatch next stage | Start stages, cancel/re-run |
-| Deployments | Read & write | Read staging state | Approve production deployments |
-| Environments | Read & write | — | Set release reviewers |
-| Secrets | Read & write | — | Add/rotate secrets (admins) |
-| Administration | Read & write | — | Branch protection, setup (admins) |
-| Pages | Read & write | Deploy dashboard | Pages settings (admins) |
-| Workflows | Read & write | **Only** the migration bundle, when enabled | — |
-
-**Organisation permissions:** Members: read (team membership for roles).
-
-- **Narrowed workflow tokens:** every job requests only what it needs with `permission-*` inputs (e.g. `permission-contents: write`, `permission-pull-requests: write`, `permission-issues: write`) and `repositories:` for the repos it touches. Agent jobs never carry admin, secrets or environment permissions — those exist in the App only so signed-in admins can use them from the dashboard.
-- **User authorisation:** the manifest sets the dashboard URL as the callback URL; user-token expiry stays on (GitHub's default for new Apps). People authorise the App once, on first sign-in.
-- **Sign-in helper:** a ~40-line function in the client's cloud that holds the client secret and exchanges/refreshes user tokens ([examples/auth-helper/handler.mjs](../examples/auth-helper/handler.mjs)). Deployed by the `factory-auth-helper` workflow during setup.
-- **Webhooks:** off. No server receives events.
-- **Installation:** the client selects the factory repo and the app repos. Adding a microservice later = add it to the installation + `factory.yml`.
-- **Audit:** agent actions show as the App; dashboard actions show as the person "via" the App.
+- **Permissions.** `factory-dev/github-app/permissions.md` lists every repository permission and event, the lane that needs it and why. A permission change is a breaking change for clients (RELEASE.md). The App never has `administration`, `secrets`, `environments` or `members`: agents cannot change repo settings, secrets or reviewers, and people do those on GitHub.
+- **Narrowed workflow tokens.** Every job requests only what it needs with `permission-*` inputs (for example `permission-contents: write`, `permission-pull-requests: write`, `permission-issues: write`) and `repositories:` for the repos it touches. The key is passed only to the token step, never to a job that runs agent code.
+- **Installation.** The client selects the factory repo and the app repos. Adding a microservice later means adding it to the installation and to `factory.yml`.
+- **Ruleset bypass.** Only for apps whose mode is *Pass on its own* (§19.2); the dashboard's "Stop the line" command (`/factory stop`) also needs the App, because the built-in token cannot write repository variables.
+- **Audit.** Agent and publish actions show as `<app-slug>[bot]`. People's decisions show under their own name on GitHub, because they make them there (§9).
 
 ---
 
@@ -439,16 +409,16 @@ Every bundle run has: a max-turns limit, a wall-clock timeout, a token/cost budg
 
 ## 9. Pages dashboard (UI)
 
-The dashboard is a static site on the factory repo's GitHub Pages, and **every factory action can be done from it**: setup, requests, specs, builds, code review and merge, scans, pen tests, findings triage, releases, settings, secrets and engine upgrades. Full specification: **[DASHBOARD.md](DASHBOARD.md)**.
+The dashboard is a static site on the factory repo's GitHub Pages: the factory floor for **looking** at the board, specs, pull requests, runs, findings, releases, settings and the weekly report. It holds no tokens (ADR-041). Full specification: **[DASHBOARD.md](DASHBOARD.md)**.
 
 Key points:
 
-- **No backend.** It calls the GitHub API directly from the browser with the signed-in person's token.
-- **Human decisions use the person's token** (approve/merge spec PRs, approve/merge app PRs, approve production deployments), so GitHub records who decided. **Machine work is dispatched** to factory workflows, which use the App token.
-- **GitHub enforces permissions.** The UI hides what a person cannot do, but branch protection, CODEOWNERS and environment reviewers are the real rules.
-- **Settings change through pull requests** on `factory.yml`, so configuration is reviewed and audited.
-- **Sign-in:** "Sign in with Acme Factory" — the same GitHub App the factory uses, acting on behalf of the person, through a tiny sign-in helper in the client's cloud (§7). A pasted token remains as break-glass access.
-- **Updates by polling** with conditional requests; no push channel is needed.
+- **No backend, no sign-in, no API calls.** It reads one same-origin file, `data/snapshot.json`, which `engine-pages` builds with the built-in read-only token (CONTRACTS.md §42) and publishes with each Pages deploy (every 15 minutes, on `workflow_dispatch` and after a reconcile). The page shows "Data as of" and warns when the snapshot is stale.
+- **Every action is a handoff to GitHub** (`handoff.js`): a link to the issue, pull request or run; a `/factory <verb> <n>` command copied for the person to paste as a comment; a pre-filled issue form for a new request; or GitHub's own Run workflow page. The person confirms on GitHub, so **GitHub records who decided**.
+- **Human decisions** (merge the spec PR, review and merge the app PR, approve a production deployment) happen on GitHub under the person's own account. **Machine work** is started by the `command` workflow or `workflow_dispatch` and runs under the job's token (§7).
+- **GitHub enforces permissions.** Branch protection, CODEOWNERS and environment reviewers are the real rules; the `command` workflow also checks write access before acting (§6.1).
+- **Settings change through pull requests** on `factory.yml`, so configuration is reviewed and audited. The Settings page shows it read-only and links to GitHub's edit page.
+- **Setup** is the `factory-setup` workflow; the Setup page shows its latest result.
 - **Optional.** The factory works fully through GitHub itself if the dashboard is unavailable.
 
 ---
@@ -467,7 +437,7 @@ Issue forms (`.github/ISSUE_TEMPLATE/*.yml`) collect structured fields: app, typ
 
 ### 10.3 Security tools
 
-- Dependabot and CodeQL alerts in app repos are imported by the nightly `verify` run (via the App token) and turned into `type:vuln` work items, deduplicated by fingerprint.
+- Dependabot and CodeQL alerts in app repos are imported by the `scan` and `sensors` runs (code-scanning alerts with `security-events: read`; Dependabot alerts need a client identity, and are skipped without one) and turned into `type:vuln` work items, deduplicated by fingerprint.
 - External pen-test reports (PDF/CSV) can be attached to a `type:pentest` issue; the `intake` bundle extracts individual findings into separate work items.
 
 ---
@@ -527,7 +497,7 @@ flowchart LR
     end
     subgraph Runner["Bundle runner (trusted)"]
         VAL["Validate result.json<br/>+ policies"]
-        PUB["Publish with App token<br/>(branch + PR only)"]
+        PUB["Publish with the identity token<br/>(branch + PR only)"]
     end
     subgraph Humans["Human gates"]
         H["Spec merge · PR merge · Release approval"]
@@ -544,10 +514,11 @@ flowchart LR
 |---|---|
 | Prompt injection via issue/Jira/code text | Agent has no write tokens; runner validates outputs against policy (allowed repos, max diff, no CI/secret file edits unless bundle permits); humans review every PR |
 | Workflow script injection (`${{ github.event.issue.title }}` in `run:`) | Never interpolate event text into scripts; pass via `env:` only; lint engine workflows with `actionlint` + `zizmor` in CI |
-| Over-privileged tokens | Per-job App tokens narrowed to the permissions and repos needed (agents never get admin/secrets/environments); dashboard user tokens capped by the person's own access; default `GITHUB_TOKEN` permissions set to `read` |
-| Agent merges or deploys itself | App lacks bypass rights; app repos keep branch protection; production uses environment reviewers |
+| Over-privileged tokens | The built-in token is limited by each job's `permissions:` block; a client App token is narrowed per job to the permissions and repos needed; agents never get admin, secrets or environments; the dashboard holds no token at all (ADR-041); default `GITHUB_TOKEN` permissions set to `read` |
+| Agent merges or deploys itself | The identity has no bypass rights unless the client adds it for *Pass on its own* apps; app repos keep branch protection; production uses environment reviewers |
 | Pen test hits the wrong target | Scope allowlist enforced by runner network rules **and** by the bundle; signed `security/pentest-authorization.md` required |
 | Secret leakage in logs or PRs | Secret scanning on factory and app repos; runner masks secrets; `slop-guard` blocks PRs that add credentials |
+| Comment injection ("Comment and Control") | One workflow listens for comments; it accepts a fixed grammar from people with write access, passes the comment only through environment variables and never to a model as instructions (CONTRACTS.md §43) |
 | Supply-chain attack on engine | Engine releases signed; actions pinned by commit SHA; mirror upgrades reviewed via PR |
 | Vulnerability details exposed | Findings live in private repos only; never on public Pages; high-severity details limited to `security-team` via restricted issues or GitHub Security Advisories |
 
@@ -562,7 +533,7 @@ Every decision has a GitHub record: who opened the work item, who approved the s
 - **Retries:** transient failures (API rate limits, model timeouts) retry with backoff inside the runner; logical failures go to `needs_human`.
 - **Stuck detection:** reconciler flags items with no progress after a per-stage timeout.
 - **Partial multi-repo builds:** a feature touching three repos opens PRs in all three or none from that run; if one repo fails, completed branches are kept but PRs stay draft until all succeed.
-- **Rate limits:** App installation tokens get higher API limits than user tokens; the reconciler batches GraphQL queries.
+- **Rate limits:** the reconciler batches GraphQL queries; the snapshot build is a single scheduled run per 15 minutes.
 
 ---
 
@@ -600,7 +571,7 @@ Since round 4 the report opens with a **Business view** next to these seven metr
 - **New bundle:** add a folder under `bundles/` (engine or client factory repo) with a `bundle.yml`; reference it in `factory.yml`.
 - **New intake source:** anything that can send an HTTPS request can create a work item through `repository_dispatch`.
 - **New model provider:** add a runtime adapter.
-- **New git host (later):** the GitHub-specific parts are isolated in `app-token`, `checkout-targets` and `set-status`; GitLab support would replace those, not the bundles.
+- **New git host (later):** the GitHub-specific parts are isolated in `identity`, `checkout-targets` and `set-status`; GitLab support would replace those, not the bundles.
 
 ---
 
@@ -665,17 +636,17 @@ flowchart LR
 
 **App repo rulesets:**
 
-1. **`factory-checks`** — required status checks (CI, slop-guard, verify, hidden tests, scans). **No bypass for anyone**, including the factory App.
-2. **`human-review`** — required approvals (1, or 2 via CODEOWNERS on critical paths), dismiss stale approvals. **Bypass list:** the factory App, only when the app's mode is *Pass on its own*.
+1. **`factory-checks`** — required status checks (CI, slop-guard, verify, hidden tests, scans). **No bypass for anyone**, including the client's factory identity.
+2. **`human-review`** — required approvals (1, or 2 via CODEOWNERS on critical paths), dismiss stale approvals. **Bypass list:** the client's factory identity (their own App), only when the app's mode is *Pass on its own*. Without a client identity there is no bypass actor, so everything stays human-merged (ADR-040).
 
-When a change qualifies for auto-pass, a separate **merge job** (no model, deterministic policy code, its own narrowed token) evaluates the rules again from config and track record, writes the decision into the receipt, and merges. Required checks still apply because `factory-checks` has no bypass. Apps that want GitHub itself to guarantee "a person always reviews" simply keep the App off the `human-review` bypass list; the factory then cannot auto-pass there even by mistake.
+When a change qualifies for auto-pass, a separate **merge job** (no model, deterministic policy code, its own narrowed token) evaluates the rules again from config and track record, writes the decision into the receipt, and merges. Required checks still apply because `factory-checks` has no bypass. Apps that want GitHub itself to guarantee "a person always reviews" simply keep the identity off the `human-review` bypass list; the factory then cannot auto-pass there even by mistake.
 
-A PR labelled `hold-for-review` (from the dashboard's **Hold for review**) is never auto-passed.
+A PR labelled `hold-for-review` is never auto-passed.
 
 ### 19.3 Hidden tests (holdout repo)
 
 - Each client has a private **holdout repo**, e.g. `acme-factory-holdouts`, with one folder per app and per suite (`payments-api/refunds/…`), each with an `OWNERS` file.
-- **Agents never see it.** Agent jobs mint App tokens with `repositories:` that exclude the holdout repo, and the sandbox has no route to it. Only the `verify` job — which runs after the agent's job has finished and has no model in it — checks out the holdouts and runs them against the built change.
+- **Agents never see it.** Agent jobs hold no write token and the sandbox has no route to it. Only the `verify` job — which runs after the agent's job has finished and has no model in it — checks out the holdouts and runs them against the built change.
 - Failures send the item back to build with a **generic** message for the agent ("a hidden test about JPY partial refunds failed") and the full assertion visible only to people in the dashboard. This keeps the hidden tests from being learned and gamed.
 - The QA team manages suites from the dashboard (PRs on the holdout repo). The `qa` bundle can draft starter tests from the API spec into a holdout PR, from a job that has no access to app repos' write paths.
 - Stats (suite pass rates, bugs caught) go to `factory-data/qa/<app>.json`.
@@ -710,7 +681,7 @@ A PR labelled `hold-for-review` (from the dashboard's **Hold for review**) is ne
 
 Round 4 (T4) adds to the receipt `versions` (engine, bundle name, version and `bundle.yml` hash, prompt hash, model, adapter) and `controls`: the controls the change provides evidence for (SOC 2 CC8.1; ISO/IEC 27001:2022 A 8.32, A 8.25, A 8.29, A 8.15; ITIL 4 change enablement), each with the receipt fields that prove it. The rules are one data file, `engine/schemas/controls.json`; a control is claimed only when its fields have values. The receipt and the evidence zip are attested with the workflow's built-in token (`id-token` and `attestations` write).
 
-**Activity log**: every gate decision, agent action (including refused access requests and removed hidden instructions) and rule change is appended to `factory-data/activity/<yyyy-mm>.jsonl`. The `factory-data` branch is protected by a ruleset: no force pushes, no deletions, only the factory App may push. Each entry carries the previous entry's hash (`prev`) and its own (`hash`), so edits are detectable (CONTRACTS §14). GitHub's organisation audit log is a second, independent record.
+**Activity log**: every gate decision, agent action (including refused access requests and removed hidden instructions) and rule change is appended to `factory-data/activity/<yyyy-mm>.jsonl`. The `factory-data` branch is protected by a ruleset: no force pushes, no deletions, only the factory's own identity (the workflow token, or the client's App) may push. Each entry carries the previous entry's hash (`prev`) and its own (`hash`), so edits are detectable (CONTRACTS §14). GitHub's organisation audit log is a second, independent record.
 
 **Evidence export**: dispatch `factory-evidence` (apps, period, sections: gate decisions and spot checks, test and scan results, build signatures, full agent transcripts) → a zip artifact, optionally uploaded to the client's S3 bucket. The zip groups receipts and activity lines by control (`controls/`), has an `AUDITOR.md`, and checks offline with `verify_pack.py` (hashes, activity chain, control pointers). Maps to SOC 2 change-management evidence.
 
@@ -736,4 +707,4 @@ models:
 
 ### 19.8 Stop the line
 
-The dashboard's **Stop the line** sets the factory repo's Actions variable `FACTORY_STOP=1` (`PATCH /repos/{o}/{r}/actions/variables/FACTORY_STOP`) and cancels every running factory workflow run. Every workflow's first step, and the bundle runner between agent steps, checks the variable and exits. Restarting is the reverse, and is logged. Only factory admins (and the security team, by config) can do it.
+**Stop the line** is the factory repo's Actions variable `FACTORY_STOP` (any non-empty value). The dashboard's Stop button opens the repository variables page, where a person with admin rights sets it; with a client identity the same can be done by commenting `/factory stop` (the built-in token cannot write variables). Every engine workflow's first job checks the variable and exits with a notice before any token is minted or bundle runs; reconcile and sensors keep reading but change nothing. Restarting is deleting the variable (variables page, or `/factory resume-line`); while the line is stopped the command workflow accepts only `resume-line`. The dashboard shows a red banner while the snapshot says it is stopped.

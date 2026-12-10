@@ -110,7 +110,6 @@ flowchart LR
 - Attestation availability depends on the client's GitHub plan (#67)
 - Migration accuracy on real pipelines (#59 to #63, #70)
 - Auto-merge ("pass on its own") is not built
-- Dashboard is being reworked to run without a sign-in (phase T2)
 - Round-2 adversarial testing not yet re-run in built-in-token mode
 
 *Note: Say this slide out loud. A security reviewer will find these anyway.*
