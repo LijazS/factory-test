@@ -106,8 +106,12 @@ def run_agent(repo, conv, settings, config, args):
     for q in result.get("questions", []) or []:
         say(f"  question: {q}")
     copied = []
+    allowed = set(conv.files) | {verify.MARKDOWN, verify.RESOLUTIONS, verify.REPORT}   # a fresh converter run, not the agent's report
     for rel in changed_files(ws):
         if rel.startswith(NEVER_COPY_BACK) or not (ws / rel).is_file():
+            continue
+        if rel not in allowed:
+            say(f"Not copied back (outside the allow-list): {rel}")
             continue
         target = repo / rel
         target.parent.mkdir(parents=True, exist_ok=True)

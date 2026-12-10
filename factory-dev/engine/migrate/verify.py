@@ -137,17 +137,25 @@ def _perm_writes(perms):
     return sorted(k for k, v in perms.items() if v == "write") if isinstance(perms, dict) else []
 
 
-RUN_INJECTION = re.compile(r"\$\{\{[^}]*\b(?:github\.event\.|github\.head_ref)")
+EXPR = re.compile(r"\$\{\{(.*?)\}\}", re.S)
+# Context values an outsider can influence (issue titles, branch names, workflow inputs, earlier step outputs...).
+RISKY_EXPR = re.compile(r"github\.event|github\s*\[|head_ref|ref_name|\binputs\.|\bsteps\.|\bneeds\.|toJSON\(\s*github", re.I)
+
+
+def _risky_exprs(text):
+    return [" ".join(m.group(0).split()) for m in EXPR.finditer(text) if RISKY_EXPR.search(m.group(1))]
 
 
 def workflow_hazards(text):
-    """Things a publish must not add: write permissions, pull_request_target, `secrets: inherit`, event data inside `run:`."""
+    """Things a publish must not add: write permissions, pull_request_target, workflow_run, `secrets: inherit`,
+    and `${{ }}` expressions with event, input, ref-name or step data inside `run:` or an `actions/github-script` script."""
     data = parse_workflow(text)
     out = set()
     triggers = data.get("on")
     names = triggers if isinstance(triggers, (list, dict)) else [triggers]
-    if "pull_request_target" in [str(n) for n in names]:
-        out.add("trigger: pull_request_target")
+    for trigger in ("pull_request_target", "workflow_run"):
+        if trigger in [str(n) for n in names]:
+            out.add(f"trigger: {trigger}")
     for w in _perm_writes(data.get("permissions")):
         out.add(f"write permission at the top level: {w}")
     for jid, job in (data.get("jobs") or {}).items():
@@ -158,9 +166,14 @@ def workflow_hazards(text):
         if job.get("secrets") == "inherit":
             out.add(f"job '{jid}' uses `secrets: inherit`")
         for step in job.get("steps") or []:
-            run = step.get("run") if isinstance(step, dict) else None
-            if isinstance(run, str) and RUN_INJECTION.search(run):
-                out.add(f"job '{jid}': a run script reads github.event.* / github.head_ref directly: {run.strip()[:80]}")
+            if not isinstance(step, dict):
+                continue
+            scripts = [("run script", step.get("run"))]
+            if str(step.get("uses") or "").startswith("actions/github-script"):
+                scripts.append(("github-script", (step.get("with") or {}).get("script") if isinstance(step.get("with"), dict) else None))
+            for kind, body in scripts:
+                for expr in _risky_exprs(body) if isinstance(body, str) else []:
+                    out.add(f"job '{jid}': a {kind} reads untrusted context directly: {expr[:100]}")
     return out
 
 
@@ -322,7 +335,7 @@ def check_permissions_present(workspace, templates=None, input_path=None, **_):
 
 
 def check_workflow_safety(workspace, templates=None, input_path=None, **_):
-    """No pull_request_target, no `secrets: inherit`, no github.event.* / github.head_ref inside `run:` unless the converter emitted it."""
+    """No pull_request_target / workflow_run, no `secrets: inherit`, no event / input / ref-name / step expressions inside `run:` or github-script unless the converter emitted them."""
     report = load_report(workspace)
     try:
         found = new_hazards(workspace, report, ("trigger", "job '"), templates, input_path)
@@ -335,13 +348,33 @@ def check_workflow_safety(workspace, templates=None, input_path=None, **_):
         "no pull_request_target, `secrets: inherit` or github.event data in run scripts"
 
 
-def check_changed_paths(workspace, **_):
-    """The patch may touch only the generated workflow files, MIGRATION.md and migration-resolutions.json (plus the report the converter wrote)."""
+def _head_report(workspace):
+    """The report as committed at HEAD (the converter's own), or None. The agent can rewrite the working-tree report."""
+    proc = subprocess.run(["git", "-C", str(workspace), "show", f"HEAD:{REPORT}"], capture_output=True, text=True)
+    if proc.returncode != 0:
+        return None
+    try:
+        return json.loads(proc.stdout)
+    except ValueError:
+        return None
+
+
+def allowed_paths(workspace, report, templates=None, input_path=None):
+    """What a patch may touch: the files of a fresh converter run (not the report's `generated` list, which the agent can edit)."""
+    report = _head_report(workspace) or report
+    return set(_baseline(workspace, report, templates, input_path)) | {MARKDOWN, RESOLUTIONS, REPORT}
+
+
+def check_changed_paths(workspace, templates=None, input_path=None, **_):
+    """The patch may touch only the workflow files a fresh converter run writes, MIGRATION.md and migration-resolutions.json (plus the report)."""
     report = load_report(workspace)
     changed = changed_paths(workspace)
     if changed is None:
         return True, ["not a git checkout: changed paths not inspected"], "changed paths not inspected (no git checkout)"
-    allowed = set(report.get("generated") or []) | {MARKDOWN, RESOLUTIONS, REPORT}
+    try:
+        allowed = allowed_paths(workspace, report, templates, input_path)
+    except (MigrationError, OSError, ValueError, yaml.YAMLError) as exc:
+        return False, [f"cannot compare with the converter output: {exc}"], "FAILED"
     stray = [p for p in changed if p not in allowed]
     if stray:
         return False, ["the change touches path(s) outside the allow-list: " + ", ".join(stray[:10])], "paths outside the allow-list changed"
@@ -498,7 +531,7 @@ def run_cli(name):
     kwargs = {"require_resolutions": True} if name == "report_complete" else {}
     if name == "result_summary":
         kwargs = {"result_path": os.environ.get("RESULT_PATH"), "input_path": os.environ.get("INPUT_JSON")}
-    elif name in ("permissions_present", "actions_pinned", "workflow_safety", "mapped_unchanged"):
+    elif name in ("permissions_present", "actions_pinned", "workflow_safety", "mapped_unchanged", "changed_paths"):
         kwargs = {"input_path": os.environ.get("INPUT_JSON")}
     try:
         ok, lines, proof = CHECKS[name](workspace, **kwargs)
