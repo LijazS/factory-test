@@ -11,11 +11,13 @@ The single place to see where the build is. Updated at the end of every phase an
 | T0 | Re-baseline docs | Done (owner approved) | 2026-12-10 | 2026-12-10 | Owner sign-off |
 | T1 | Identity layer | Done offline; GitHub run pending | 2026-12-10 | 2026-12-10 | Pending: bug order on factory-test with no App secrets |
 | T2 | Dashboard without sign-in | Done offline; GitHub run pending | 2026-12-10 | 2026-12-10 | Pending: dashboard on factory-test, buttons through GitHub |
-| T3 | migrate-ci lane | Done offline (local + CI mode) | 2026-12-10 | 2026-12-10 | Fixture pipeline migrates; real GitLab pipeline pending |
+| T3 | migrate-ci lane | Removed (ADR-043) | 2026-12-10 | 2026-12-10 | Fixture pipeline migrates; real GitLab pipeline pending |
 | T4 | Evidence packs | Done offline; attestation untested on GitHub | 2026-12-10 | 2026-12-10 | Offline verifier passes on generated packs (tests) |
 | T5 | Business report | Done offline | 2026-12-10 | 2026-12-10 | Hand-calculated cases match (tests) |
 | T6 | Trust ladder and learnings | Done offline | 2026-12-10 | 2026-12-10 | Seeded promotion/demotion and learning-in-prompt pass (tests) |
 | T7 | Pilot kit and pitch | Docs done; adversarial re-run pending | 2026-12-10 | | Pending: fresh setup from the guide; re-run testers on GitHub |
+
+- 2026-12-10 evening: migrate-ci lane removed, ADR-043. Code, workflows, tests, fixtures, docs and the "migrations done" report number are gone; ISSUES rows for the lane are closed.
 
 Round 3 (`build/PLAN-NEXT.md`) is committed locally and waiting for the owner to push.
 
