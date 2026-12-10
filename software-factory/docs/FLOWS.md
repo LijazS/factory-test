@@ -426,7 +426,7 @@ sequenceDiagram
     OS->>IV: Start investigation
     IV->>IV: Read logs, metrics, recent deploys
     IV-->>UI: Analysis + evidence + suggested runbook actions
-    SRE->>UI: Open Run workflow factory-ops (dashboard link; action and app typed in)
+    SRE->>UI: Open Run workflow factory-ops (dashboard link, action and app typed in)
     UI->>OPS: workflow dispatch (action, app)
     OPS->>ENV: Wait for approval (unless drilled + allowed for agent)
     SRE->>ENV: Approve

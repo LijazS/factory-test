@@ -21,13 +21,13 @@ The GitHub-native design of the factory. Start at `software-factory/README.md` f
 | `docs/CLIENT-SETUP.md` | Client onboarding steps |
 | `pilot/` | Pilot kit: SECURITY-REVIEW, THREAT-MODEL, roi-calculator.html, PITCH, PILOT-PLAN, `tools/permissions_table.py` |
 | `examples/` | `factory.yml`, workflows, `bundle.yml`, issue template, GitHub App manifest (optional `client-app` mode), pen-test authorization |
-| `diagrams/` | Standalone SVGs of the doc diagrams (`arch-*`, `dash-*`, `flow-*`, `plan-*`) |
+| `diagrams/` | Standalone SVGs of the doc diagrams (`arch-*`, `dash-*`, `flow-*`, `plan-*`, `pitch-*`) |
 
 ## Keeping things wired together
 
 - A design change usually means: the relevant `ARCHITECTURE.md` section, its flow in `FLOWS.md`, an ADR in `DECISIONS.md` if it's a decision, and the phase in `PLAN.md` if it changes scope.
 - A new doc gets a row in `software-factory/README.md` ("Where to read next") and in the table above.
-- If a doc diagram changes, update the matching SVG in `diagrams/` (same name prefix and number).
+- If a doc diagram changes, update the matching SVG in `diagrams/` (same name prefix and number; numbers follow the order of the diagrams in the doc, and `mmdc` renders them).
 - Config fields mentioned in docs must exist in `examples/factory.yml`, and the other way round.
 
 ## Design guardrails already decided
