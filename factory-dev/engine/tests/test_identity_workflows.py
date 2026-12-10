@@ -20,7 +20,7 @@ IDENTITY_LOCAL = "./factory-dev/engine/actions/identity"
 # Jobs that run agent-written or other untrusted code: no App key, no client token.
 UNTRUSTED_JOBS = {"agent", "pentest", "test"}
 # These two jobs only read, and have no engine checkout (permissions {}), so they hand the checkout step the token directly.
-FETCH_JOBS = {("engine-build.yml", "fetch"), ("engine-fix.yml", "fetch")}
+FETCH_JOBS = {("engine-build.yml", "fetch"), ("engine-fix.yml", "fetch"), ("engine-migrate.yml", "fetch")}
 HAS_APP_EXPR = "vars.FACTORY_IDENTITY == 'client-app'"
 
 
@@ -163,6 +163,7 @@ class WorkflowIdentityTests(unittest.TestCase):
         # Jobs that write or read a repo other than the factory repo name the need, so github-token mode fails early and clearly.
         expected = {
             ("engine-build.yml", "publish"), ("engine-build.yml", "link"), ("engine-fix.yml", "publish"), ("engine-fix.yml", "link"),
+            ("engine-migrate.yml", "announce"), ("engine-migrate.yml", "publish"),
             ("engine-onboard.yml", "onboard"), ("engine-ops.yml", "run"), ("engine-qa.yml", "publish"),
             ("engine-release.yml", "release"), ("engine-review.yml", "fetch"), ("engine-review.yml", "publish"),
             ("engine-scan.yml", "scan"), ("engine-verify.yml", "prepare"), ("engine-verify.yml", "report"),
@@ -173,6 +174,15 @@ class WorkflowIdentityTests(unittest.TestCase):
                 if any(is_identity(s) and "cross-repo" in str((s.get("with") or {}).get("needs", "")) for s in steps):
                     found.add((path.name, name))
         self.assertEqual(found, expected)
+
+    def test_jobs_that_write_workflow_files_ask_for_them(self):
+        # engine-migrate writes .github/workflows/*: the built-in token cannot, so github-token mode must stop with the identity message.
+        found = set()
+        for path in ENGINE_WORKFLOWS:
+            for name, job, steps in jobs_of(path):
+                if any(is_identity(s) and "workflow-files" in str((s.get("with") or {}).get("needs", "")) for s in steps):
+                    found.add((path.name, name))
+        self.assertEqual(found, {("engine-migrate.yml", "announce"), ("engine-migrate.yml", "publish")})
 
     def test_the_engine_sync_job_needs_workflow_files(self):
         job = load(TEMPLATE_WORKFLOWS[0].parent / "sync-engine.yml")["jobs"]["sync"]

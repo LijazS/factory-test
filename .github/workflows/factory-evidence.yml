@@ -20,6 +20,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      id-token: write       # the called workflow signs receipts and packs with the built-in token
+      attestations: write
     uses: ./.github/workflows/engine-evidence.yml
     with:
       from: ${{ inputs.from }}

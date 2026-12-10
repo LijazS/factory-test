@@ -47,6 +47,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      id-token: write        # sign the attestation of the pack (the built-in token)
+      attestations: write    # store the attestation
     env:
       HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
     steps:
@@ -115,6 +117,19 @@ jobs:
           OUT_DIR: ${{ runner.temp }}/evidence
           GITHUB_TOKEN: ${{ steps.token.outputs.token }}
         run: python3 factory-dev/engine/actions/evidence/build_evidence.py
+
+      # A pack that fails its own checks (hashes, activity chain, control pointers) fails the run. The glob must match one file.
+      - name: Check the evidence pack
+        run: python3 factory-dev/engine/actions/evidence/verify_pack.py "$RUNNER_TEMP"/evidence/evidence-*.zip
+
+      # Signs the zip with the built-in token. An auditor gets the attestation with `gh attestation download <zip> --repo <owner>/<repo>`
+      # and checks it with verify_pack.py <zip> --attestation <bundle> --repo <owner>/<repo>. The receipts inside the pack carry their own
+      # run-time attestation (engine-build and engine-fix), which is the stronger one.
+      - name: Attest the evidence pack
+        continue-on-error: true   # a plan without artifact attestations must not stop the export (ISSUES: to verify)
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: ${{ runner.temp }}/evidence/evidence-*.zip
 
       - name: Upload the evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

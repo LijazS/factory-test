@@ -1,6 +1,15 @@
-# T4 workflow changes (to apply after the token work lands)
+# T4 workflow changes (kept as a record)
 
-Phase T4 changed engine code only. The workflow edits below were not made (another builder owns `.github/workflows/*`). Apply them to `engine-build.yml` and `engine-fix.yml` (the same text in both), and `engine-evidence.yml`. The `factory-*.yml` callers in the template do not change, but `package.py` copies the engine workflows, so re-run `check.sh`.
+**Status: Applied (2026-12-10).** Sections 1 to 5 are in `engine-build.yml`, `engine-fix.yml` and `engine-evidence.yml`. What differs from the text below:
+
+- **Pin (1):** `actions/attest-build-provenance@e8998f94...` (the `release-engine.yml` line) is used everywhere; `actions/attest` was not pinned. A test checks every use against the release workflow's pin.
+- **`spec_approval` (2):** filled in `engine-build.yml` only (a fix has no spec). New step "Find who approved the spec" runs `actions/record-activity/spec_approval.js` with the identity token: the spec pull request is `spec_pr` from the status metadata, else the merged `spec/<issue>-<slug>` branch; approvers are people whose latest review is APPROVED on the merged head commit, minus the author and bots. No approval found gives an empty list and A 8.25 is not claimed. Not run against real pull requests (ISSUES #69).
+- **Controls line (3):** reads the controls from the receipt file the record step wrote (`RECEIPT_FILE`), not from a rebuilt receipt, so the line and the receipt agree and the run link is in both. The record step has `id: record`; attest and the controls line run only when it succeeded. A step creates `$RUNNER_TEMP/receipt` first.
+- **Callers do change (not in this note):** the job that calls `engine-build`, `engine-fix` or `engine-evidence` must grant `id-token: write` and `attestations: write`, or GitHub refuses to start the run. Done in the dogfood and template callers (ISSUES #66).
+- **Evidence (4, 5):** the pack is checked with `verify_pack.py` (a failing pack fails the run) and attested with `continue-on-error`; attesting each receipt inside the pack was not done (the run-time attestation of section 3 is the stronger one). Plan availability is still unverified (ISSUES #67).
+- **Migrate:** `engine-migrate.yml` has the same receipt, attestation and controls steps.
+
+Original note, as written when phase T4 finished: phase T4 changed engine code only. The workflow edits below were not made (another builder owns `.github/workflows/*`). Apply them to `engine-build.yml` and `engine-fix.yml` (the same text in both), and `engine-evidence.yml`. The `factory-*.yml` callers in the template do not change, but `package.py` copies the engine workflows, so re-run `check.sh`.
 
 ## 1. Pin
 

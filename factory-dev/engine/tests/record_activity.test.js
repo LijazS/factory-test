@@ -388,3 +388,16 @@ test('main writes the receipt bytes to RECEIPT_FILE for attestation, and the con
   assert.strictEqual(fs.readFileSync(file, 'utf8'), git.fileAt('receipts/12/555.json')); // same bytes as on factory-data
   assert.ok(JSON.parse(fs.readFileSync(file, 'utf8')).controls.some((c) => c.id === 'SOC2-CC8.1'));
 });
+
+test('buildReceipt carries the migrate-ci baseline and mapping counts only when they are given', () => {
+  const base = { repo: 'o/r', pr: 3, parent_sha: 'p', head_sha: 'h', checks: [{ name: 't', passed: true }] };
+  const plain = a.buildReceipt({ issue: 12, runUrl: 'https://x/run/1', createdAt: TS, fields: base });
+  assert.ok(!('manual_baseline_minutes' in plain));
+  assert.ok(!('migration' in plain));
+  const mig = a.buildReceipt({ issue: 12, runUrl: 'https://x/run/1', createdAt: TS, fields: { ...base, manual_baseline_minutes: 480, migration: { mapped: 10, approximated: 2, unmapped: 1, open_questions: 3, junk: 9 } } });
+  assert.strictEqual(mig.manual_baseline_minutes, 480);
+  assert.deepStrictEqual(mig.migration, { mapped: 10, approximated: 2, unmapped: 1, open_questions: 3 });
+  const bad = a.buildReceipt({ issue: 12, runUrl: 'https://x/run/1', createdAt: TS, fields: { ...base, manual_baseline_minutes: -5, migration: { mapped: 'ten' } } });
+  assert.ok(!('manual_baseline_minutes' in bad));
+  assert.ok(!('migration' in bad));
+});

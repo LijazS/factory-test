@@ -34,7 +34,28 @@ python3 <engine>/runtime/local.py migrate-ci --repo . [--with-agent] [--template
 
 Without `--with-agent` it runs the converter and the checks only (no model, works offline). With `--with-agent` it runs this bundle through `actions/bundle-runner/runner.py` and the normal adapter in a throw-away copy of the checkout (the runner deletes `.claude/` and `.mcp.json` where it works) and copies the changes back. It never commits or pushes: review `MIGRATION.md`, then `git add`, `git commit` and `git push origin` yourself. Existing different output files are not overwritten without `--force`.
 
-**CI mode:** not wired yet. It needs a client identity that may write workflow files (T1) and an `engine-migrate.yml` workflow; see `build/ISSUES.md`.
+**CI mode:** the `factory-migrate` workflow ("Run workflow" in the Actions tab, or the dashboard hand-off) calls `engine-migrate.yml`. See "CI mode" below.
+
+## CI mode
+
+Use it when a work item should produce a pull request without anyone running a command: a person starts `factory-migrate` with the issue that tracks the migration. The pull request goes through the normal gate (code review), with the same receipt, attestation and `Controls:` line as other lanes.
+
+| Input | Meaning |
+|---|---|
+| `issue_number` (required) | The work item: status comments, the receipt and the branch `factory/<issue>-migrate-ci` use it |
+| `target_repo` | `owner/name` in the factory repo's account; empty means the factory repo. `.gitlab-ci.yml` must be at its root |
+| `templates` | Path, inside the target repo, of the golden-templates file (default `bundles.migrate-ci.templates`) |
+| `manual_baseline_minutes` | How long this takes by hand, whole minutes (default `bundles.migrate-ci.manual_baseline_minutes`); goes into the receipt |
+
+**Identity.** The pull request writes `.github/workflows/*`, which the workflow's built-in token can never do, so the run needs `FACTORY_IDENTITY` `client-app` (the App needs the Workflows permission) or `client-token` (a fine-grained token with Workflows read and write). With `github-token` the run stops in its first job, before any model runs, with the identity message and a pointer to local mode (`python3 <engine>/runtime/local.py migrate-ci --repo .`), which needs no identity. A target in another repo also needs the client identity (cross-repo); it must be in the same account.
+
+**How it runs** (same agent/publish split as build, CONTRACTS.md sections 11 and 39):
+
+1. `agent` job (read-only token, no keys): runs the converter on the target checkout, commits its output locally, runs this bundle, uploads `leg.json`, `result.json` and `changes.patch` (only the agent's edits).
+2. `publish` job (fresh runner): validates the artifact, runs the converter again with the default branch's engine, applies the patch on top of that output (a patch made on other output is refused), enforces the bundle's limits, then **runs every check above again** and records them as the result's checks. Only a result that passes opens the pull request (a draft in shadow mode). A failed check sets the item to needs-human with the check's name.
+3. The receipt records the versions that ran, the checks verified in the publish job, `manual_baseline_minutes` and the mapping counts (from the report the publish job's own converter wrote), is attested with the built-in token, and the `Controls:` line is added to the pull request.
+
+Limits: the GitLab file at the repo root only; a second run after the default branch moved may need the old branch deleted; `actionlint` runs only where installed (it is not on the standard runner image). See `build/ISSUES.md` #68 to #70.
 
 ## Inputs and outputs
 

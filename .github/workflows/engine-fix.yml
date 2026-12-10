@@ -767,6 +767,8 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+      id-token: write        # sign the receipt attestation (this job runs no agent code)
+      attestations: write    # store the attestation
     strategy:
       fail-fast: false
       matrix:
@@ -945,6 +947,9 @@ jobs:
           RAN_VERSION: ${{ steps.inspect.outputs.bundle_version }}
           RAN_RUNTIME: ${{ steps.inspect.outputs.bundle_runtime }}
           RAN_MODEL: ${{ steps.inspect.outputs.bundle_model }}
+          RAN_HASH: ${{ steps.inspect.outputs.bundle_hash }}
+          RAN_PROMPT_SHA256: ${{ steps.inspect.outputs.bundle_prompt_sha256 }}
+          RAN_ENGINE: ${{ steps.inspect.outputs.bundle_engine }}
           PARENT_SHA: ${{ steps.inspect.outputs.parent_sha }}
           LEG_DIR: ${{ runner.temp }}/agent-leg
           ARTIFACT: factory-agent-${{ github.run_attempt }}-${{ matrix.target.index }}
@@ -987,6 +992,13 @@ jobs:
                 bundle_version: ran.version || '',
                 runtime: ran.runtime || '',
                 model: ran.model || '',
+                versions: {
+                  engine: process.env.RAN_ENGINE || null,
+                  bundle: { name: ran.name || name, version: ran.version || null, hash: process.env.RAN_HASH || null },
+                  prompt_sha256: process.env.RAN_PROMPT_SHA256 || null,
+                  model: ran.model || null,
+                  adapter: ran.runtime || null,
+                },
                 cost_usd: metrics.cost_usd,
                 duration_s: metrics.duration_s,
                 input_tokens: metrics.input_tokens,
@@ -1013,7 +1025,12 @@ jobs:
             core.setOutput('message', (process.env.MULTI === 'true' ? `${process.env.REPO}: ` : '') + message);
 
       # The proof block of the pull request links to this receipt (receipts/<issue>/<run id>.json on factory-data).
+      - name: Make room for the receipt file
+        if: steps.leg.outputs.receipt != ''
+        run: mkdir -p "$RUNNER_TEMP/receipt"
+
       - name: Record the receipt
+        id: record
         if: steps.leg.outputs.receipt != ''
         continue-on-error: true
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
@@ -1026,10 +1043,41 @@ jobs:
           RECEIPT: ${{ steps.leg.outputs.receipt }}
           RUN_ID: ${{ github.run_id }}
           REPO: ${{ github.repository }}
+          RECEIPT_FILE: ${{ runner.temp }}/receipt/receipt.json   # the exact bytes written to factory-data
         with:
           github-token: ${{ steps.token.outputs.token }}
           script: |
             await require(process.env.RUNNER_TEMP + '/engine/actions/record-activity/record_activity.js').main({ github, context, core });
+
+      # Signs the receipt with the workflow's built-in token (no outside identity). The subject is the sha256 of the file; the file on
+      # factory-data (receipts/<issue>/<run id>.json) has the same bytes. Check with: gh attestation verify <file> --repo <owner>/<repo>.
+      # Only this job holds id-token and attestations; it never runs agent code. A plan without attestations fails here and never the run.
+      - name: Attest the receipt
+        if: steps.record.outcome == 'success'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: ${{ runner.temp }}/receipt/receipt.json
+
+      # The controls come from the receipt file itself, so the pull request line and the receipt always agree (run link included).
+      - name: Show the controls on the pull request
+        if: steps.record.outcome == 'success'
+        continue-on-error: true
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          RECEIPT_FILE: ${{ runner.temp }}/receipt/receipt.json
+          PR: ${{ steps.publish.outputs.pr_number }}
+          TARGET: ${{ matrix.target.name }}
+        with:
+          github-token: ${{ steps.token.outputs.token }}
+          script: |
+            const fs = require('fs');
+            const proof = require(process.env.RUNNER_TEMP + '/engine/actions/publish/proof.js');
+            const receipt = JSON.parse(fs.readFileSync(process.env.RECEIPT_FILE, 'utf8'));
+            const line = proof.controlsLine(receipt.controls);
+            if (!line) return;
+            const [owner, repo] = process.env.TARGET.split('/');
+            await proof.appendToPr({ github, owner, repo, pull_number: Number(process.env.PR), key: 'controls', line });
 
       - name: Report a bundle that did not finish
         if: steps.leg.outputs.blocked == 'true'

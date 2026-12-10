@@ -1,0 +1,784 @@
+# Engine: migrate (reusable). Dev copy; the release pipeline moves it to factory-engine as migrate.yml.
+# CI mode of the migrate-ci bundle (GitLab CI to GitHub Actions). Runs the deterministic converter and the agent on the target repo,
+# then opens one pull request with the workflow files, MIGRATION.md and migration-report.json, and moves the work item to code-review (gate 2).
+# Local mode (a person in Claude Code: python3 <engine>/runtime/local.py migrate-ci --repo .) needs no identity and is the way
+# in github-token mode: the built-in token cannot write .github/workflows/*, so this workflow needs a client identity (ADR-040, CONTRACTS.md
+# sections 10 and 39) and fails early, in the announce job, with the identity message when there is none.
+# Same agent/publish split as engine-build (finding N1, CONTRACTS.md section 11): `agent` runs the converter and the model with no write
+# token and uploads only leg.json, result.json and changes.patch; `publish` runs on a fresh runner, runs the converter again, applies
+# the patch on top of its own output, re-runs every deterministic check and only then opens the pull request.
+name: engine-migrate
+
+on:
+  workflow_call:
+    inputs:
+      issue_number:
+        description: The work item that tracks this migration (status comments, the receipt and the pull request branch use it).
+        type: string
+        required: true
+      target_repo:
+        description: Repo to migrate, owner/name, in the same account as the factory repo. Empty means the factory repo. Its .gitlab-ci.yml must be at the repo root.
+        type: string
+        default: ''
+      templates:
+        description: Path, inside the target repo, of the golden-templates YAML file. Empty uses bundles.migrate-ci.templates from factory.yml.
+        type: string
+        default: ''
+      manual_baseline_minutes:
+        description: How long this migration takes by hand, in whole minutes (the receipt records it against the run). Empty uses bundles.migrate-ci.manual_baseline_minutes.
+        type: string
+        default: ''
+      requested_by:
+        description: Login of the person who asked (comment trigger). Checked for write access. Empty skips the check.
+        type: string
+        default: ''
+      config_path:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+    secrets:
+      ANTHROPIC_API_KEY:
+        description: Model key for the migrate-ci bundle
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        description: Optional. Claude subscription token from `claude setup-token`, used instead of ANTHROPIC_API_KEY (personal testing)
+        required: false
+      FACTORY_APP_ID:
+        description: Id of the client's own GitHub App (with the Workflows permission). Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_CLIENT_TOKEN:
+        description: A token the client owns (for example a service account's fine-grained token with the Workflows permission). Used only when the variable FACTORY_IDENTITY is client-token.
+        required: false
+      JIRA_BASE_URL:
+        description: Jira base URL, https only (optional; set-status comments stage changes on the Jira issue)
+        required: false
+      JIRA_USER:
+        description: Jira user for the comments (optional)
+        required: false
+      JIRA_TOKEN:
+        description: Jira API token for the comments (optional)
+        required: false
+
+jobs:
+  # Stop the line (CONTRACTS.md section 36): with FACTORY_STOP set the first job below is skipped, so every later job is too.
+  stopped:
+    if: vars.FACTORY_STOP != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions: {}
+    env:
+      REASON: ${{ vars.FACTORY_STOP }}
+    steps:
+      - run: |
+          echo "::warning::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+          echo "Factory stopped: FACTORY_STOP=$REASON, nothing ran. Clear the variable to resume." >> "$GITHUB_STEP_SUMMARY"
+
+  # Checks the inputs and works out the target before anything runs. Read-only. A bad input fails the run here with its reason.
+  resolve:
+    runs-on: ubuntu-latest
+    if: vars.FACTORY_STOP == ''
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      issue: ${{ steps.resolve.outputs.issue }}
+      base: ${{ steps.resolve.outputs.base }}
+      target: ${{ steps.resolve.outputs.target }}
+      foreign: ${{ steps.resolve.outputs.foreign }}
+    steps:
+      - name: Check the inputs
+        id: resolve
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          TARGET_REPO: ${{ inputs.target_repo }}
+          TEMPLATES: ${{ inputs.templates }}
+          MANUAL_BASELINE: ${{ inputs.manual_baseline_minutes }}
+        with:
+          script: |
+            const repo = context.repo;
+            const fullName = `${repo.owner}/${repo.repo}`;
+            const { ISSUE_NUMBER, TARGET_REPO, TEMPLATES, MANUAL_BASELINE } = process.env;
+            if (!/^[1-9][0-9]*$/.test(ISSUE_NUMBER)) throw new Error(`issue_number must be a positive integer, got "${ISSUE_NUMBER}"`);
+            const target = (TARGET_REPO || fullName).trim();
+            if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(target) || target.split('/').some((p) => /^\.+$/.test(p))) {
+              throw new Error(`target_repo must look like owner/name, got "${TARGET_REPO}"`);
+            }
+            const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+            if (!same(target.split('/')[0], repo.owner)) {
+              throw new Error(`${target} belongs to a different account than the factory repo (${fullName}); a client identity covers one account.`);
+            }
+            if (MANUAL_BASELINE && !/^[0-9]{1,6}$/.test(MANUAL_BASELINE)) throw new Error(`manual_baseline_minutes must be a whole number of minutes, got "${MANUAL_BASELINE}"`);
+            if (TEMPLATES && (TEMPLATES.length > 200 || TEMPLATES.startsWith('/') || TEMPLATES.split(/[\\/]/).includes('..') || /[\u0000-\u001f]/.test(TEMPLATES))) {
+              throw new Error('templates must be a path inside the target repo');
+            }
+            const { data: issue } = await github.rest.issues.get({ ...repo, issue_number: Number(ISSUE_NUMBER) });
+            if (issue.pull_request) throw new Error(`#${ISSUE_NUMBER} is a pull request, not an issue`);
+            const { data: repoData } = await github.rest.repos.get({ ...repo });
+            core.setOutput('issue', ISSUE_NUMBER);
+            core.setOutput('base', repoData.default_branch);
+            core.setOutput('target', target);
+            core.setOutput('foreign', same(target, fullName) ? 'false' : 'true');
+
+  # Moves the work item to its working stage. Writes to the issue, so it holds the token, but it never runs agent code. It also asks for the
+  # identity this workflow needs (workflow-file changes, and cross-repo access for another repo): in github-token mode it fails here, before
+  # any model run, with the message that sends the person to local mode.
+  announce:
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.resolve.outputs.base }}
+          persist-credentials: false
+
+      - name: Check permission
+        if: inputs.requested_by != ''
+        uses: ./factory-dev/engine/actions/check-permission
+        with:
+          actor: ${{ inputs.requested_by }}
+
+      - name: Work out the token scope
+        id: scope
+        run: echo "repositories=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Create the App token
+        id: app-token
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-issues: write
+
+      # The built-in token cannot write workflow files or another repo, so github-token mode stops here with the identity message.
+      - name: Pick the identity
+        id: token
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.app-token.outputs.token }}
+          app-slug: ${{ steps.app-token.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+          needs: ${{ needs.resolve.outputs.foreign == 'true' && 'workflow-files,cross-repo' || 'workflow-files' }}
+
+      # Says where to go when the identity step above refused (the identity message names the missing identity; this names the way round it).
+      - name: Point to local mode
+        if: failure() && steps.token.outcome == 'failure'
+        run: |
+          echo "::error::To migrate without a client identity, run local mode on a developer's machine in Claude Code: python3 <engine>/runtime/local.py migrate-ci --repo ."
+          echo "This run stopped before any model ran: workflow files need a client identity (FACTORY_IDENTITY client-app or client-token). Local mode needs none: python3 <engine>/runtime/local.py migrate-ci --repo ." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set status
+        uses: ./factory-dev/engine/actions/set-status
+        env:
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_USER: ${{ secrets.JIRA_USER }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+        with:
+          issue: ${{ needs.resolve.outputs.issue }}
+          stage: building
+          message: The agent is migrating the GitLab pipeline of ${{ needs.resolve.outputs.target }} to GitHub Actions.
+          github-token: ${{ steps.token.outputs.token }}
+
+  # Another repo only: fetches it with a read-only token and hands the checkout to the agent job as a tar file, so the key never
+  # reaches the job that runs agent-written code (CONTRACTS.md section 11).
+  fetch:
+    needs: [resolve, announce]
+    if: needs.resolve.outputs.foreign == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    env:
+      HAS_CLIENT_IDENTITY: ${{ (vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '') || (vars.FACTORY_IDENTITY == 'client-token' && secrets.FACTORY_CLIENT_TOKEN != '') }}
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
+    steps:
+      # There is no engine checkout in this job, so it reads the token directly instead of through the identity action; it only reads.
+      - name: Work out whether to fetch
+        id: scope
+        env:
+          TARGET: ${{ needs.resolve.outputs.target }}
+        run: |
+          if [ "$HAS_CLIENT_IDENTITY" = "true" ]; then
+            {
+              echo "fetch=true"
+              echo "repository=${TARGET#*/}"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::No client identity: the target repo cannot be fetched. Set FACTORY_IDENTITY to client-app or client-token."
+            exit 1
+          fi
+
+      - name: Create a read-only App token for this repo (client-app only)
+        id: app-token
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repository }}
+          permission-contents: read
+
+      - name: Check out the target repo
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ needs.resolve.outputs.target }}
+          # client-app: the read-only App token above. client-token: the client's own token.
+          token: ${{ steps.app-token.outputs.token || secrets.FACTORY_CLIENT_TOKEN }}
+          path: target
+          persist-credentials: false
+
+      - name: Pack the checkout
+        run: tar -C target -cf "$RUNNER_TEMP/target.tar" .
+
+      - name: Upload the checkout
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: factory-target-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/target.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  # The converter and the agent run here and ONLY here: this job has no write permission, no App token, no Jira token and nothing that
+  # publishes. Everything it makes leaves as the small factory-agent artifact (leg.json, result.json, changes.patch), which the publish
+  # job treats as untrusted input. The converter's output is committed locally first, so the patch holds only what the agent changed.
+  agent:
+    needs: [resolve, announce, fetch]
+    if: ${{ !cancelled() && needs.announce.result == 'success' && (needs.fetch.result == 'success' || needs.fetch.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    concurrency:
+      group: factory-item-${{ inputs.issue_number }}
+      cancel-in-progress: false
+    steps:
+      - name: Work out the target
+        id: scope
+        env:
+          TARGET: ${{ needs.resolve.outputs.target }}
+        run: |
+          {
+            if [ "${TARGET,,}" = "${GITHUB_REPOSITORY,,}" ]; then
+              echo "workspace=${GITHUB_WORKSPACE}"
+            else
+              echo "workspace=${RUNNER_TEMP}/target"
+            fi
+          } >> "$GITHUB_OUTPUT"
+
+      # Checkout comes first because the local actions below live in the checked-out tree. Always the default branch.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.resolve.outputs.base }}
+          persist-credentials: false
+
+      # The engine is copied out of the workspace while it is still the default branch; the runner and its checks run from this copy.
+      - name: Stage the trusted engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine"
+          cp -R "$GITHUB_WORKSPACE/factory-dev/engine/." "$RUNNER_TEMP/engine/"
+          # Client bundle overrides come only from this copy of the default branch, never from the workspace.
+          mkdir -p "$RUNNER_TEMP/overrides"
+          if [ -d "$GITHUB_WORKSPACE/bundles" ]; then
+            cp -R "$GITHUB_WORKSPACE/bundles/." "$RUNNER_TEMP/overrides/"
+          fi
+
+      - name: Check permission
+        if: inputs.requested_by != ''
+        uses: ./factory-dev/engine/actions/check-permission
+        with:
+          actor: ${{ inputs.requested_by }}
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config_path }}
+
+      - name: Download the target repo
+        if: needs.resolve.outputs.foreign == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: factory-target-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/target-tar
+
+      - name: Unpack the target repo
+        if: needs.resolve.outputs.foreign == 'true'
+        env:
+          WORKSPACE_DIR: ${{ steps.scope.outputs.workspace }}
+        run: |
+          mkdir -p "$WORKSPACE_DIR"
+          tar -xf "$RUNNER_TEMP/target-tar/target.tar" -C "$WORKSPACE_DIR"
+          rm -rf "$RUNNER_TEMP/target-tar"
+
+      - name: Install runner dependencies
+        run: pip install --quiet pyyaml jsonschema
+
+      # Runs the deterministic converter on the target checkout, commits its output locally (the agent's starting point) and writes the
+      # bundle input. A target without .gitlab-ci.yml, or with different files where the output goes, is a clean stop with the reason.
+      - name: Convert the pipeline
+        id: prepare
+        env:
+          WORKSPACE: ${{ steps.scope.outputs.workspace }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          INPUT_PATH: ${{ runner.temp }}/migrate-input.json
+          ISSUE: ${{ needs.resolve.outputs.issue }}
+          TARGET: ${{ needs.resolve.outputs.target }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TEMPLATES: ${{ inputs.templates }}
+          MANUAL_BASELINE: ${{ inputs.manual_baseline_minutes }}
+        run: python3 "$RUNNER_TEMP/engine/runtime/ci_migrate.py" prepare
+
+      - name: Set up Node
+        if: steps.prepare.outputs.proceed == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Install Claude Code CLI
+        if: steps.prepare.outputs.proceed == 'true'
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Run migrate bundle
+        id: bundle
+        if: steps.prepare.outputs.proceed == 'true'
+        # Runs the staged engine copy, not the workspace copy. Only the allowlisted environment reaches the agent and the checks.
+        env:
+          # The claude-code adapter reads the key from the environment.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          BUNDLE: ${{ steps.prepare.outputs.bundle }}
+          INPUT_PATH: ${{ runner.temp }}/migrate-input.json
+          WORKSPACE: ${{ steps.scope.outputs.workspace }}
+          ENGINE_PATH: ${{ runner.temp }}/engine   # the staged, trusted engine copy, never the workspace
+          OVERRIDES_PATH: ${{ runner.temp }}/overrides   # staged from the default branch, never the workspace
+        run: |
+          python3 "$RUNNER_TEMP/engine/actions/bundle-runner/runner.py"
+
+      # Packs leg.json, result.json and changes.patch (git diff --binary against the converter commit) and nothing else.
+      # Runs also when the bundle crashed, so the publish job can tell a crash from a clean stop.
+      - name: Pack the output for the publish job
+        if: always() && steps.scope.outcome == 'success'
+        env:
+          LEG_OUT: ${{ runner.temp }}/leg-out
+          INDEX: '0'
+          PREPARED: ${{ steps.prepare.outcome }}
+          PROCEED: ${{ steps.prepare.outputs.proceed }}
+          STOP_MESSAGE: ${{ steps.prepare.outputs.stop_message }}
+          STOP_STAGE: ${{ steps.prepare.outputs.stop_stage }}
+          STOP_LABELS: ${{ steps.prepare.outputs.stop_labels }}
+          PARENT_SHA: ${{ steps.prepare.outputs.parent_sha }}
+          TITLE: ${{ steps.prepare.outputs.title }}
+          TYPE: ${{ steps.prepare.outputs.type }}
+          SLUG: ${{ steps.prepare.outputs.slug }}
+          KIND: code-pr
+          RESULT_PATH: ${{ steps.bundle.outputs.result_path }}
+          WORKSPACE: ${{ steps.scope.outputs.workspace }}
+          BUNDLE: ${{ steps.prepare.outputs.bundle }}
+          RUN_ROOT: ${{ runner.temp }}/factory-run
+        run: python3 "$RUNNER_TEMP/engine/actions/bundle-runner/export_leg.py"
+
+      - name: Upload the agent output
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: factory-agent-${{ github.run_attempt }}-0
+          path: ${{ runner.temp }}/leg-out
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # For people reading a failed run. No later job reads this artifact.
+      - name: Upload run files
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: factory-migrate-${{ needs.resolve.outputs.issue }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/factory-run
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # Turns the agent job's artifact into a pull request on a fresh runner where no agent code ever ran, so it may hold the write token
+  # (workflow files included). Every field of the artifact is untrusted: it is validated, the converter runs again here with the engine
+  # and settings of the default branch, the patch is applied on top of that output, the bundle's limits and every deterministic check
+  # run again, and only then is the pull request opened (verify_leg.py and ci_migrate.py, CONTRACTS.md sections 11 and 39).
+  publish:
+    needs: [resolve, announce, agent]
+    if: ${{ !cancelled() && needs.announce.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write        # sign the receipt attestation (this job runs no agent code)
+      attestations: write    # store the attestation
+    env:
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
+    steps:
+      # The token scope: this repo (status comments) plus the repo that is migrated.
+      - name: Work out the target and the token scope
+        id: scope
+        env:
+          TARGET: ${{ needs.resolve.outputs.target }}
+        run: |
+          {
+            if [ "${TARGET,,}" = "${GITHUB_REPOSITORY,,}" ]; then
+              echo "current=true"
+              echo "repositories=${GITHUB_REPOSITORY#*/}"
+            else
+              echo "current=false"
+              echo "repositories=${GITHUB_REPOSITORY#*/},${TARGET#*/}"
+            fi
+          } >> "$GITHUB_OUTPUT"
+
+      # The engine comes from the default branch of this repo, never from the agent job.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.resolve.outputs.base }}
+          persist-credentials: false
+
+      - name: Stage the trusted engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine"
+          cp -R "$GITHUB_WORKSPACE/factory-dev/engine/." "$RUNNER_TEMP/engine/"
+          # Client bundle overrides come only from this copy of the default branch.
+          mkdir -p "$RUNNER_TEMP/overrides"
+          if [ -d "$GITHUB_WORKSPACE/bundles" ]; then
+            cp -R "$GITHUB_WORKSPACE/bundles/." "$RUNNER_TEMP/overrides/"
+          fi
+
+      # Checked again here: this job writes, so a stranger must not reach it even though the agent job also checks.
+      - name: Check permission
+        if: inputs.requested_by != ''
+        uses: ./factory-dev/engine/actions/check-permission
+        with:
+          actor: ${{ inputs.requested_by }}
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config_path }}
+
+      # The App needs the Workflows permission to write .github/workflows/*; the built-in token never has it.
+      - name: Create the App token
+        id: app-token
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+          permission-workflows: write
+
+      - name: Pick the identity
+        id: token
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.app-token.outputs.token }}
+          app-slug: ${{ steps.app-token.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+          needs: ${{ steps.scope.outputs.current == 'false' && 'workflow-files,cross-repo' || 'workflow-files' }}
+
+      - name: Download the agent output
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: factory-agent-${{ github.run_attempt }}-0
+          path: ${{ runner.temp }}/agent-leg
+
+      # Validates leg.json and result.json (state: missing, stopped, crashed or done). Nothing in them is believed.
+      - name: Check the agent output
+        id: inspect
+        env:
+          LEG_DIR: ${{ runner.temp }}/agent-leg
+          OUT_DIR: ${{ runner.temp }}/verified
+          INDEX: '0'
+          WORKING_STAGE: building
+        run: |
+          pip install --quiet pyyaml jsonschema
+          python3 "$RUNNER_TEMP/engine/actions/bundle-runner/verify_leg.py" inspect
+
+      # A clean copy of the target repo: the tip of its default branch.
+      - name: Check out a clean copy of the target repo
+        if: steps.inspect.outputs.apply == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ needs.resolve.outputs.target }}
+          token: ${{ steps.token.outputs.token }}
+          path: leg-target
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The converter runs again here, with this job's engine and settings, and its output is committed locally. The agent's patch is
+      # applied on top of this commit, so a patch that does not fit (the default branch moved, or the output differs) is refused.
+      - name: Run the converter again
+        id: rebuild
+        if: steps.inspect.outputs.apply == 'true'
+        env:
+          WORKSPACE: ${{ github.workspace }}/leg-target
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          TEMPLATES: ${{ inputs.templates }}
+          MANUAL_BASELINE: ${{ inputs.manual_baseline_minutes }}
+        run: python3 "$RUNNER_TEMP/engine/runtime/ci_migrate.py" rebuild
+
+      # Applies the patch on the converter commit and enforces deny_paths, never_edit and the size limits with the engine's own code.
+      # The bundle and the limits come from the config and the engine here, not from the artifact.
+      - name: Apply the patch and check the limits
+        id: apply
+        if: steps.inspect.outputs.apply == 'true' && steps.rebuild.outputs.ok == 'true'
+        env:
+          WORKSPACE: ${{ github.workspace }}/leg-target
+          LEG_DIR: ${{ runner.temp }}/agent-leg
+          PARENT_SHA: ${{ steps.rebuild.outputs.parent_sha }}
+          RESULT_PATH: ${{ steps.inspect.outputs.result_path }}
+          BUNDLE: ${{ fromJSON(steps.config.outputs.config_json).bundles['migrate-ci'].use || 'core/migrate-ci@1' }}
+          OVERRIDES_PATH: ${{ runner.temp }}/overrides
+          ENGINE_PATH: ${{ runner.temp }}/engine
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+        run: python3 "$RUNNER_TEMP/engine/actions/bundle-runner/verify_leg.py" apply
+
+      # The deterministic checks (yaml, report, secrets, env refs, permissions, pinning, actionlint when installed, mapped jobs unchanged,
+      # summary) run again on this fresh runner; their outcome becomes the result's checks, so the proof and the receipt show what was
+      # verified here and not what the agent job claimed. A failure turns the result into needs_human.
+      - name: Verify the migration
+        id: verify
+        if: steps.inspect.outputs.apply == 'true'
+        env:
+          WORKSPACE: ${{ github.workspace }}/leg-target
+          RESULT_PATH: ${{ steps.inspect.outputs.result_path }}
+          APPLY_STATUS: ${{ steps.apply.outputs.status }}
+          REBUILD_OK: ${{ steps.rebuild.outputs.ok }}
+          REBUILD_PROBLEM: ${{ steps.rebuild.outputs.problem }}
+          BASE_SHA: ${{ steps.rebuild.outputs.base_sha }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          MANUAL_BASELINE: ${{ inputs.manual_baseline_minutes }}
+        run: python3 "$RUNNER_TEMP/engine/runtime/ci_migrate.py" verify
+
+      # More than nothing was verified and the policy mode is shadow: the pull request is a draft.
+      - name: Open or update the pull request
+        id: publish
+        if: steps.verify.outputs.status == 'success'
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          RESULT: ${{ steps.verify.outputs.result_path }}
+          KIND: code-pr
+          ISSUE: ${{ needs.resolve.outputs.issue }}
+          TITLE: Migrate GitLab CI to GitHub Actions
+          DRAFT: ${{ steps.config.outputs.policy_mode == 'shadow' }}
+          PARENT_SHA: ${{ steps.rebuild.outputs.base_sha }}
+          SLUG: migrate-ci
+          TYPE: ci
+          REPO: ${{ needs.resolve.outputs.target }}
+          WORKSPACE: ${{ github.workspace }}/leg-target
+        with:
+          github-token: ${{ steps.token.outputs.token }}
+          script: |
+            await require(process.env.RUNNER_TEMP + '/engine/actions/publish/publish.js').main({ github, context, core });
+
+      # Receipt of this run (CONTRACTS.md section 14): the checks verified in this job, the versions that ran, the baseline and the
+      # mapping counts (read from the report the converter wrote here, not from the agent's claim).
+      - name: Write the receipt
+        id: leg
+        if: steps.publish.outcome == 'success'
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          RESULT_PATH: ${{ steps.verify.outputs.result_path }}
+          PR_NUMBER: ${{ steps.publish.outputs.pr_number }}
+          REPO: ${{ needs.resolve.outputs.target }}
+          BUNDLE: ${{ fromJSON(steps.config.outputs.config_json).bundles['migrate-ci'].use || 'core/migrate-ci@1' }}
+          RAN_NAME: ${{ steps.inspect.outputs.bundle_name }}
+          RAN_VERSION: ${{ steps.inspect.outputs.bundle_version }}
+          RAN_RUNTIME: ${{ steps.inspect.outputs.bundle_runtime }}
+          RAN_MODEL: ${{ steps.inspect.outputs.bundle_model }}
+          RAN_HASH: ${{ steps.inspect.outputs.bundle_hash }}
+          RAN_PROMPT_SHA256: ${{ steps.inspect.outputs.bundle_prompt_sha256 }}
+          RAN_ENGINE: ${{ steps.inspect.outputs.bundle_engine }}
+          PARENT_SHA: ${{ steps.rebuild.outputs.base_sha }}
+          REPORT_PATH: ${{ github.workspace }}/leg-target/migration-report.json
+          MANUAL_BASELINE: ${{ inputs.manual_baseline_minutes }}
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+        with:
+          github-token: ${{ steps.token.outputs.token }}
+          script: |
+            const fs = require('fs');
+            const result = JSON.parse(fs.readFileSync(process.env.RESULT_PATH, 'utf8'));
+            const name = (/^core\/([a-z0-9-]+)@/.exec(process.env.BUNDLE) || [])[1] || '';
+            const ran = { name: process.env.RAN_NAME, version: process.env.RAN_VERSION, runtime: process.env.RAN_RUNTIME, model: process.env.RAN_MODEL };
+            let head = '';
+            try {
+              const [owner, repo] = process.env.REPO.split('/');
+              head = (await github.rest.pulls.get({ owner, repo, pull_number: Number(process.env.PR_NUMBER) })).data.head.sha;
+            } catch (e) {
+              core.warning(`Could not read the head sha of the pull request: ${e.message}`);
+            }
+            let summary = null;
+            try { summary = JSON.parse(fs.readFileSync(process.env.REPORT_PATH, 'utf8')).summary; } catch (e) { core.warning(`Could not read the report: ${e.message}`); }
+            let config = {};
+            try { config = JSON.parse(process.env.CONFIG_JSON || '{}'); } catch (e) { /* none */ }
+            const fromConfig = (((config.bundles || {})['migrate-ci'] || {}).manual_baseline_minutes);
+            const minutes = process.env.MANUAL_BASELINE ? Number(process.env.MANUAL_BASELINE) : fromConfig;
+            const questions = Array.isArray(result.questions) ? result.questions.length : 0;
+            const metrics = result.metrics || {};
+            core.setOutput('receipt', JSON.stringify({
+              repo: process.env.REPO,
+              pr: Number(process.env.PR_NUMBER),
+              bundle: ran.name || name,
+              bundle_version: ran.version || '',
+              runtime: ran.runtime || '',
+              model: ran.model || '',
+              versions: {
+                engine: process.env.RAN_ENGINE || null,
+                bundle: { name: ran.name || name, version: ran.version || null, hash: process.env.RAN_HASH || null },
+                prompt_sha256: process.env.RAN_PROMPT_SHA256 || null,
+                model: ran.model || null,
+                adapter: ran.runtime || null,
+              },
+              cost_usd: metrics.cost_usd,
+              duration_s: metrics.duration_s,
+              input_tokens: metrics.input_tokens,
+              output_tokens: metrics.output_tokens,
+              cache_read_tokens: metrics.cache_read_tokens,
+              turns: metrics.turns,
+              checks: (Array.isArray(result.checks) ? result.checks : []).map((c) => ({ name: c.name, passed: c.passed === true })),
+              manual_baseline_minutes: Number.isFinite(minutes) ? minutes : undefined,
+              migration: summary ? { mapped: summary.mapped, approximated: summary.approximated, unmapped: summary.unmapped, open_questions: questions } : undefined,
+              parent_sha: process.env.PARENT_SHA,
+              head_sha: head,
+            }));
+
+      - name: Make room for the receipt file
+        if: steps.leg.outputs.receipt != ''
+        run: mkdir -p "$RUNNER_TEMP/receipt"
+
+      # The proof block of the pull request links to this receipt (receipts/<issue>/<run id>.json on factory-data).
+      - name: Record the receipt
+        id: record
+        if: steps.leg.outputs.receipt != ''
+        continue-on-error: true
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          EVENT: pr-opened
+          ISSUE: ${{ needs.resolve.outputs.issue }}
+          ACTOR: ${{ github.actor }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DETAIL: ${{ format('{0}#{1}', needs.resolve.outputs.target, steps.publish.outputs.pr_number) }}
+          RECEIPT: ${{ steps.leg.outputs.receipt }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+          RECEIPT_FILE: ${{ runner.temp }}/receipt/receipt.json   # the exact bytes written to factory-data
+        with:
+          github-token: ${{ steps.token.outputs.token }}
+          script: |
+            await require(process.env.RUNNER_TEMP + '/engine/actions/record-activity/record_activity.js').main({ github, context, core });
+
+      # Signs the receipt with the workflow's built-in token (no outside identity). The subject is the sha256 of the file; the file on
+      # factory-data has the same bytes. Check with: gh attestation verify <file> --repo <owner>/<repo>.
+      - name: Attest the receipt
+        if: steps.record.outcome == 'success'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: ${{ runner.temp }}/receipt/receipt.json
+
+      # The controls come from the receipt file itself, so the pull request line and the receipt always agree.
+      - name: Show the controls on the pull request
+        if: steps.record.outcome == 'success'
+        continue-on-error: true
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          RECEIPT_FILE: ${{ runner.temp }}/receipt/receipt.json
+          PR: ${{ steps.publish.outputs.pr_number }}
+          TARGET: ${{ needs.resolve.outputs.target }}
+        with:
+          github-token: ${{ steps.token.outputs.token }}
+          script: |
+            const fs = require('fs');
+            const proof = require(process.env.RUNNER_TEMP + '/engine/actions/publish/proof.js');
+            const receipt = JSON.parse(fs.readFileSync(process.env.RECEIPT_FILE, 'utf8'));
+            const line = proof.controlsLine(receipt.controls);
+            if (!line) return;
+            const [owner, repo] = process.env.TARGET.split('/');
+            await proof.appendToPr({ github, owner, repo, pull_number: Number(process.env.PR), key: 'controls', line });
+
+      # Every ending says what happened and what to do next (migrate_status.js). steps.config succeeds only after the permission check
+      # passed, so strangers cannot trigger a status write.
+      - name: Work out the final status
+        id: final
+        if: always() && steps.config.outcome == 'success'
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          STATE: ${{ steps.inspect.outputs.state }}
+          STOP_MESSAGE: ${{ steps.inspect.outputs.stop_message }}
+          STOP_STAGE: ${{ steps.inspect.outputs.stop_stage }}
+          STOP_LABELS: ${{ steps.inspect.outputs.stop_labels }}
+          STATUS: ${{ steps.verify.outputs.status || steps.inspect.outputs.status }}
+          RESULT_PATH: ${{ steps.verify.outputs.result_path || steps.inspect.outputs.result_path }}
+          PUBLISHED: ${{ steps.publish.outcome == 'success' }}
+          PR_NUMBER: ${{ steps.publish.outputs.pr_number }}
+          PR_URL: ${{ steps.publish.outputs.pr_url }}
+          PR_BRANCH: ${{ steps.publish.outputs.branch }}
+          TARGET: ${{ needs.resolve.outputs.target }}
+        with:
+          script: |
+            const fs = require('fs');
+            const { decide } = require(process.env.RUNNER_TEMP + '/engine/actions/publish/migrate_status.js');
+            let result = {};
+            try { result = JSON.parse(fs.readFileSync(process.env.RESULT_PATH, 'utf8')); } catch (e) { /* no result */ }
+            const out = decide({
+              state: process.env.STATE,
+              stop: { stage: process.env.STOP_STAGE, labels: process.env.STOP_LABELS, message: process.env.STOP_MESSAGE },
+              status: process.env.STATUS,
+              result,
+              published: process.env.PUBLISHED === 'true',
+              pr: { ref: `${process.env.TARGET}#${process.env.PR_NUMBER}`, url: process.env.PR_URL, branch: process.env.PR_BRANCH },
+            });
+            core.setOutput('stage', out.stage);
+            core.setOutput('labels', out.labels);
+            core.setOutput('message', out.message);
+            core.setOutput('meta', Object.keys(out.meta).length ? JSON.stringify(out.meta) : '');
+
+      - name: Set the final status
+        if: always() && steps.final.outcome == 'success'
+        uses: ./factory-dev/engine/actions/set-status
+        env:
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_USER: ${{ secrets.JIRA_USER }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+        with:
+          issue: ${{ needs.resolve.outputs.issue }}
+          stage: ${{ steps.final.outputs.stage }}
+          message: ${{ steps.final.outputs.message }}
+          labels: ${{ steps.final.outputs.labels }}
+          meta: ${{ steps.final.outputs.meta }}
+          github-token: ${{ steps.token.outputs.token }}
+
+      # Fails the run so a red run shows that the agent job left nothing usable.
+      - name: Fail a run without a usable result
+        if: steps.inspect.outputs.state == 'crashed' || steps.inspect.outputs.state == 'missing'
+        env:
+          PROBLEM: ${{ steps.inspect.outputs.problem }}
+        run: |
+          echo "The agent job left no usable result: $(printf '%s' "$PROBLEM" | tr -d '\r\n' | cut -c1-300)"
+          exit 1

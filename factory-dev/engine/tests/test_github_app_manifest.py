@@ -76,7 +76,7 @@ class GitHubAppManifestTest(unittest.TestCase):
             "security-events": {"engine-sensors.yml", "engine-scan.yml"},
             "vulnerability-alerts": {"engine-sensors.yml", "engine-scan.yml"},
             "pages": {"engine-setup.yml"},
-            "workflows": {"sync-engine.yml"},
+            "workflows": {"sync-engine.yml", "engine-migrate.yml"},  # engine-migrate: client-app token for workflow-file changes (round 4 T3)
             "variables": set(),  # the dashboard sets FACTORY_STOP with the signed-in user's token; no engine job asks
             "administration": set(),
         }

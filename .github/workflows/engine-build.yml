@@ -748,6 +748,8 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+      id-token: write        # sign the receipt attestation (this job runs no agent code)
+      attestations: write    # store the attestation
     strategy:
       fail-fast: false
       matrix:
@@ -900,6 +902,25 @@ jobs:
           script: |
             await require(process.env.RUNNER_TEMP + '/engine/actions/publish/publish.js').main({ github, context, core });
 
+      # Who approved the merged spec pull request (ISO 27001 A 8.25 on the receipt). Read with the same token as the rest of this job;
+      # no approving review found means an empty list and the control is not claimed (spec_approval.js).
+      - name: Find who approved the spec
+        id: spec
+        if: steps.inspect.outputs.state == 'done'
+        continue-on-error: true
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          META_JSON: ${{ needs.resolve.outputs.meta }}
+          SPEC_BRANCH: ${{ inputs.spec_branch }}
+        with:
+          github-token: ${{ steps.token.outputs.token }}
+          script: |
+            const { specApproval } = require(process.env.RUNNER_TEMP + '/engine/actions/record-activity/spec_approval.js');
+            let meta = {};
+            try { meta = JSON.parse(process.env.META_JSON || '{}'); } catch (e) { /* no metadata */ }
+            const approval = await specApproval({ github, repo: context.repo, meta, specBranch: process.env.SPEC_BRANCH });
+            core.setOutput('approval', approval ? JSON.stringify(approval) : '');
+
       # A finished leg leaves pr-<index>.json for the link job, which sets the final status.
       # A leg whose bundle did not finish says why in the status comment now.
       - name: Write the leg result
@@ -921,6 +942,10 @@ jobs:
           RAN_VERSION: ${{ steps.inspect.outputs.bundle_version }}
           RAN_RUNTIME: ${{ steps.inspect.outputs.bundle_runtime }}
           RAN_MODEL: ${{ steps.inspect.outputs.bundle_model }}
+          RAN_HASH: ${{ steps.inspect.outputs.bundle_hash }}
+          RAN_PROMPT_SHA256: ${{ steps.inspect.outputs.bundle_prompt_sha256 }}
+          RAN_ENGINE: ${{ steps.inspect.outputs.bundle_engine }}
+          SPEC_APPROVAL: ${{ steps.spec.outputs.approval }}
           PARENT_SHA: ${{ steps.inspect.outputs.parent_sha }}
           LEG_DIR: ${{ runner.temp }}/agent-leg
           ARTIFACT: factory-agent-${{ github.run_attempt }}-${{ matrix.target.index }}
@@ -957,6 +982,9 @@ jobs:
                 core.warning(`Could not read the head sha of the pull request: ${e.message}`);
               }
               const metrics = result.metrics || {};
+              // From the step above; null when it found no merged spec pull request (the control is then not claimed).
+              let specApproval = null;
+              try { specApproval = process.env.SPEC_APPROVAL ? JSON.parse(process.env.SPEC_APPROVAL) : null; } catch (e) { /* none */ }
               core.setOutput('receipt', JSON.stringify({
                 repo: process.env.REPO,
                 pr: Number(process.env.PR_NUMBER),
@@ -964,6 +992,14 @@ jobs:
                 bundle_version: ran.version || '',
                 runtime: ran.runtime || '',
                 model: ran.model || '',
+                versions: {
+                  engine: process.env.RAN_ENGINE || null,
+                  bundle: { name: ran.name || name, version: ran.version || null, hash: process.env.RAN_HASH || null },
+                  prompt_sha256: process.env.RAN_PROMPT_SHA256 || null,
+                  model: ran.model || null,
+                  adapter: ran.runtime || null,
+                },
+                spec_approval: specApproval,
                 cost_usd: metrics.cost_usd,
                 duration_s: metrics.duration_s,
                 input_tokens: metrics.input_tokens,
@@ -990,7 +1026,12 @@ jobs:
             core.setOutput('message', (process.env.MULTI === 'true' ? `${process.env.REPO}: ` : '') + message);
 
       # The proof block of the pull request links to this receipt (receipts/<issue>/<run id>.json on factory-data).
+      - name: Make room for the receipt file
+        if: steps.leg.outputs.receipt != ''
+        run: mkdir -p "$RUNNER_TEMP/receipt"
+
       - name: Record the receipt
+        id: record
         if: steps.leg.outputs.receipt != ''
         continue-on-error: true
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
@@ -1003,10 +1044,41 @@ jobs:
           RECEIPT: ${{ steps.leg.outputs.receipt }}
           RUN_ID: ${{ github.run_id }}
           REPO: ${{ github.repository }}
+          RECEIPT_FILE: ${{ runner.temp }}/receipt/receipt.json   # the exact bytes written to factory-data
         with:
           github-token: ${{ steps.token.outputs.token }}
           script: |
             await require(process.env.RUNNER_TEMP + '/engine/actions/record-activity/record_activity.js').main({ github, context, core });
+
+      # Signs the receipt with the workflow's built-in token (no outside identity). The subject is the sha256 of the file; the file on
+      # factory-data (receipts/<issue>/<run id>.json) has the same bytes. Check with: gh attestation verify <file> --repo <owner>/<repo>.
+      # Only this job holds id-token and attestations; it never runs agent code. A plan without attestations fails here and never the run.
+      - name: Attest the receipt
+        if: steps.record.outcome == 'success'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: ${{ runner.temp }}/receipt/receipt.json
+
+      # The controls come from the receipt file itself, so the pull request line and the receipt always agree (run link included).
+      - name: Show the controls on the pull request
+        if: steps.record.outcome == 'success'
+        continue-on-error: true
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          RECEIPT_FILE: ${{ runner.temp }}/receipt/receipt.json
+          PR: ${{ steps.publish.outputs.pr_number }}
+          TARGET: ${{ matrix.target.name }}
+        with:
+          github-token: ${{ steps.token.outputs.token }}
+          script: |
+            const fs = require('fs');
+            const proof = require(process.env.RUNNER_TEMP + '/engine/actions/publish/proof.js');
+            const receipt = JSON.parse(fs.readFileSync(process.env.RECEIPT_FILE, 'utf8'));
+            const line = proof.controlsLine(receipt.controls);
+            if (!line) return;
+            const [owner, repo] = process.env.TARGET.split('/');
+            await proof.appendToPr({ github, owner, repo, pull_number: Number(process.env.PR), key: 'controls', line });
 
       - name: Report a bundle that did not finish
         if: steps.leg.outputs.blocked == 'true'
