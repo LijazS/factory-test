@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pilot ROI calculator</title>
+<style>
+  :root { --bg:#fafaf7; --fg:#1d2024; --muted:#5b616b; --card:#ffffff; --line:#d9dbe0; --accent:#1f5fbf; --good:#17703a; --warn:#8a5a00; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14161a; --fg:#e8eaee; --muted:#9aa1ad; --card:#1d2026; --line:#323741; --accent:#7ab0ff; --good:#5fd08a; --warn:#e0b04a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  h2 { font-size: 1.1rem; margin: 28px 0 8px; }
+  p, li { color: var(--muted); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:10px 0; }
+  .grid { display:grid; gap:10px 14px; grid-template-columns: 1fr 1fr 1fr; align-items:end; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  label { display:block; font-size:.85rem; color:var(--muted); }
+  input { width:100%; font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); }
+  input:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  table { width:100%; border-collapse:collapse; font-size:.95rem; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  td.num, th.num { text-align:right; font-variant-numeric: tabular-nums; }
+  .big { font-size:1.6rem; font-weight:650; color:var(--fg); font-variant-numeric: tabular-nums; }
+  .out { display:grid; gap:10px; grid-template-columns: repeat(4, 1fr); }
+  @media (max-width: 640px) { .out { grid-template-columns: 1fr 1fr; } }
+  .out div span { display:block; font-size:.8rem; color:var(--muted); }
+  code { font:.9em ui-monospace, Menlo, Consolas, monospace; color:var(--fg); background:var(--bg); padding:1px 4px; border-radius:4px; }
+  .note { color:var(--warn); }
+  .tablewrap { overflow-x:auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pilot ROI calculator</h1>
+  <p>Plan an engagement before it starts. This page uses the same formulas as the weekly report's business view (<code>software-factory/docs/ROI.md</code>), applied to numbers you enter. <strong>Every input is an estimate or a client-supplied value. The page measures nothing.</strong> The pilot's own report replaces these estimates with receipts.</p>
+
+  <h2>1. Work planned and the client's manual baseline</h2>
+  <div class="card">
+    <div class="grid">
+      <div><label for="n_ci">CI pipelines to migrate (count)</label><input id="n_ci" type="number" min="0" step="1" value="10"></div>
+      <div><label for="b_ci">Baseline minutes per pipeline, by hand</label><input id="b_ci" type="number" min="0" step="1" value="960"></div>
+      <div></div>
+      <div><label for="n_cve">CVE fixes (count)</label><input id="n_cve" type="number" min="0" step="1" value="20"></div>
+      <div><label for="b_cve">Baseline minutes per CVE fix, by hand</label><input id="b_cve" type="number" min="0" step="1" value="90"></div>
+      <div></div>
+      <div><label for="n_oth">Other work items (count)</label><input id="n_oth" type="number" min="0" step="1" value="5"></div>
+      <div><label for="b_oth">Baseline minutes per other item, by hand</label><input id="b_oth" type="number" min="0" step="1" value="240"></div>
+      <div></div>
+    </div>
+    <p>Get baselines from the team that does the work and write down where each number came from. The defaults shown are placeholders for a worked example, not recommendations.</p>
+  </div>
+
+  <h2>2. Acceptance, models and rates</h2>
+  <div class="card">
+    <div class="grid">
+      <div><label for="share">Expected acceptance share (0 to 1): changes merged / changes attempted</label><input id="share" type="number" min="0" max="1" step="0.01" value="0.8"></div>
+      <div><label for="tin">Estimated input tokens per change</label><input id="tin" type="number" min="0" step="1000" value="1000000"></div>
+      <div><label for="tout">Estimated output tokens per change</label><input id="tout" type="number" min="0" step="1000" value="100000"></div>
+      <div><label for="pin">Model price: input, per million tokens</label><input id="pin" type="number" min="0" step="0.01" value="3"></div>
+      <div><label for="pout">Model price: output, per million tokens</label><input id="pout" type="number" min="0" step="0.01" value="15"></div>
+      <div><label for="rate">Engineer hourly cost</label><input id="rate" type="number" min="0" step="1" value="100"></div>
+    </div>
+    <p>Tokens per change and the acceptance share are estimates the client supplies (a pilot replaces them with measured values). Prices come from the client's model provider. Use one currency throughout.</p>
+  </div>
+
+  <h2>Result</h2>
+  <div class="card">
+    <div class="out" aria-live="polite">
+      <div><span>Changes merged</span><div class="big" id="o_merged">-</div></div>
+      <div><span>Hours saved</span><div class="big" id="o_hours">-</div></div>
+      <div><span>Model cost (all attempts)</span><div class="big" id="o_cost">-</div></div>
+      <div><span>Net (value of hours minus cost)</span><div class="big" id="o_net">-</div></div>
+    </div>
+    <p id="o_cpc"></p>
+    <p class="note" id="o_warn"></p>
+  </div>
+
+  <h2>Per kind</h2>
+  <div class="card tablewrap">
+    <table>
+      <thead><tr><th>Kind</th><th class="num">Attempted</th><th class="num">Merged</th><th class="num">Hours saved</th><th class="num">Model cost</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+  <h2>Formulas used</h2>
+  <div class="card">
+    <ol>
+      <li><code>merged(kind) = attempted(kind) x acceptance share</code></li>
+      <li><code>hours saved = sum over kinds of merged(kind) x baseline minutes(kind) / 60</code></li>
+      <li><code>cost per change = input tokens / 1,000,000 x input price + output tokens / 1,000,000 x output price</code></li>
+      <li><code>model cost = attempted changes x cost per change</code> (as in ROI.md, runs that do not end in a merge are paid for, so all attempts count)</li>
+      <li><code>cost per merged change = model cost / merged changes</code></li>
+      <li><code>net = hours saved x engineer hourly cost - model cost</code></li>
+    </ol>
+    <p><strong>What this leaves out, as ROI.md does:</strong> human review time is not subtracted; the factory does not measure it. Hours saved is baseline x count, a claim about avoided effort, not time measured. Cache-read tokens are not priced. Delivery fees, runner minutes and setup effort are not included. The result is not a forecast of savings.</p>
+  </div>
+</main>
+
+<script id="roi">
+// Pure calculation. Same formulas as software-factory/docs/ROI.md. No DOM access, so it can be tested in Node.
+function roi(i) {
+  var kinds = [
+    { key: 'migrate-ci', label: 'CI migration', n: i.pipelines, base: i.baselineCi },
+    { key: 'sec-fix', label: 'CVE fix', n: i.cves, base: i.baselineCve },
+    { key: 'other', label: 'Other work item', n: i.other, base: i.baselineOther }
+  ];
+  var perChange = i.tokensIn / 1e6 * i.priceIn + i.tokensOut / 1e6 * i.priceOut;
+  var rows = kinds.map(function (k) {
+    var merged = k.n * i.share;
+    return { key: k.key, label: k.label, attempted: k.n, merged: merged,
+             hours: merged * k.base / 60, cost: k.n * perChange };
+  });
+  var sum = function (f) { return rows.reduce(function (a, r) { return a + r[f]; }, 0); };
+  var merged = sum('merged'), hours = sum('hours'), cost = sum('cost');
+  return {
+    rows: rows,
+    costPerChange: perChange,
+    attempted: sum('attempted'),
+    merged: merged,
+    hours: hours,
+    cost: cost,
+    costPerMerged: merged > 0 ? cost / merged : null,
+    value: hours * i.rate,
+    net: hours * i.rate - cost
+  };
+}
+</script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var num = function (id) { var v = parseFloat($(id).value); return isFinite(v) && v >= 0 ? v : 0; };
+  var f = function (x, d) { return x.toLocaleString(undefined, { maximumFractionDigits: d === undefined ? 1 : d, minimumFractionDigits: 0 }); };
+  function run() {
+    var share = Math.min(1, num('share'));
+    var r = roi({
+      pipelines: num('n_ci'), baselineCi: num('b_ci'),
+      cves: num('n_cve'), baselineCve: num('b_cve'),
+      other: num('n_oth'), baselineOther: num('b_oth'),
+      share: share, tokensIn: num('tin'), tokensOut: num('tout'),
+      priceIn: num('pin'), priceOut: num('pout'), rate: num('rate')
+    });
+    $('o_merged').textContent = f(r.merged);
+    $('o_hours').textContent = f(r.hours);
+    $('o_cost').textContent = f(r.cost, 2);
+    $('o_net').textContent = f(r.net, 2);
+    $('o_cpc').textContent = 'Cost per attempted change: ' + f(r.costPerChange, 2) + '. Cost per merged change: ' +
+      (r.costPerMerged === null ? 'n/a (no merged changes)' : f(r.costPerMerged, 2)) +
+      '. Value of hours saved at the hourly cost: ' + f(r.value, 2) + '.';
+    $('o_warn').textContent = r.merged === 0 ? 'No merged changes, so no hours are saved. Check the counts and the acceptance share.' : '';
+    $('rows').innerHTML = '';
+    r.rows.forEach(function (x) {
+      var tr = document.createElement('tr');
+      [x.label, f(x.attempted, 0), f(x.merged), f(x.hours), f(x.cost, 2)].forEach(function (t, k) {
+        var td = document.createElement('td'); td.textContent = t; if (k) td.className = 'num'; tr.appendChild(td);
+      });
+      $('rows').appendChild(tr);
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('input'), function (el) { el.addEventListener('input', run); });
+  run();
+})();
+</script>
+</body>
+</html>

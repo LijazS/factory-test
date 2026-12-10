@@ -19,6 +19,7 @@ The GitHub-native design of the factory. Start at `software-factory/README.md` f
 | `docs/RELEASE.md` | CI/CD, versioning, release and upgrade SOPs |
 | `docs/PLAN.md` | Phased build plan (Phase 0 to 7, plus 4b Sensors), metrics, risks |
 | `docs/CLIENT-SETUP.md` | Client onboarding steps |
+| `pilot/` | Pilot kit: SECURITY-REVIEW, THREAT-MODEL, roi-calculator.html, PITCH, PILOT-PLAN, `tools/permissions_table.py` |
 | `examples/` | `factory.yml`, workflows, `bundle.yml`, issue template, GitHub App manifest, sign-in helper, pen-test authorization |
 | `diagrams/` | Standalone SVGs of the doc diagrams (`arch-*`, `dash-*`, `flow-*`, `plan-*`) |
 

@@ -118,6 +118,7 @@ Bundles are swappable. A client can pin versions, replace one with their own, or
 | [docs/RELEASE.md](docs/RELEASE.md) | CI/CD per part, versioning, and SOPs for release, client upgrade, hotfix/rollback and permission changes |
 | [docs/SELF-RUNNING.md](docs/SELF-RUNNING.md) | December 2026 update: sensors create work orders, proof gate, closest competing products |
 | [docs/CLIENT-SETUP.md](docs/CLIENT-SETUP.md) | Step-by-step onboarding for a client |
+| [pilot/](pilot/README.md) | Pilot kit: security review pack, threat model, ROI calculator, UST pitch outline, pilot plan |
 | [examples/](examples/) | Example `factory.yml`, workflows, bundle manifest, issue template, GitHub App manifest, sign-in helper, pen-test authorization |
 | [diagrams/](diagrams/) | Every diagram from the docs as a standalone SVG, for slides and sharing |
 
