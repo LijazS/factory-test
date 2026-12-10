@@ -244,7 +244,7 @@ jobs:
           node-version: '22'
 
       - name: Install Claude Code CLI
-        run: npm install -g @anthropic-ai/claude-code
+        run: npm install -g @anthropic-ai/claude-code@2.1.337
 
       - name: Run qa bundle
         id: bundle
@@ -258,7 +258,7 @@ jobs:
           ENGINE_PATH: ${{ runner.temp }}/engine   # the staged, trusted engine copy, never the workspace
           OVERRIDES_PATH: ${{ runner.temp }}/overrides   # staged from the default branch, never the workspace
         run: |
-          pip install --quiet pyyaml jsonschema
+          pip install --quiet pyyaml==6.0.4 jsonschema==4.26.0
           python3 "$RUNNER_TEMP/engine/actions/bundle-runner/runner.py"
 
       # Only result.json and the starter tests (OUTPUT_DIR/holdout) go to the publish job.
@@ -339,7 +339,7 @@ jobs:
         env:
           ISSUE: ${{ inputs.issue_number }}
         run: |
-          pip install --quiet pyyaml jsonschema
+          pip install --quiet pyyaml==6.0.4 jsonschema==4.26.0
           python3 "$RUNNER_TEMP/engine/actions/agent-artifact/agent_artifact.py" verify --kind qa \
             --artifact "$RUNNER_TEMP/agent-in" --out "$RUNNER_TEMP/trusted" \
             --bundle core/qa@1 --overrides "$RUNNER_TEMP/overrides" \

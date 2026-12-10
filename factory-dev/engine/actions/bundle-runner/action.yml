@@ -43,7 +43,7 @@ runs:
   steps:
     - name: Install Python dependencies
       shell: bash
-      run: pip install --quiet pyyaml jsonschema
+      run: pip install --quiet pyyaml==6.0.4 jsonschema==4.26.0
 
     - name: Run bundle
       id: run

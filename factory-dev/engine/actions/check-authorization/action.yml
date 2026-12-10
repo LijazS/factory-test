@@ -34,7 +34,7 @@ runs:
   steps:
     - name: Install PyYAML
       shell: bash
-      run: pip install --quiet pyyaml
+      run: pip install --quiet pyyaml==6.0.4
 
     - name: Check
       id: check

@@ -34,7 +34,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install Python deps
-        run: pip install pyyaml jsonschema
+        run: pip install pyyaml==6.0.4 jsonschema==4.26.0
       - name: Python unit tests
         run: python -m unittest discover -s factory-dev/engine/tests -v
       - name: Node tests

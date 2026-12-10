@@ -96,7 +96,7 @@ jobs:
           cat "$RUNNER_TEMP/site/config.json"
 
       - name: Install PyYAML
-        run: pip install --quiet pyyaml
+        run: pip install --quiet pyyaml==6.0.4
 
       # Read-only: the built-in token with the read permissions above, plus the factory-data branch. Writes one file into the site.
       # A failure here fails the deploy, so the last good snapshot stays up (the dashboard shows its age).

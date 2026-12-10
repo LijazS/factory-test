@@ -226,7 +226,7 @@ jobs:
 
       - name: Install Claude Code CLI
         if: needs.plan.outputs.runtime == 'claude-code'
-        run: npm install -g @anthropic-ai/claude-code
+        run: npm install -g @anthropic-ai/claude-code@2.1.337
 
       - name: Run investigate bundle
         id: bundle
@@ -242,7 +242,7 @@ jobs:
           ENGINE_PATH: ${{ runner.temp }}/engine   # the staged, trusted engine copy, never the workspace
           OVERRIDES_PATH: ${{ runner.temp }}/overrides   # staged from the default branch, never the workspace
         run: |
-          pip install --quiet pyyaml jsonschema
+          pip install --quiet pyyaml==6.0.4 jsonschema==4.26.0
           python3 "$RUNNER_TEMP/engine/actions/bundle-runner/runner.py"
 
       # Only result.json goes to the publish job.
@@ -329,7 +329,7 @@ jobs:
         env:
           BUNDLE: ${{ needs.plan.outputs.bundle }}
         run: |
-          pip install --quiet pyyaml jsonschema
+          pip install --quiet pyyaml==6.0.4 jsonschema==4.26.0
           python3 "$RUNNER_TEMP/engine/actions/agent-artifact/agent_artifact.py" verify --kind investigate \
             --artifact "$RUNNER_TEMP/agent-in" --out "$RUNNER_TEMP/trusted" \
             --bundle "$BUNDLE" --overrides "$RUNNER_TEMP/overrides" \

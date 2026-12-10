@@ -107,7 +107,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install PyYAML
-        run: pip install --quiet pyyaml
+        run: pip install --quiet pyyaml==6.0.4
 
       - name: Build the evidence
         env:

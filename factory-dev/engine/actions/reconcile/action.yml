@@ -36,7 +36,7 @@ runs:
       env:
         CONFIG_PATH: ${{ inputs.config }}
       run: |
-        pip install --quiet pyyaml jsonschema
+        pip install --quiet pyyaml==6.0.4 jsonschema==4.26.0
         python3 - <<'PY'
         import json, os, sys
         sys.path.insert(0, os.path.join(os.environ["GITHUB_ACTION_PATH"], "..", "load-config"))

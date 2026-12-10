@@ -48,7 +48,7 @@ jobs:
       # The runner's own Node is enough for the tests.
 
       - name: Install Python deps
-        run: pip install pyyaml jsonschema
+        run: pip install pyyaml==6.0.4 jsonschema==4.26.0
 
       - name: Run all checks
         run: bash factory-dev/scripts/check.sh

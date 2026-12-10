@@ -331,7 +331,7 @@ jobs:
           rm -rf "$RUNNER_TEMP/target-tar"
 
       - name: Install runner dependencies
-        run: pip install --quiet pyyaml jsonschema
+        run: pip install --quiet pyyaml==6.0.4 jsonschema==4.26.0
 
       # Runs the deterministic converter on the target checkout, commits its output locally (the agent's starting point) and writes the
       # bundle input. A target without .gitlab-ci.yml, or with different files where the output goes, is a clean stop with the reason.
@@ -356,7 +356,7 @@ jobs:
 
       - name: Install Claude Code CLI
         if: steps.prepare.outputs.proceed == 'true'
-        run: npm install -g @anthropic-ai/claude-code
+        run: npm install -g @anthropic-ai/claude-code@2.1.337
 
       - name: Run migrate bundle
         id: bundle
@@ -523,7 +523,7 @@ jobs:
           INDEX: '0'
           WORKING_STAGE: building
         run: |
-          pip install --quiet pyyaml jsonschema
+          pip install --quiet pyyaml==6.0.4 jsonschema==4.26.0
           python3 "$RUNNER_TEMP/engine/actions/bundle-runner/verify_leg.py" inspect
 
       # A clean copy of the target repo: the tip of its default branch.

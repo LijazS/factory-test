@@ -661,13 +661,13 @@ jobs:
 
       - name: Install Claude Code CLI
         if: steps.prepare.outputs.proceed == 'true'
-        run: npm install -g @anthropic-ai/claude-code
+        run: npm install -g @anthropic-ai/claude-code@2.1.337
 
       # The agent runs any Bash, so the network is locked to the model, GitHub, the repo stack's registries and
       # network.allow_extra. Drops are logged and listed in the run summary; they never fail the run.
       - name: Install runner dependencies
         if: steps.prepare.outputs.proceed == 'true'
-        run: pip install --quiet pyyaml jsonschema
+        run: pip install --quiet pyyaml==6.0.4 jsonschema==4.26.0
 
       - name: Lock egress
         id: lock
@@ -856,7 +856,7 @@ jobs:
           INDEX: ${{ matrix.target.index }}
           WORKING_STAGE: building
         run: |
-          pip install --quiet pyyaml jsonschema
+          pip install --quiet pyyaml==6.0.4 jsonschema==4.26.0
           python3 "$RUNNER_TEMP/engine/actions/bundle-runner/verify_leg.py" inspect
 
       # A clean copy of the repo: the tip of the default branch (the pull request branch for a revise).
