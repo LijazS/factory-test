@@ -6,17 +6,15 @@ version: 1
 engine:
   ref: v1.4.0                     # pin exact engine version (or "v1" to follow minor updates)
 
-github_app:
-  app_id_secret: FACTORY_APP_ID
-  private_key_secret: FACTORY_APP_PRIVATE_KEY
-  client_id: Iv23liEXAMPLE000000        # public; used by the dashboard's "Sign in with Acme Factory"
+# Who the workflows write as (ADR-040): by default the workflow's built-in token, so nothing is needed here.
+# The github_app block is read only in client-app mode (your own GitHub App, repository variable FACTORY_IDENTITY=client-app).
+# github_app:
+#   app_id_secret: FACTORY_APP_ID
+#   private_key_secret: FACTORY_APP_PRIVATE_KEY
 
 dashboard:
   url: https://acme.github.io/acme-factory
-  sign_in_helper:
-    provider: aws-lambda              # aws-lambda | cloudflare-worker
-    url: https://abc123.lambda-url.us-east-1.on.aws   # written by factory-auth-helper
-  stay_signed_in: allowed             # allowed | disabled (refresh token in browser)
+  # show_finding_titles: false          # true publishes finding titles on the Pages site (default: counts only)
 
 apps:
   # A microservice app: one app, several repos

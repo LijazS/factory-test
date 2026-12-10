@@ -7,7 +7,6 @@
   "required": [
     "version",
     "engine",
-    "github_app",
     "apps"
   ],
   "additionalProperties": false,
@@ -29,6 +28,7 @@
       }
     },
     "github_app": {
+      "description": "Optional (ADR-040). Read only in client-app mode: the secrets that hold your own GitHub App.",
       "type": "object",
       "required": [
         "app_id_secret",
@@ -41,9 +41,6 @@
         },
         "private_key_secret": {
           "$ref": "#/$defs/secretName"
-        },
-        "client_id": {
-          "type": "string"
         }
       }
     },

@@ -11,7 +11,7 @@ manifest.json        App manifest: name, permissions, events. Workflow permissio
 permissions.md       Every permission and event, which lane needs it, and why
 ```
 
-The dashboard sign-in helper (`auth-helper/`) and the dashboard's sign-in code were removed with ADR-041 and are in `archive/` at the repo root, for reference only.
+The old sign-in helper was removed with ADR-041 and is kept in `archive/` at the repo root, for reference only.
 
 ## Rules
 
