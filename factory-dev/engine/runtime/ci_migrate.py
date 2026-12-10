@@ -111,6 +111,12 @@ def cmd_prepare(env):
         emit(env, {"proceed": "false", "stop_stage": "building", "stop_labels": "stage:needs-human",
                    "stop_message": f"The migration could not start: {exc}"})
         return 0
+    raw_templates = (env.get("TEMPLATES") or "").strip()
+    if raw_templates:   # the agent-side checks rebuild the converter output and need the same templates
+        bundles = config.setdefault("bundles", {}) if isinstance(config.get("bundles", {}), dict) else {}
+        bundles.setdefault("migrate-ci", {})
+        if isinstance(bundles["migrate-ci"], dict):
+            bundles["migrate-ci"]["templates"] = raw_templates
     input_obj = {
         "work_item": {"number": int(env.get("ISSUE") or 0), "title": TITLE, "body": "", "labels": [], "author": ""},
         "config": config,
@@ -135,13 +141,14 @@ def cmd_rebuild(env):
     return 0
 
 
-def run_checks(ws, result_path, baseline):
+def run_checks(ws, result_path, baseline, templates=None):
     """Run every check on the workspace. Returns (checks for the result, failure lines)."""
     probe = result_path.with_name("verify-input.json")
     probe.write_text(json.dumps({"manual_baseline_minutes": baseline}), encoding="utf-8")
     checks, failed = [], []
     for name, fn in verify.CHECKS.items():
         kwargs = {"require_resolutions": True} if name == "report_complete" else {}
+        kwargs["templates"] = templates
         if name == "result_summary":
             kwargs = {"result_path": str(result_path), "input_path": str(probe)}
         try:
@@ -164,7 +171,13 @@ def cmd_verify(env):
     if env.get("REBUILD_OK") != "true":
         result = runner.needs_human(result, env.get("REBUILD_PROBLEM") or "the converter could not be run again on the target repo")
     elif env.get("APPLY_STATUS") == "success":
-        checks, failed = run_checks(ws, result_path, baseline_of(env, load_config(env)))
+        config = load_config(env)
+        try:
+            templates = templates_of(env, config, ws)
+        except MigrationError as exc:
+            templates = None
+            print(f"templates: {exc}")
+        checks, failed = run_checks(ws, result_path, baseline_of(env, config), templates=templates)
         result["checks"] = checks
         if failed:
             result = runner.needs_human(result, "; ".join(failed))

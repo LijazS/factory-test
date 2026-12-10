@@ -1,5 +1,5 @@
 // Pure logic for the dashboard: board grouping, routes, filters, request forms and report tiles.
-// It works on the snapshot (data/snapshot.json, CONTRACTS.md section 39); nothing here touches the DOM or the network,
+// It works on the snapshot (data/snapshot.json, CONTRACTS.md section 42); nothing here touches the DOM or the network,
 // so everything is tested with node --test.
 
 // Stages that wait for a person (gates 1 to 3, see labels.json).

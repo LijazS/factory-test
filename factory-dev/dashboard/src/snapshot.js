@@ -1,5 +1,5 @@
 // The dashboard's only data source: data/snapshot.json, published next to the page by engine-pages (ADR-041,
-// CONTRACTS.md section 39). Same origin, no token, no GitHub API call. Pure helpers here; the fetch is in app.js.
+// CONTRACTS.md section 42). Same origin, no token, no GitHub API call. Pure helpers here; the fetch is in app.js.
 
 export const SNAPSHOT_URL = 'data/snapshot.json';
 export const DEFAULT_MINUTES = 15;

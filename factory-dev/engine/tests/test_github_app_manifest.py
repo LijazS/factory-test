@@ -30,8 +30,12 @@ class GitHubAppManifestTest(unittest.TestCase):
         return found
 
     def test_manifest_is_private_and_has_the_basics(self):
-        for key in ("name", "url", "description", "redirect_url", "callback_urls", "default_permissions", "default_events"):
+        for key in ("name", "url", "description", "default_permissions", "default_events"):
             self.assertIn(key, self.manifest)
+        # the dashboard sign-in and the setup wizard are gone: nothing in the manifest exists only for them
+        for gone in ("redirect_url", "callback_urls", "request_oauth_on_install"):
+            self.assertNotIn(gone, self.manifest)
+        self.assertNotIn("sign in", self.manifest["description"].lower())
         self.assertIs(self.manifest["public"], False)
 
     def test_minimum_permissions(self):
@@ -67,6 +71,12 @@ class GitHubAppManifestTest(unittest.TestCase):
     def test_documented_names_are_in_the_manifest(self):
         self.assertEqual(set(self.rows("Repository permissions")), set(self.manifest["default_permissions"]))
         self.assertEqual(set(self.rows("Events")), set(self.manifest["default_events"]))
+
+    def test_the_example_manifest_is_the_same_as_the_real_one(self):
+        example = json.loads((APP.parents[1] / "software-factory" / "examples" / "github-app-manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(example, self.manifest)
+        for forbidden in ("administration", "secrets", "members", "statuses", "deployments", "environments"):
+            self.assertNotIn(forbidden, example["default_permissions"])
 
     def test_each_adr_038_permission_is_requested_only_by_its_job(self):
         """permission-<name> on create-github-app-token appears only in the workflow that needs it (ADR-038)."""

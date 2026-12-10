@@ -64,8 +64,118 @@ def load_resolutions(workspace):
     return data.get("resolutions") if isinstance(data, dict) else data
 
 
+WORKFLOW_DIR = ".github/workflows/"
+
+
+def changed_paths(workspace):
+    """Paths changed against HEAD (untracked included, renames count both names), or None when the workspace is not a git checkout.
+    In CI mode HEAD is the converter commit, so this is exactly what the agent changed."""
+    ws = Path(workspace)
+    if not (ws / ".git").exists():
+        return None
+    proc = subprocess.run(["git", "-C", str(ws), "status", "--porcelain", "-z", "-uall"], capture_output=True, text=True)
+    if proc.returncode != 0:
+        return None
+    fields, paths, i = proc.stdout.split("\0"), [], 0
+    while i < len(fields):
+        entry = fields[i]
+        i += 1
+        if len(entry) < 4:
+            continue
+        paths.append(entry[3:])
+        if entry[0] in "RC" and i < len(fields):
+            paths.append(fields[i])
+            i += 1
+    return sorted(set(paths))
+
+
 def workflow_files(workspace, report):
-    return [(rel, (Path(workspace) / rel)) for rel in report.get("generated", [])]
+    """The generated workflow files plus every other workflow file the diff touches (an extra file the agent adds is checked too)."""
+    rels = list(report.get("generated", []))
+    for rel in changed_paths(workspace) or []:
+        if rel.startswith(WORKFLOW_DIR) and rel.endswith((".yml", ".yaml")) and rel not in rels and (Path(workspace) / rel).is_file():
+            rels.append(rel)
+    return [(rel, (Path(workspace) / rel)) for rel in rels]
+
+
+def converter_baseline(workspace, report, templates=None):
+    """What the converter itself emits for this repo: {path: text}. The checks trust only what is identical to this."""
+    from .convert import convert
+    gen = report.get("generated") or []
+    if not gen:
+        raise MigrationError("the report lists no generated workflow")
+    out_dir, _, name = gen[0].rpartition("/")
+    conv = convert(workspace, templates=templates, out_dir=out_dir or ".", workflow_name=name,
+                   manual_baseline_minutes=report.get("manual_baseline_minutes"))
+    return dict(conv.files)
+
+
+def templates_from_input(workspace, input_path=None):
+    """The golden-templates file named in the bundle input's config (or TEMPLATES in the environment), as an absolute path or None."""
+    raw = (os.environ.get("TEMPLATES") or "").strip()
+    if not raw and input_path and Path(input_path).is_file():
+        try:
+            cfg = (json.loads(Path(input_path).read_text(encoding="utf-8")).get("config") or {}).get("bundles") or {}
+            raw = str((cfg.get("migrate-ci") or {}).get("templates") or "").strip()
+        except (ValueError, AttributeError):
+            raw = ""
+    if not raw:
+        return None
+    path = (Path(workspace) / raw).resolve()
+    if raw.startswith("/") or Path(workspace).resolve() not in path.parents or not path.is_file():
+        raise MigrationError(f"templates must be a file inside the target repo, got '{raw[:80]}'")
+    return str(path)
+
+
+def _baseline(workspace, report, templates, input_path):
+    return converter_baseline(workspace, report, templates if templates is not None else templates_from_input(workspace, input_path))
+
+
+def _perm_writes(perms):
+    if perms == "write-all":
+        return ["write-all"]
+    return sorted(k for k, v in perms.items() if v == "write") if isinstance(perms, dict) else []
+
+
+RUN_INJECTION = re.compile(r"\$\{\{[^}]*\b(?:github\.event\.|github\.head_ref)")
+
+
+def workflow_hazards(text):
+    """Things a publish must not add: write permissions, pull_request_target, `secrets: inherit`, event data inside `run:`."""
+    data = parse_workflow(text)
+    out = set()
+    triggers = data.get("on")
+    names = triggers if isinstance(triggers, (list, dict)) else [triggers]
+    if "pull_request_target" in [str(n) for n in names]:
+        out.add("trigger: pull_request_target")
+    for w in _perm_writes(data.get("permissions")):
+        out.add(f"write permission at the top level: {w}")
+    for jid, job in (data.get("jobs") or {}).items():
+        if not isinstance(job, dict):
+            continue
+        for w in _perm_writes(job.get("permissions")):
+            out.add(f"write permission in job '{jid}': {w}")
+        if job.get("secrets") == "inherit":
+            out.add(f"job '{jid}' uses `secrets: inherit`")
+        for step in job.get("steps") or []:
+            run = step.get("run") if isinstance(step, dict) else None
+            if isinstance(run, str) and RUN_INJECTION.search(run):
+                out.add(f"job '{jid}': a run script reads github.event.* / github.head_ref directly: {run.strip()[:80]}")
+    return out
+
+
+def new_hazards(workspace, report, prefixes, templates=None, input_path=None):
+    """Hazards in the workflow files now that the converter did not emit itself. Returns [(file, message)]."""
+    base = _baseline(workspace, report, templates, input_path)
+    allowed = set()
+    for text in base.values():
+        allowed |= workflow_hazards(text)
+    found = []
+    for rel, path in workflow_files(workspace, report):
+        for h in sorted(workflow_hazards(path.read_text(encoding="utf-8")) - allowed):
+            if h.startswith(prefixes):
+                found.append((rel, h))
+    return found
 
 
 # ---- checks ---------------------------------------------------------------------------------
@@ -186,9 +296,15 @@ def check_env_no_shell_refs(workspace, **_):
     return ok, lines, "no generated env value holds an unexpanded $NAME"
 
 
-def check_permissions_present(workspace, **_):
+def check_permissions_present(workspace, templates=None, input_path=None, **_):
     report = load_report(workspace)
     lines, ok = [], True
+    try:
+        for rel, h in new_hazards(workspace, report, ("write permission",), templates, input_path):
+            ok = False
+            lines.append(f"{rel}: {h} (the converter did not emit it)")
+    except (MigrationError, OSError, ValueError, yaml.YAMLError) as exc:
+        return False, [f"cannot compare with the converter output: {exc}"], "FAILED"
     for rel, path in workflow_files(workspace, report):
         data = parse_workflow(path.read_text(encoding="utf-8"))
         perms = data.get("permissions")
@@ -202,12 +318,43 @@ def check_permissions_present(workspace, **_):
             lines.append(f"{rel}: top-level permissions grant write: {', '.join(wide)}")
         else:
             lines.append(f"{rel}: top-level permissions {perms}")
-    return ok, lines, "every workflow sets top-level `permissions` (read-only)"
+    return ok, lines, "every workflow sets top-level `permissions` (read-only) and adds no write permission the converter did not emit"
 
 
-def check_actions_pinned(workspace, **_):
+def check_workflow_safety(workspace, templates=None, input_path=None, **_):
+    """No pull_request_target, no `secrets: inherit`, no github.event.* / github.head_ref inside `run:` unless the converter emitted it."""
+    report = load_report(workspace)
+    try:
+        found = new_hazards(workspace, report, ("trigger", "job '"), templates, input_path)
+    except (MigrationError, OSError, ValueError, yaml.YAMLError) as exc:
+        return False, [f"cannot compare with the converter output: {exc}"], "FAILED"
+    found = [(r, h) for r, h in found if "write permission" not in h]
+    if found:
+        return False, [f"{r}: {h}" for r, h in found], "workflow hazards the converter did not emit"
+    return True, ["no pull_request_target, `secrets: inherit` or event data in run scripts beyond the converter's own"], \
+        "no pull_request_target, `secrets: inherit` or github.event data in run scripts"
+
+
+def check_changed_paths(workspace, **_):
+    """The patch may touch only the generated workflow files, MIGRATION.md and migration-resolutions.json (plus the report the converter wrote)."""
+    report = load_report(workspace)
+    changed = changed_paths(workspace)
+    if changed is None:
+        return True, ["not a git checkout: changed paths not inspected"], "changed paths not inspected (no git checkout)"
+    allowed = set(report.get("generated") or []) | {MARKDOWN, RESOLUTIONS, REPORT}
+    stray = [p for p in changed if p not in allowed]
+    if stray:
+        return False, ["the change touches path(s) outside the allow-list: " + ", ".join(stray[:10])], "paths outside the allow-list changed"
+    return True, [f"{len(changed)} changed path(s), all in the allow-list"], f"only allow-listed paths changed ({len(changed)})"
+
+
+def check_actions_pinned(workspace, templates=None, input_path=None, **_):
     report = load_report(workspace)
     lines, ok, flagged = [], True, 0
+    try:
+        emitted = {ln.strip() for text in _baseline(workspace, report, templates, input_path).values() for ln in text.splitlines()}
+    except (MigrationError, OSError, ValueError, yaml.YAMLError) as exc:
+        return False, [f"cannot compare with the converter output: {exc}"], "FAILED"
     for rel, path in workflow_files(workspace, report):
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             m = re.search(r"\buses:\s*['\"]?([^\s'\"#]+)", line)
@@ -215,7 +362,7 @@ def check_actions_pinned(workspace, **_):
                 continue
             if SHA_RE.search(m.group(1)):
                 continue
-            if "# pin:" in line:
+            if "# pin:" in line and line.strip() in emitted:   # the flag is trusted only on a line the converter wrote
                 flagged += 1
                 continue
             ok = False
@@ -238,30 +385,49 @@ def check_actionlint(workspace, **_):
     return False, ["actionlint findings:"] + out[-30:], "actionlint reported findings"
 
 
-def check_mapped_unchanged(workspace, **_):
-    """Jobs the converter mapped without questions must not be rewritten (the agent may only touch open jobs)."""
+def check_mapped_unchanged(workspace, templates=None, input_path=None, **_):
+    """Jobs the converter mapped without questions must not be rewritten (the agent may only touch open jobs). Every generated file is read."""
     report = load_report(workspace)
     lines, ok = [], True
-    rel = report["generated"][0] if report.get("generated") else None
-    if not rel:
+    generated = report.get("generated") or []
+    if not generated:
         return False, ["no generated workflow in the report"], "FAILED"
-    current = (Path(workspace) / rel).read_text(encoding="utf-8")
-    now = job_hashes(current)
+    now, texts = {}, {}
+    for rel in generated:
+        try:
+            texts[rel] = (Path(workspace) / rel).read_text(encoding="utf-8")
+            for jid, h in job_hashes(texts[rel]).items():
+                now.setdefault(jid, (rel, h))
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            ok = False
+            lines.append(f"{rel}: cannot be read ({exc})")
     locked = 0
     for job in report["jobs"]:
         if not job.get("emitted"):
             continue
         if job["id"] not in now:
             ok = False
-            lines.append(f"job '{job['id']}' was removed from {rel}")
+            lines.append(f"job '{job['id']}' was removed from the generated workflow(s)")
         elif job["status"] == MAPPED:
             locked += 1
-            if now[job["id"]] != job["hash"]:
+            if now[job["id"]][1] != job["hash"]:
                 ok = False
                 lines.append(f"job '{job['id']}' was fully mapped but has been changed; revert it")
-    if not report.get("workflow_open") and workflow_hash(current) != report.get("workflow_hash"):
-        ok = False
-        lines.append("the workflow-level settings (on, env, permissions) were changed but had no open item")
+    if not report.get("workflow_open"):
+        base = None
+        for rel, text in texts.items():
+            try:
+                if rel == generated[0]:
+                    expected = report.get("workflow_hash")
+                else:
+                    base = base or _baseline(workspace, report, templates, input_path)
+                    expected = workflow_hash(base[rel]) if rel in base else None
+                if workflow_hash(text) != expected:
+                    ok = False
+                    lines.append(f"{rel}: the workflow-level settings (on, env, permissions) were changed but had no open item")
+            except (MigrationError, OSError, ValueError, yaml.YAMLError) as exc:
+                ok = False
+                lines.append(f"{rel}: cannot compare ({exc})")
     if ok:
         lines.append(f"{locked} fully mapped job(s) are unchanged")
     return ok, lines, f"{locked} fully mapped job(s) left unchanged"
@@ -303,18 +469,21 @@ CHECKS = {
     "env_no_shell_refs": check_env_no_shell_refs,
     "permissions_present": check_permissions_present,
     "actions_pinned": check_actions_pinned,
+    "workflow_safety": check_workflow_safety,
+    "changed_paths": check_changed_paths,
     "actionlint": check_actionlint,
     "mapped_unchanged": check_mapped_unchanged,
     "result_summary": check_result_summary,
 }
-LOCAL_CHECKS = ("yaml_valid", "report_complete", "no_inline_secrets", "env_no_shell_refs", "permissions_present", "actions_pinned", "actionlint")
+LOCAL_CHECKS = ("yaml_valid", "report_complete", "no_inline_secrets", "env_no_shell_refs", "permissions_present", "actions_pinned", "workflow_safety", "actionlint")
 
 
-def run_all(workspace, names=LOCAL_CHECKS, require_resolutions=False):
+def run_all(workspace, names=LOCAL_CHECKS, require_resolutions=False, templates=None):
     """Run checks outside the runner (local mode). Returns [(name, passed, lines, proof)]."""
     results = []
     for name in names:
         kwargs = {"require_resolutions": True} if name == "report_complete" and require_resolutions else {}
+        kwargs["templates"] = templates
         try:
             ok, lines, proof = CHECKS[name](workspace, **kwargs)
         except (MigrationError, OSError, ValueError, yaml.YAMLError) as exc:
@@ -329,6 +498,8 @@ def run_cli(name):
     kwargs = {"require_resolutions": True} if name == "report_complete" else {}
     if name == "result_summary":
         kwargs = {"result_path": os.environ.get("RESULT_PATH"), "input_path": os.environ.get("INPUT_JSON")}
+    elif name in ("permissions_present", "actions_pinned", "workflow_safety", "mapped_unchanged"):
+        kwargs = {"input_path": os.environ.get("INPUT_JSON")}
     try:
         ok, lines, proof = CHECKS[name](workspace, **kwargs)
     except (MigrationError, OSError, ValueError, yaml.YAMLError) as exc:

@@ -1,5 +1,5 @@
 # Engine: command (reusable). Dev copy; the release pipeline moves it to factory-engine as command.yml.
-# The one place that reacts to "/factory <verb> [arg]" comments on issues and pull requests (ADR-041, CONTRACTS.md section 40).
+# The one place that reacts to "/factory <verb> [arg]" comments on issues and pull requests (ADR-041, CONTRACTS.md section 43).
 # The dashboard's buttons end here: each copies or opens a /factory command, a person pastes it, and this workflow starts
 # the matching engine workflow with workflow_dispatch.
 #

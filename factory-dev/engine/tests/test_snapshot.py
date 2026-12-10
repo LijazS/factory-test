@@ -1,4 +1,4 @@
-"""Tests for the dashboard snapshot builder (CONTRACTS.md section 39, ADR-041)."""
+"""Tests for the dashboard snapshot builder (CONTRACTS.md section 42, ADR-041)."""
 import importlib.util
 import json
 import os
@@ -162,14 +162,37 @@ class SnapshotTests(unittest.TestCase):
 
     def test_findings_report_releases_receipts_activity(self):
         s = build()
-        self.assertEqual(len(s["security"]["findings"]), 1)
+        self.assertEqual(s["security"]["findings"], [], "titles are not published by default")
+        self.assertEqual(s["security"]["counts"], {"critical": 0, "high": 1, "medium": 0, "low": 0})
+        self.assertFalse(s["security"]["titles_shown"])
         self.assertEqual(s["report"]["name"], "2026-W49.json")
         self.assertEqual(s["report"]["data"]["new_field"], {"a": 1}, "the report is passed on as written")
         rel = s["releases"][0]["releases"][0]
         self.assertEqual((rel["version"], rel["items"], rel["approved_by"], len(rel["notes"])), ("v1.0.0", [3, 4], "pat", 4000))
+        api = make_api()
+        api.routes["/repos/acme/factory-engine/releases/latest"]["body"] = "n" * 3000
+        self.assertEqual(len(build(api)["engine"]["upstream"]["notes"]), 500, "release notes are clipped to 500 characters")
         self.assertEqual(s["receipts"]["recent"][0]["controls"], ["SOC2-CC8.1"])
         self.assertEqual(len(s["activity"]), 1)
         self.assertNotIn("token", s["activity"][0])
+
+    def test_finding_titles_only_with_the_setting(self):
+        api = make_api()
+        api.files[("factory.yml", "main")] += "dashboard: {show_finding_titles: true}\n"
+        s = build(api)
+        self.assertTrue(s["security"]["titles_shown"])
+        self.assertEqual([f["title"] for f in s["security"]["findings"]], ["CVE-1"])
+        self.assertEqual(list(Draft7Validator(SCHEMA).iter_errors(s)), [])
+        self.assertNotIn("CVE-1", json.dumps(build()))
+
+    def test_settings_are_a_parsed_allow_list_not_the_file(self):
+        api = make_api()
+        api.files[("factory.yml", "main")] += "company_rules: [SECRETRULE internal host db.corp.example]\n"
+        s = build(api)
+        self.assertNotIn("text", s["settings"])
+        self.assertNotIn("SECRETRULE", json.dumps(s))
+        self.assertNotIn("db.corp.example", json.dumps(s))
+        self.assertEqual(sorted(s["settings"]), ["apps", "budgets", "engine_ref", "found", "identity", "limits", "mode", "path", "show_finding_titles"])
 
     def test_settings_runbooks_engine(self):
         s = build()

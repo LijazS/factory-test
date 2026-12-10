@@ -1,5 +1,5 @@
 'use strict';
-// Runs one /factory comment (CONTRACTS.md section 40). Reads everything from environment variables; the comment body
+// Runs one /factory comment (CONTRACTS.md section 43). Reads everything from environment variables; the comment body
 // is data here and nothing else: it is parsed by grammar.js, never evaluated, never passed to a shell or a model.
 //
 // Env: COMMAND_MODE (parse | run), COMMENT_BODY, ACTOR, THREAD_NUMBER, IS_PULL_REQUEST (true|false), STOP_VALUE,

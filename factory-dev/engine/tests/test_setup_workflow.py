@@ -39,6 +39,14 @@ class SetupWorkflowTests(unittest.TestCase):
         used = {line.split("secrets.")[1].split(" ")[0] for line in self.text.splitlines() if "secrets." in line and "HAS_" not in line and not line.lstrip().startswith("#")}
         self.assertEqual(used, {"FACTORY_APP_ID", "FACTORY_APP_PRIVATE_KEY", "FACTORY_CLIENT_TOKEN", "FACTORY_SETUP_TOKEN"})
 
+    def test_no_trace_of_the_removed_dashboard_sign_in(self):
+        files = [PLAN, WORKFLOW, ROOT / ".github" / "workflows" / "factory-setup.yml", ROOT / "factory-dev" / "template" / ".github" / "workflows" / "factory-setup.yml"]
+        for path in files:
+            text = path.read_text(encoding="utf-8")
+            for gone in ("FACTORY_APP_CLIENT_ID", "FACTORY_APP_CLIENT_SECRET", "DASHBOARD_ORIGIN", "sign-in helper"):
+                with self.subTest(file=path.name, name=gone):
+                    self.assertNotIn(gone, text)
+
     def test_setup_does_not_push(self):
         self.assertNotIn("git push", self.text)
 

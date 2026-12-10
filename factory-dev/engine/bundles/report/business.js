@@ -27,7 +27,8 @@ const round = (n, digits) => Math.round(n * 10 ** digits) / 10 ** digits;
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const sum = (list) => list.reduce((n, x) => n + x, 0);
-const sortKeys = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+// Plain code-point comparison: localeCompare depends on the runner's locale, so two runs could order the same keys differently.
+const sortKeys = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 
 function median(numbers) {
   const sorted = [...numbers].sort((a, b) => a - b);
@@ -429,5 +430,5 @@ function businessLines(b) {
 
 module.exports = {
   KIND_BY_BUNDLE, kindOfReceipt, mergedChanges, percentile, hoursSaved, costPerChange, cveExposureWindow, backlogBurned, migrations, dora,
-  controlsCoverage, computeBusiness, businessLines,
+  controlsCoverage, computeBusiness, businessLines, sortKeys,
 };

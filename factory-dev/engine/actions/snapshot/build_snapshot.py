@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dashboard snapshot (CONTRACTS.md section 39, ADR-041): writes data/snapshot.json for the Pages site.
+"""Dashboard snapshot (CONTRACTS.md section 42, ADR-041): writes data/snapshot.json for the Pages site.
 
 Read-only. Reads the GitHub API with the workflow's built-in token (contents, issues, pull requests, checks and
 actions: read) and the factory-data branch. The dashboard reads only this file, so it holds only what the dashboard
@@ -32,6 +32,7 @@ MAX_PRS = 60
 MAX_RUNS = 60
 MAX_EVENTS = 300
 MAX_FINDINGS = 500
+RELEASE_NOTES_MAX = 500   # the engine's release notes are public text, but the snapshot only needs a teaser
 MAX_RECEIPT_ITEMS = 15
 STATUS_MARKER = "<!-- factory:status -->"
 META_PREFIX = "<!-- factory:meta "
@@ -298,8 +299,9 @@ def summarize_run(run):
     }
 
 
-def normalise_findings(index):
-    """findings/index.json (a list or a map keyed by fingerprint) -> the rows the Security page shows."""
+def normalise_findings(index, show_titles=False):
+    """findings/index.json (a list or a map keyed by fingerprint) -> what the Security page shows. By default only the counts of open
+    findings by severity are published; the rows (titles, paths, packages) only with `dashboard.show_finding_titles: true`."""
     if not isinstance(index, dict) or not isinstance(index.get("findings"), (list, dict)):
         return None
     entries = index["findings"]
@@ -320,7 +322,8 @@ def normalise_findings(index):
         })
     rows.sort(key=lambda r: (SEVERITIES.index(r["severity"]), r["title"]))
     updated = index.get("updated_at") if isinstance(index.get("updated_at"), str) else None
-    return {"updated_at": updated, "findings": rows[:MAX_FINDINGS]}
+    counts = {sev: sum(1 for r in rows if r["severity"] == sev and r["status"] == "open") for sev in SEVERITIES}
+    return {"updated_at": updated, "titles_shown": bool(show_titles), "counts": counts, "findings": rows[:MAX_FINDINGS] if show_titles else []}
 
 
 def normalise_release(name, r):
@@ -375,8 +378,9 @@ def _read_json(api, repo, path, ref):
 def _settings(api, repo, branch, cfg):
     path = cfg.get("config_path") or "factory.yml"
     text = api.read_file(repo, path, branch)
-    out = {"path": path, "found": text is not None, "text": clip(text, 100000) if text else "", "identity": cfg.get("identity") or "github-token",
-           "mode": "", "engine_ref": "", "apps": [], "limits": {}, "budgets": {}}
+    # Only a parsed allow-list of what the dashboard shows. The raw file is never published (it can hold names, hosts and rules).
+    out = {"path": path, "found": text is not None, "identity": cfg.get("identity") or "github-token",
+           "mode": "", "engine_ref": "", "apps": [], "limits": {}, "budgets": {}, "show_finding_titles": False}
     runbooks = []
     if text:
         try:
@@ -386,6 +390,8 @@ def _settings(api, repo, branch, cfg):
             doc = None
         if isinstance(doc, dict):
             policies = doc.get("policies") if isinstance(doc.get("policies"), dict) else {}
+            dash = doc.get("dashboard") if isinstance(doc.get("dashboard"), dict) else {}
+            out["show_finding_titles"] = dash.get("show_finding_titles") is True
             out["mode"] = str(policies.get("mode") or "shadow")
             out["engine_ref"] = str((doc.get("engine") or {}).get("ref") or "") if isinstance(doc.get("engine"), dict) else ""
             limits = policies.get("limits") if isinstance(policies.get("limits"), dict) else {}
@@ -565,7 +571,7 @@ def build(api, cfg, now=None):
         setup = {k: s[k] for k in ("id", "outcome", "kind", "event", "url", "created_at")}
 
     settings, runbooks = _settings(api, repo, branch, cfg)
-    findings = normalise_findings(_read_json(api, repo, "findings/index.json", DATA_BRANCH))
+    findings = normalise_findings(_read_json(api, repo, "findings/index.json", DATA_BRANCH), settings.get("show_finding_titles"))
     pentest_index = _read_json(api, repo, "pentest/index.json", DATA_BRANCH)
     pentest_runs = [r for r in runs if r["workflow"] == "factory-pentest"]
     auth_text = api.read_file(repo, "security/pentest-authorization.md", branch)
@@ -584,7 +590,7 @@ def build(api, cfg, now=None):
         rel = api.get(f"/repos/{upstream}/releases/latest")
         if isinstance(rel, dict):
             release = {"repo": upstream, "tag": clip(rel.get("tag_name"), 60), "url": rel.get("html_url") or "",
-                       "published_at": rel.get("published_at"), "notes": clip(rel.get("body"), 4000)}
+                       "published_at": rel.get("published_at"), "notes": clip(rel.get("body"), RELEASE_NOTES_MAX)}
     engine_version = (api.read_file(repo, "VERSION", branch) or "").strip().split("\n")[0]
     sync_prs = pick_sync_prs(api.get_all(f"/repos/{repo}/pulls?state=open&per_page=100", max_pages=1))
 

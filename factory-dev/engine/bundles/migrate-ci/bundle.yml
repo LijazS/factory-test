@@ -35,6 +35,8 @@ permissions:
       - "**/.env*"
       - "**/*.pem"
       - "**/*.key"
+  # The patch may touch only the generated workflow files, MIGRATION.md and migration-resolutions.json: the runner has no
+  # allow_paths, so the `changed_paths` check enforces that allow-list against the diff (see migrate/verify.py).
   max_files_changed: 30
   max_lines_changed: 3000
 
@@ -51,6 +53,8 @@ checks:
   - env_no_shell_refs
   - permissions_present
   - actions_pinned
+  - workflow_safety
+  - changed_paths
   - actionlint
   - mapped_unchanged
   - result_summary

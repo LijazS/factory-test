@@ -258,6 +258,7 @@ test('demotion in a run: record on factory-data first, then the pull request', a
   assert.match(gh.files('ladder/blog/bug')['factory.yml'], /bug: open-prs {3}# earned/);
   assert.match(gh.st.pulls[0].title, /demote bug changes of blog from pass-on-its-own to open-prs/);
   // once the lowering is merged (config now says open-prs) the record is dropped on the next run
+  Object.assign(gh.st.pulls[0], { state: 'closed', merged_at: ago(0), closed_at: ago(0) });
   const merged = { ...cfg, apps: [{ ...cfg.apps[0], autonomy: { mode: 'open-prs', kinds: { bug: 'open-prs' } } }] };
   await L.run({ github: gh, read: gh, repo: { owner: 'o', repo: 'factory' }, config: merged, configPath: 'factory.yml', repos: ['o/blog'], core, now: NOW });
   assert.deepEqual(JSON.parse(gh.files('factory-data')['ladder/demotions.json']).demotions, {});
@@ -269,4 +270,68 @@ test('paused mode computes and writes nothing', async () => {
   assert.equal(res.paused, true);
   assert.equal(gh.st.pulls.length, 0);
   assert.equal(gh.files('factory-data')['ladder/demotions.json'], undefined);
+});
+
+// ---------- demotion persistence and harm at any level (review M1) ----------
+
+const harmWorld = () => {
+  const list = [change('o/blog', 1, 'bugfix', { days: 9 }), change('o/blog', 2, 'bugfix', { days: 4 })];
+  const revert = { repo: 'o/blog', number: 3, title: 'Revert "Fix 2"', head_ref: 'revert-2', state: 'closed', merged_at: ago(3), closed_at: ago(3), body: '' };
+  return { list, revert };
+};
+
+test('a demotion record does not expire: it stays, with its pull request, long after the harm left the window', () => {
+  const { list, revert } = harmWorld();
+  const prs = [...split(list).prs, revert];
+  const groups = L.computeGroups({ config: CONFIG, receipts: split(list).receipts, prs, activity: [] });
+  const first = L.plan({ config: CONFIG, groups, previous: null, now: NOW });
+  const later = NOW + 90 * DAY; // well past the 7 days of clean_days and past clean_days of any level
+  const again = L.plan({ config: CONFIG, groups, previous: { demotions: first.demotions }, now: later });
+  assert.equal(again.demotions['blog/bug'].to, 'open-prs');
+  assert.equal(again.demotions['blog/bug'].at, first.demotions['blog/bug'].at);
+  assert.equal(again.actions.length, 1);
+  assert.equal(again.actions[0].type, 'demote', 'the pull request is kept, not closed as stale, and no promotion is offered');
+  assert.equal(L.levelFor(L.applyDemotions(CONFIG, { demotions: again.demotions }).apps[1], 'bug'), 'open-prs');
+});
+
+test('the record goes away only when the demotion is merged or a promotion pull request is merged', () => {
+  const { list, revert } = harmWorld();
+  const groups = L.computeGroups({ config: CONFIG, receipts: split(list).receipts, prs: [...split(list).prs, revert], activity: [] });
+  const rec = L.plan({ config: CONFIG, groups, previous: null, now: NOW }).demotions;
+  const merged = { ...CONFIG, apps: [CONFIG.apps[0], { ...CONFIG.apps[1], autonomy: { mode: 'open-prs', kinds: { bug: 'open-prs' } } }] };
+  assert.deepEqual(L.plan({ config: merged, groups, previous: { demotions: rec }, now: NOW + DAY, since: new Map([['blog/bug', NOW]]) }).demotions, {}, 'the harm the merged demotion answered is not counted again');
+  assert.equal(L.plan({ config: merged, groups, previous: { demotions: rec }, now: NOW + DAY }).demotions['blog/bug'].to, 'propose', 'without the merge the same harm would demote again');
+  assert.deepEqual(L.plan({ config: CONFIG, groups, previous: { demotions: rec }, now: NOW + DAY, cleared: new Set(['blog/bug']), since: new Map([['blog/bug', NOW]]) }).demotions, {});
+});
+
+test('a demotion pull request closed by a person keeps the record and says so', () => {
+  const { list, revert } = harmWorld();
+  const groups = L.computeGroups({ config: CONFIG, receipts: split(list).receipts, prs: [...split(list).prs, revert], activity: [] });
+  const rec = L.plan({ config: CONFIG, groups, previous: null, now: NOW }).demotions;
+  const out = L.plan({ config: CONFIG, groups, previous: { demotions: rec }, now: NOW + DAY, closed: new Set(['blog/bug']) });
+  assert.match(out.demotions['blog/bug'].note, /closed without merging/);
+  assert.equal(out.demotions['blog/bug'].to, 'open-prs');
+});
+
+test('harm at open-prs demotes one level to propose; below open-prs nothing is demoted', () => {
+  const cfg = { ...CONFIG, apps: [{ name: 'shop', autonomy: { mode: 'open-prs' }, repos: [{ name: 'o/shop' }] }, { name: 'zed', autonomy: { mode: 'propose' }, repos: [{ name: 'o/zed' }] }] };
+  const list = [change('o/shop', 1, 'bugfix', { days: 9 }), change('o/shop', 2, 'bugfix', { days: 4 }), change('o/zed', 1, 'bugfix', { days: 9 }), change('o/zed', 2, 'bugfix', { days: 4 })];
+  const reverts = [{ repo: 'o/shop', number: 3, title: 'Revert "Fix 2"', head_ref: 'r', state: 'closed', merged_at: ago(3), closed_at: ago(3), body: '' },
+    { repo: 'o/zed', number: 3, title: 'Revert "Fix 2"', head_ref: 'r', state: 'closed', merged_at: ago(3), closed_at: ago(3), body: '' }];
+  const groups = L.computeGroups({ config: cfg, receipts: split(list).receipts, prs: [...split(list).prs, ...reverts], activity: [] });
+  const { actions, demotions } = L.plan({ config: cfg, groups, previous: null, now: NOW });
+  assert.deepEqual(actions.map((a) => [a.app, a.type, a.from, a.to]), [['shop', 'demote', 'open-prs', 'propose']]);
+  assert.equal(demotions['shop/bug'].to, 'propose');
+  assert.equal(demotions['zed/bug'], undefined);
+});
+
+test('settle: a merged ladder pull request clears the record, a closed one is noted', async () => {
+  const gh = fakeGithub({ files: { 'factory.yml': YML } });
+  const repo = { owner: 'o', repo: 'factory' };
+  const previous = { demotions: { 'blog/bug': { app: 'blog', kind: 'bug', to: 'open-prs', at: ago(10) }, 'shop/bug': { app: 'shop', kind: 'bug', to: 'propose', at: ago(10) } } };
+  const closed = (ref, merged) => ({ number: ref === 'ladder/blog/bug' ? 7 : 8, state: 'closed', title: 't', body: '', head: { ref }, merged_at: merged ? ago(2) : null, closed_at: ago(2), labels: [] });
+  gh.st.pulls.push(closed('ladder/blog/bug', true), closed('ladder/shop/bug', false));
+  const res = await L.settle({ github: gh, repo, previous });
+  assert.deepEqual([...res.cleared], ['blog/bug']);
+  assert.deepEqual([...res.closed], ['shop/bug']);
 });

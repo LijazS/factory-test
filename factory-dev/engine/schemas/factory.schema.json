@@ -48,7 +48,14 @@
       }
     },
     "dashboard": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "show_finding_titles": {
+          "type": "boolean",
+          "default": false,
+          "description": "Publish finding titles, paths and packages in the dashboard snapshot. Default false: only counts by severity are published, because the Pages site may be reachable by more people than the repository."
+        }
+      }
     },
     "apps": {
       "type": "array",

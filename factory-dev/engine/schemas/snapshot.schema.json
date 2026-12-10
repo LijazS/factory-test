@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Dashboard snapshot (CONTRACTS.md section 39, ADR-041)",
+  "title": "Dashboard snapshot (CONTRACTS.md section 42, ADR-041)",
   "description": "data/snapshot.json, published next to the dashboard by engine-pages. Only what the dashboard shows. Never secrets, tokens, raw comment bodies or agent logs.",
   "type": "object",
   "required": ["version", "generated_at", "schedule_minutes", "repo", "stop", "items", "pulls", "runs", "waiting_runs", "security", "pentest", "releases", "report", "receipts", "activity", "settings", "runbooks", "engine", "setup"],
@@ -86,9 +86,11 @@
     },
     "security": {
       "type": ["object", "null"],
-      "required": ["updated_at", "findings"],
+      "required": ["updated_at", "titles_shown", "counts", "findings"],
       "properties": {
         "updated_at": {"type": ["string", "null"]},
+        "titles_shown": {"type": "boolean", "description": "True only with dashboard.show_finding_titles: true in factory.yml; otherwise findings is empty and only counts are published."},
+        "counts": {"type": "object", "required": ["critical", "high", "medium", "low"], "additionalProperties": {"type": "integer", "minimum": 0}},
         "findings": {
           "type": "array",
           "maxItems": 500,
@@ -146,10 +148,10 @@
     },
     "settings": {
       "type": "object",
-      "required": ["path", "found", "text", "identity", "mode", "engine_ref", "apps", "limits", "budgets"],
+      "required": ["path", "found", "identity", "mode", "engine_ref", "apps", "limits", "budgets", "show_finding_titles"],
       "additionalProperties": false,
       "properties": {
-        "path": {"type": "string"}, "found": {"type": "boolean"}, "text": {"type": "string", "maxLength": 100000},
+        "path": {"type": "string"}, "found": {"type": "boolean"}, "show_finding_titles": {"type": "boolean"},
         "identity": {"type": "string"}, "mode": {"type": "string"}, "engine_ref": {"type": "string"},
         "apps": {"type": "array", "items": {"type": "object", "required": ["name", "criticality", "autonomy", "repos"], "properties": {"name": {"type": "string"}, "criticality": {"type": "string"}, "autonomy": {"type": "string"}, "repos": {"type": "array", "items": {"type": "string"}}}}},
         "limits": {"type": "object", "additionalProperties": {"type": "number"}},
@@ -163,7 +165,7 @@
       "additionalProperties": false,
       "properties": {
         "version": {"type": "string"},
-        "upstream": {"type": ["object", "null"], "required": ["repo", "tag", "url", "published_at", "notes"]},
+        "upstream": {"type": ["object", "null"], "required": ["repo", "tag", "url", "published_at", "notes"], "properties": {"notes": {"type": "string", "maxLength": 500}}},
         "sync_prs": {"type": "array", "items": {"type": "object", "required": ["number", "title", "url"]}}
       }
     },

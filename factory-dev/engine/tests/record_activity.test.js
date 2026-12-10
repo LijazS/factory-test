@@ -146,6 +146,25 @@ test('the shared fixture chain verifies here (verify_pack.py checks the same fil
   }
 });
 
+test('canonicalJson orders keys by code point, also integer-like and astral keys, and matches the Python side', () => {
+  assert.strictEqual(a.canonicalJson({ 9: 'a', 10: 'b', b: 1, '\u{1F600}': 2, '\uFF5E': 3, '\u00e9': 4 }), '{"10":"b","9":"a","b":1,"\u00e9":4,"\uFF5E":3,"\u{1F600}":2}');
+  assert.strictEqual(a.canonicalJson({ b: [{ y: 1, x: 2 }], a: null }), '{"a":null,"b":[{"x":2,"y":1}]}');
+});
+
+test('lastHash fails loudly on a malformed last line instead of restarting at genesis', () => {
+  const ok = JSON.stringify(a.chainRecord(activity(), null));
+  assert.throws(() => a.lastHash(`${ok}\n{"half":`), /not a JSON object/);
+  assert.throws(() => a.lastHash(`${ok}\nnot json\n`), /refusing to continue/);
+  assert.throws(() => a.lastHash(`${ok}\n{"hash":"zz"}\n`), /malformed hash/);
+  assert.strictEqual(a.lastHash(`${ok}\n\n`), JSON.parse(ok).hash, 'trailing blank lines are fine');
+});
+
+test('record() refuses to write on top of a damaged log (no silent restart of the chain)', async () => {
+  const git = fakeGit({ head: 'seed', files: { 'activity/2026-12.jsonl': '{"broken\n' } });
+  await assert.rejects(a.record({ github: git.github, repo: REPO, activity: activity({ event: 'two' }), receipt: null, runId: '1' }), /refusing to continue the hash chain/);
+  assert.strictEqual(git.fileAt('activity/2026-12.jsonl'), '{"broken\n');
+});
+
 // ---- Git data API against an in-memory repository ----
 
 function fakeGit({ head = null, files = {}, race = 0, failAlways = false } = {}) {

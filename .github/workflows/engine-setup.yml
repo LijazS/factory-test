@@ -38,12 +38,6 @@ on:
       FACTORY_AWS_ROLE_ARN:
         description: Bedrock role for OIDC. Only its presence is checked
         required: false
-      FACTORY_APP_CLIENT_ID:
-        description: Dashboard sign-in. Only its presence is checked
-        required: false
-      FACTORY_APP_CLIENT_SECRET:
-        description: Dashboard sign-in. Only its presence is checked
-        required: false
       JIRA_BASE_URL:
         description: Jira comments. Only its presence is checked
         required: false
@@ -94,8 +88,6 @@ jobs:
       HAS_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
       HAS_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
       HAS_FACTORY_AWS_ROLE_ARN: ${{ secrets.FACTORY_AWS_ROLE_ARN != '' }}
-      HAS_FACTORY_APP_CLIENT_ID: ${{ secrets.FACTORY_APP_CLIENT_ID != '' }}
-      HAS_FACTORY_APP_CLIENT_SECRET: ${{ secrets.FACTORY_APP_CLIENT_SECRET != '' }}
       HAS_JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL != '' }}
       HAS_JIRA_USER: ${{ secrets.JIRA_USER != '' }}
       HAS_JIRA_TOKEN: ${{ secrets.JIRA_TOKEN != '' }}

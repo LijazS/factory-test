@@ -38,9 +38,11 @@ function candidate(body) {
   return (t.match(/[A-Za-z]/g) || []).length >= 8 ? t : '';
 }
 
-// Everything that has meaning in Markdown or could ping a person or open a tag is written as an escape.
+// Everything that has meaning in Markdown or could ping a person or open a tag gets a backslash. No HTML entities here: the loader
+// (actions/learnings/learnings.py, the trust boundary) entity-encodes `&`, `<` and `>` when the rule reaches a prompt, and doing it
+// twice would show "&amp;amp;" to the agent.
 function escapeMd(text) {
-  return String(text).replace(/[\\`*_{}[\]<>()#+!|~]/g, '\\$&').replace(/&/g, '&amp;').replace(/@/g, '&#64;');
+  return String(text).replace(/[\\`*_{}[\]<>()#+!|~&@]/g, '\\$&');
 }
 
 const SAFE_LINK = /^https:\/\/[A-Za-z0-9.-]+\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/pull\/\d+(#[A-Za-z0-9_-]+)?$/;

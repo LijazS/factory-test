@@ -1,4 +1,4 @@
-"""Structure tests for the /factory command workflow (CONTRACTS.md section 40, ADR-041).
+"""Structure tests for the /factory command workflow (CONTRACTS.md section 43, ADR-041).
 
 A comment is untrusted text. These tests fail when a workflow could put it into a shell or a model prompt, when
 more than one workflow listens for comments, or when a verb dispatches a caller that does not take the inputs it sends.

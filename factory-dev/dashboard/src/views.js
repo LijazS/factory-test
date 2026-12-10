@@ -351,6 +351,13 @@ export function securityView(ctx, app = '') {
   if (!snap.security) {
     return h('div', {}, head, note('', h('b', {}, 'No findings yet.'), ' The vulnerability scan writes findings to the factory-data branch the first time it runs. It has not run, or the snapshot could not read it.'), sbom);
   }
+  if (snap.security.titles_shown === false) {
+    const c = snap.security.counts || {};
+    return h('div', {}, head,
+      h('div', { class: 'chips', id: 'sec-counts' }, M.SEVERITIES.map((sev) => chip(`${sev}: ${c[sev] || 0}`, 'plain')), h('span', { class: 'small muted' }, 'open findings')),
+      note('', h('b', {}, 'Titles are not published here.'), ' This site shows counts only. To list findings on it, set ', h('code', {}, 'dashboard.show_finding_titles: true'), ' in factory.yml (only when everyone who can open this site may read them). The findings are on the factory-data branch.'),
+      sbom, snap.security.updated_at && h('p', { class: 'small muted' }, `Index updated ${when(snap.security.updated_at)}.`));
+  }
   const all = snap.security.findings.filter((x) => M.filterFindings([x], { status: '', app }).length);
   const f = ctx.secFilters || (ctx.secFilters = { severity: '', status: 'open', tool: '', repo: '' });
   const counts = M.countBySeverity(all);

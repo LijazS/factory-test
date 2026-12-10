@@ -1,5 +1,5 @@
 'use strict';
-// The /factory comment grammar and the command runner (CONTRACTS.md section 40, ADR-041).
+// The /factory comment grammar and the command runner (CONTRACTS.md section 43, ADR-041).
 const test = require('node:test');
 const assert = require('node:assert');
 const path = require('path');

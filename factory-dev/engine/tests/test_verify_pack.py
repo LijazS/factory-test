@@ -89,7 +89,7 @@ class VerifyPackTests(unittest.TestCase):
         prev = vp.GENESIS
         with open(FIXTURE, encoding="utf-8") as handle:
             lines = [json.loads(l) for l in handle.read().splitlines()]
-        self.assertGreaterEqual(len(lines), 3)
+        self.assertGreaterEqual(len(lines), 6)   # includes keys "9"/"10" and astral-plane keys written by the JS side
         for line in lines:
             body = {k: v for k, v in line.items() if k != "hash"}
             self.assertEqual(line["prev"], prev)
@@ -99,7 +99,7 @@ class VerifyPackTests(unittest.TestCase):
     def test_a_good_pack_verifies(self):
         problems, notes, stats = vp.verify(self.zip)
         self.assertEqual(problems, [])
-        self.assertEqual(stats["chained_lines"], 3)  # the export re-writes the lines (escaped unicode); the hashes still match
+        self.assertEqual(stats["chained_lines"], 6)  # the export re-writes the lines (escaped unicode); the hashes still match
         self.assertEqual(stats["controls"], 2)
         buffer = io.StringIO()
         with redirect_stdout(buffer):
@@ -143,6 +143,62 @@ class VerifyPackTests(unittest.TestCase):
         problems, notes, _ = vp.verify(part)
         self.assertEqual(problems, [])
         self.assertTrue(any("anchor prev" in n for n in notes))
+
+    def pack_with_months(self, nov_lines, dec_lines, extra_manifest=None):
+        data = os.path.join(self.tmp.name, "dm")
+        write(data, "activity/2026-11.jsonl", "".join(json.dumps(l) + "\n" for l in nov_lines))
+        write(data, "activity/2026-12.jsonl", "".join(json.dumps(l) + "\n" for l in dec_lines))
+        out = os.path.join(self.tmp.name, "outm")
+        name, manifest = ev.run({"FROM": "2026-11-01", "TO": "2026-12-31", "DATA_DIR": data, "OUT_DIR": out}, now=NOW)
+        return os.path.join(out, name), manifest
+
+    def chain(self, events, month, prev=None):
+        out = []
+        for n, event in enumerate(events):
+            body = {"ts": f"{month}-0{n + 1}T10:00:00.000Z", "issue": 1, "event": event, "prev": prev or vp.GENESIS}
+            body["hash"] = vp.chain_hash(body)
+            prev = body["hash"]
+            out.append(body)
+        return out
+
+    def test_canonical_json_orders_keys_by_code_point(self):
+        self.assertEqual(vp.canonical_json({"10": 1, "9": 2, "\U0001F600": 3, "\uff5e": 4, "b": 5}),
+                         '{"10":1,"9":2,"b":5,"\uff5e":4,"\U0001F600":3}')
+
+    def test_months_chain_into_each_other(self):
+        nov = self.chain(["a", "b"], "2026-11")
+        dec = self.chain(["c"], "2026-12", prev=nov[-1]["hash"])
+        path, _ = self.pack_with_months(nov, dec)
+        self.assertEqual(self.problems(path), [])
+
+    def test_a_month_that_does_not_continue_the_month_before_is_a_problem(self):
+        nov = self.chain(["a", "b"], "2026-11")
+        dec = self.chain(["c"], "2026-12", prev="f" * 64)
+        path, _ = self.pack_with_months(nov, dec)
+        self.assertTrue(any("chain is broken between the months" in p for p in self.problems(path)), self.problems(path))
+
+    def test_a_file_restarting_at_genesis_mid_range_is_a_problem(self):
+        nov = self.chain(["a", "b"], "2026-11")
+        dec = self.chain(["c"], "2026-12")            # starts at genesis although November is in the pack
+        path, _ = self.pack_with_months(nov, dec)
+        self.assertTrue(any("genesis" in p for p in self.problems(path)), self.problems(path))
+        gap = self.chain(["c"], "2026-12")
+        data = os.path.join(self.tmp.name, "dg")
+        write(data, "activity/2026-09.jsonl", "".join(json.dumps(l) + "\n" for l in self.chain(["a"], "2026-09")))
+        write(data, "activity/2026-12.jsonl", "".join(json.dumps(l) + "\n" for l in gap))
+        name, _ = ev.run({"FROM": "2026-09-01", "TO": "2026-12-31", "DATA_DIR": data, "OUT_DIR": os.path.join(self.tmp.name, "outg")}, now=NOW)
+        self.assertTrue(any("genesis" in p for p in self.problems(os.path.join(self.tmp.name, "outg", name))))
+
+    def test_the_manifest_pins_the_head_of_the_chain(self):
+        nov = self.chain(["a"], "2026-11")
+        dec = self.chain(["c", "d"], "2026-12", prev=nov[-1]["hash"])
+        path, manifest = self.pack_with_months(nov, dec)
+        self.assertEqual(manifest["activity_head"], {"file": "activity/2026-12.jsonl", "hash": dec[-1]["hash"]})
+        with zipfile.ZipFile(path) as zf:
+            tampered = json.loads(zf.read("manifest.json"))
+        tampered["activity_head"]["hash"] = "0" * 64
+        bad = rewrite(path, {"manifest.json": json.dumps(tampered).encode()})
+        self.assertTrue(any("activity_head" in p for p in self.problems(bad)), self.problems(bad))
 
     def test_control_entries_must_point_at_files_lines_and_filled_fields(self):
         with zipfile.ZipFile(self.zip) as zf:

@@ -184,7 +184,7 @@ function stageCounts(issues, from, to) {
       if (stage && !(stage in OVERLAYS)) counts[stage] = (counts[stage] || 0) + 1;
     }
   }
-  return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
+  return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 // {needs_human, blocked}: how many items carry each overlay.
@@ -203,7 +203,7 @@ function activityCounts(activity, from, to) {
   for (const a of activity) {
     if (a && a.event && inRange(a.ts, from, to)) counts[a.event] = (counts[a.event] || 0) + 1;
   }
-  return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
+  return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 function computeReport({ now, prs = [], issues = [], receipts = [], findings = null, activity = [], releases = [], settings }) {

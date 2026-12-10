@@ -47,10 +47,10 @@ def factory_settings(repo):
     return config, ((config.get("bundles") or {}).get("migrate-ci") or {})
 
 
-def run_checks(repo, label, require_resolutions=False):
+def run_checks(repo, label, require_resolutions=False, templates=None):
     say(f"\nChecks {label}:")
     failed = False
-    for name, ok, lines, proof in verify.run_all(str(repo), require_resolutions=require_resolutions):
+    for name, ok, lines, proof in verify.run_all(str(repo), require_resolutions=require_resolutions, templates=templates):
         say(f"  {'ok  ' if ok else 'FAIL'} {name}: {proof}")
         if not ok:
             failed = True
@@ -139,10 +139,10 @@ def migrate_ci(args):
     say("Wrote: " + ", ".join(written))
     open_items = [i for i in conv.report["items"] if i["status"] != "mapped" and i["question"]]
     say(f"{len(open_items)} open question(s) for a person (see MIGRATION.md).")
-    ok = run_checks(repo, "on the converter output")
+    ok = run_checks(repo, "on the converter output", templates=templates)
     if args.with_agent:
         result = run_agent(repo, conv, settings, config, args)
-        ok = run_checks(repo, "after the agent", require_resolutions=True) and ok
+        ok = run_checks(repo, "after the agent", require_resolutions=True, templates=templates) and ok
         ok = ok and result.get("status") == "success"
     say("\nNext steps (nothing was committed or pushed):")
     say("  1. Read MIGRATION.md and answer the open questions; create the secrets it names.")

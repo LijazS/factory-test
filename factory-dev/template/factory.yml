@@ -112,3 +112,4 @@ models:
   # explore: haiku                  # model of the explorer subagents (default haiku)
   # max_turns: { "1": 25, "2": 60 }   # turn limit by tier label (these are the defaults)
   # investigate: { runtime: claude-code, model: "" }   # optional: the read-only incident analysis (/factory investigate, label incident)
+# dashboard: { show_finding_titles: false }   # true publishes finding titles on the Pages site (default: counts only; see CONTRACTS.md section 42)

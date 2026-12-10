@@ -116,6 +116,19 @@ test('security view lists findings from the snapshot', () => {
   assert.match(V.securityView(ctx(s)).textContent, /XSS in search/);
 });
 
+test('security view shows counts only when the snapshot holds no titles', () => {
+  const s = snap({ security: { titles_shown: false, counts: { critical: 1, high: 4, medium: 0, low: 2 }, findings: [], updated_at: '2026-12-10T08:00:00Z' } });
+  const text = V.securityView(ctx(s)).textContent;
+  assert.match(text, /high: 4/);
+  assert.match(text, /Titles are not published/);
+  assert.doesNotMatch(text, /No findings match/);
+});
+
+test('settings view does not show the raw factory.yml', () => {
+  const s = snap({ settings: { found: true, path: 'factory.yml', show_finding_titles: false, identity: 'github-token', mode: 'standard', engine_ref: 'v1', apps: [], limits: {}, budgets: {} } });
+  assert.doesNotMatch(A.settingsView(ctx(s)).textContent, /read-only/);
+});
+
 test('stop line: a running line links to the variables page; a stopped line shows a resume link', () => {
   const banner = new FakeEl('div'); const button = new FakeEl('a');
   A.updateStopLine(ctx(), { banner, button });
@@ -129,7 +142,7 @@ test('stop line: a running line links to the variables page; a stopped line show
 });
 
 test('settings and engine views render from the snapshot', () => {
-  const s = snap({ settings: { found: true, path: 'factory.yml', text: 'mode: github-token\n', identity: 'github-token', mode: 'standard', engine_ref: 'v1', apps: [{ name: 'shop', criticality: 'low', autonomy: 'ask', repos: ['acme/shop'] }], limits: {}, budgets: {} }, engine: { version: 'v1.2.0', upstream: 'acme/factory-engine', sync_prs: [] } });
+  const s = snap({ settings: { found: true, path: 'factory.yml', show_finding_titles: false, identity: 'github-token', mode: 'standard', engine_ref: 'v1', apps: [{ name: 'shop', criticality: 'low', autonomy: 'ask', repos: ['acme/shop'] }], limits: {}, budgets: {} }, engine: { version: 'v1.2.0', upstream: 'acme/factory-engine', sync_prs: [] } });
   assert.ok(A.settingsView(ctx(s)).textContent.length > 0);
   assert.ok(A.engineView(ctx(s)).textContent.length > 0);
   assert.ok(A.setupView(ctx(s)).textContent.length > 0);

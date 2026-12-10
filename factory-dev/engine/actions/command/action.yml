@@ -1,5 +1,5 @@
 name: Factory command
-description: Parse a "/factory <verb> [arg]" comment (first line only, fixed grammar) and start the matching engine workflow. The comment text is read only by the grammar parser; it never reaches a shell or a model (CONTRACTS.md section 40).
+description: Parse a "/factory <verb> [arg]" comment (first line only, fixed grammar) and start the matching engine workflow. The comment text is read only by the grammar parser; it never reaches a shell or a model (CONTRACTS.md section 43).
 
 inputs:
   mode:

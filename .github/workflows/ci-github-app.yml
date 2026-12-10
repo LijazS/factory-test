@@ -26,5 +26,5 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-      - name: Sign-in helper tests
-        run: node --test "factory-dev/github-app/auth-helper/tests/*.test.mjs"
+      - name: Manifest tests (the sign-in helper is archived, ADR-041)
+        run: python3 -m unittest discover -s factory-dev/engine/tests -p test_github_app_manifest.py

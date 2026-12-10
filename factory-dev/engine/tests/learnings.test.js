@@ -24,9 +24,10 @@ test('candidate: first sentence, trimmed, capped, no code, quotes, links or comm
 test('escapeMd neutralises markdown, tags, mentions and entities', () => {
   const out = Lr.escapeMd('<script>x</script> [a](http://b) @team `c` *d* _e_ #1 | & ![i](u)');
   assert.ok(!/[<>`*]/.test(out.replace(/\\./g, '')), out);
-  assert.ok(!out.includes('@'));
-  assert.ok(out.includes('&#64;team'));
-  assert.ok(out.includes('&amp;'));
+  assert.ok(out.includes('\\@team'));
+  assert.ok(out.includes('\\&'));
+  assert.ok(!/&(amp|#64|lt|gt);/.test(out), 'no HTML entities: the loader encodes once, at the trust boundary');
+  assert.strictEqual(Lr.escapeMd('fish & chips'), 'fish \\& chips');
   assert.ok(out.includes('\\[a\\]\\(http://b\\)'));
 });
 

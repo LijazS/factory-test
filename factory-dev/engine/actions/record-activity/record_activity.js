@@ -73,13 +73,29 @@ function appendLine(existing, record) {
 // checked by both. Use integers and strings in `detail`: numbers like 1e21 are written differently by Python.
 const GENESIS = '0'.repeat(64);
 
+// Keys are ordered by Unicode code point (what Python's sorted() does on str), with an explicit comparator: the default sort compares
+// UTF-16 code units (astral keys differ), and plain object property order would put integer-like keys ("10", "9") first, so the
+// string is built by hand instead of relying on the order of an object.
+function compareCodePoints(a, b) {
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    const x = a.codePointAt(i);
+    const y = b.codePointAt(j);
+    if (x !== y) return x < y ? -1 : 1;
+    i += x > 0xffff ? 2 : 1;
+    j += y > 0xffff ? 2 : 1;
+  }
+  return (a.length - i) - (b.length - j) < 0 ? -1 : (a.length - i) - (b.length - j) > 0 ? 1 : 0;
+}
+
 function canonicalJson(value) {
-  const sorted = (v) => {
-    if (Array.isArray(v)) return v.map(sorted);
-    if (v && typeof v === 'object') return Object.keys(v).sort().reduce((o, k) => { o[k] = sorted(v[k]); return o; }, {});
-    return v;
-  };
-  return JSON.stringify(sorted(value));
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const keys = Object.keys(value).sort(compareCodePoints);
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
 }
 
 function chainHash(recordWithoutHash) {
@@ -92,12 +108,21 @@ function chainRecord(record, prev) {
   return { ...linked, hash: chainHash(linked) };
 }
 
-// The `hash` of the last line of a JSONL text, or null (no text, or the last line has none: a line from before the chain).
+// The `hash` of the last line of a JSONL text, or null (no text, or the last line is a valid line without a hash: from before the
+// chain). A last line that is not a JSON object, or has a malformed `hash`, THROWS: carrying on would silently restart the chain at
+// genesis and hide a damaged log.
 function lastHash(text) {
   const lines = String(text || '').split('\n').filter((l) => l.trim());
   if (!lines.length) return null;
   const last = parseJsonOrNull(lines[lines.length - 1]);
-  return last && /^[0-9a-f]{64}$/.test(last.hash || '') ? last.hash : null;
+  if (!last || typeof last !== 'object' || Array.isArray(last)) {
+    throw new Error(`The last line of the activity log is not a JSON object (line ${lines.length}); refusing to continue the hash chain. Repair the file on factory-data.`);
+  }
+  if (last.hash === undefined) return null;
+  if (!/^[0-9a-f]{64}$/.test(String(last.hash))) {
+    throw new Error(`The last line of the activity log has a malformed hash (line ${lines.length}); refusing to continue the hash chain. Repair the file on factory-data.`);
+  }
+  return last.hash;
 }
 
 function previousActivityPath(ts) {
@@ -313,6 +338,7 @@ module.exports = {
   chainHash,
   chainRecord,
   lastHash,
+  compareCodePoints,
   receiptPath,
   receiptText,
   buildReceipt,

@@ -268,3 +268,9 @@ test('markdown and Slack text open with the business view, plain words and a bas
   const empty = m.renderMarkdown(m.withPrevious(m.computeReport({ now: NOW }), null));
   assert.match(empty, /\*\*Hours saved:\*\* n\/a \(No baseline set: add report\.baseline_minutes to factory\.yml\)\. _Basis/);
 });
+
+test('sortKeys orders by plain code-point comparison, not by the runner locale (no localeCompare)', () => {
+  const B = require('../bundles/report/business.js');
+  assert.deepStrictEqual(Object.keys(B.sortKeys({ b: 1, a: 1, B: 1, 'migrate-ci': 1, bug: 1 })), ['B', 'a', 'b', 'bug', 'migrate-ci']);
+  assert.ok(!/localeCompare/.test(require('fs').readFileSync(require.resolve('../bundles/report/business.js'), 'utf8').replace(/\/\/.*$/gm, '')));
+});

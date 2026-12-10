@@ -93,9 +93,27 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def activity_head(files):
+    """{file, hash}: the hash of the last chained line of the newest activity file in the pack (null when there is none). Written into
+    the manifest so the attested pack pins the head of the chain."""
+    for path in sorted((p for p in files if re.match(r"^activity/\d{4}-\d{2}\.jsonl$", p)), reverse=True):
+        last = None
+        for text in files[path].decode("utf-8", "replace").splitlines():
+            try:
+                record = json.loads(text)
+            except ValueError:
+                continue
+            if isinstance(record, dict) and re.match(r"^[0-9a-f]{64}$", str(record.get("hash", ""))):
+                last = record["hash"]
+        if last:
+            return {"file": path, "hash": last}
+    return {"file": None, "hash": None}
+
+
 def build_manifest(files, start, end, repository, generated_at, warnings):
     """files: {path: bytes}. The manifest lists every file but itself."""
     return {
+        "activity_head": activity_head(files),
         "from": start.strftime("%Y-%m-%d"),
         "to": (end - timedelta(days=1)).strftime("%Y-%m-%d"),
         "repository": repository,

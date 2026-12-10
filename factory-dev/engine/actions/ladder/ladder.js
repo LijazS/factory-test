@@ -147,33 +147,58 @@ function evaluate(g, thresholds, now) {
 
 // ---------- decisions ----------
 
-// Returns {actions: [{type: 'promote'|'demote', app, kind, from, to, group, evaluation?, harm?}], demotions: {<app>/<kind>: record}, track: [...]}.
+// Returns {actions: [{type: 'promote'|'demote', app, kind, from, to, group, evaluation?, harm?}], demotions: {<app>/<kind>: record}}.
 // `previous` is the demotions file as stored ({demotions: {...}}) or null.
-function plan({ config, groups, previous, now }) {
+// Harm (a revert, a deleted test, a failed spot check) newer than the level's clean_days demotes ONE level, at any level from
+// open-prs up. A demotion record never expires: it stays until the demotion pull request is merged (the config level is then at or
+// under the record) or a promotion pull request for the kind is merged (`cleared`, found by run()). A person closing the demotion
+// pull request does not lift it: the record stays, with a note (`closed`). Harm older than the newest merged ladder pull request
+// of the kind (`since`) was already answered by it and is not counted again. Re-promotion is only the normal promotion pull request.
+const MIN_DEMOTE = levelIndex('open-prs');
+const CLOSED_NOTE = 'The demotion pull request was closed without merging. The demotion stays in force until factory.yml is changed by a person or a promotion pull request is merged.';
+
+function plan({ config, groups, previous, now, cleared = new Set(), closed = new Set(), since = new Map() }) {
   const never = neverPromote(config);
   const old = (previous && previous.demotions) || {};
   const actions = [];
   const demotions = {};
+  const noteOf = (key, rec) => (closed.has(key) ? { ...rec, note: CLOSED_NOTE } : rec);
+  const seen = new Set();
   for (const g of Object.values(groups)) {
     const app = (config.apps || []).find((a) => a.name === g.app);
     if (!app) continue;
     const cur = levelFor(app, g.kind);
     const idx = levelIndex(cur);
     const key = keyOf(g.app, g.kind);
-    if (idx === TOP) {
-      const window = thresholdsFor(config, cur).clean_days;
-      const harm = g.harm.filter((h) => now - time(h.at) < window * DAY);
-      if (harm.length) {
-        const to = LEVELS[TOP - 1];
-        const record = old[key] || {};
-        demotions[key] = { app: g.app, kind: g.kind, from: cur, to, at: record.at || iso(now), reason: harm.map((h) => `${h.type} on ${h.repo}#${h.pr}`).join('; '), branch: PREFIX + key };
-        actions.push({ type: 'demote', app: g.app, kind: g.kind, from: cur, to, group: g, harm });
-      }
-    } else if (!never.has(g.kind)) {
+    seen.add(key);
+    const rec = old[key];
+    const active = Boolean(rec) && !cleared.has(key) && LEVELS.includes(rec.to) && levelIndex(rec.to) < idx; // config still above the record
+    const eff = active ? levelIndex(rec.to) : idx;
+    let harm = [];
+    if (eff >= MIN_DEMOTE) {
+      const window = thresholdsFor(config, LEVELS[eff]).clean_days;
+      harm = g.harm.filter((h) => now - time(h.at) < window * DAY && (!active || time(h.at) > time(rec.at)) && time(h.at) > (since.get(key) || 0));
+    }
+    if (harm.length) {
+      const to = LEVELS[eff - 1];
+      const reason = harm.map((h) => `${h.type} on ${h.repo}#${h.pr}`).join('; ');
+      const record = { app: g.app, kind: g.kind, from: active ? rec.from : cur, to, at: active ? rec.at : iso(now), reason: active ? `${rec.reason}; ${reason}` : reason, harm: [...(active && Array.isArray(rec.harm) ? rec.harm : []), ...harm], branch: PREFIX + key };
+      demotions[key] = noteOf(key, record);
+      actions.push({ type: 'demote', app: g.app, kind: g.kind, from: cur, to, group: g, harm: record.harm, reason: record.reason });
+    } else if (active) {
+      demotions[key] = noteOf(key, rec);   // still in force: the pull request stays open and the record stays
+      actions.push({ type: 'demote', app: g.app, kind: g.kind, from: cur, to: rec.to, group: g, harm: Array.isArray(rec.harm) ? rec.harm : [], reason: rec.reason });
+    } else if (idx < TOP && !never.has(g.kind)) {
       const next = LEVELS[idx + 1];
       const evaluation = evaluate(g, thresholdsFor(config, next), now);
       if (evaluation.met) actions.push({ type: 'promote', app: g.app, kind: g.kind, from: cur, to: next, group: g, evaluation, thresholds: thresholdsFor(config, next) });
     }
+  }
+  // Records of groups that no longer show up in the numbers stay while the config is still above them.
+  for (const [key, rec] of Object.entries(old)) {
+    if (seen.has(key) || cleared.has(key) || !rec || !LEVELS.includes(rec.to)) continue;
+    const app = (config.apps || []).find((a) => a.name === rec.app);
+    if (app && levelIndex(rec.to) < levelIndex(levelFor(app, rec.kind))) demotions[key] = noteOf(key, rec);
   }
   return { actions, demotions };
 }
@@ -269,8 +294,8 @@ function prText(a, now) {
     title: `Ladder: demote ${a.kind} changes of ${a.app} from ${a.from} to ${a.to}`,
     body: [
       MARKER(a), '',
-      `A revert, a deleted test or a failed spot check happened on \`${a.kind}\` changes of app \`${a.app}\`. The factory has **already stopped acting at ${a.from} for this kind** (a record on \`factory-data\`, \`ladder/demotions.json\`, lowers the level to ${a.to} wherever the level is read). Merging this pull request makes it permanent in \`factory.yml\` (\`${where}: ${a.to}\`) and the record is then removed.`,
-      '', '### What triggered it', '', ...a.harm.map((h) => `- ${h.type} on ${h.repo}#${h.pr} at ${h.at}`),
+      `A revert, a deleted test or a failed spot check happened on \`${a.kind}\` changes of app \`${a.app}\`. The factory has **already stopped acting at ${a.from} for this kind** (a record on \`factory-data\`, \`ladder/demotions.json\`, lowers the level to ${a.to} wherever the level is read). Merging this pull request makes it permanent in \`factory.yml\` (\`${where}: ${a.to}\`) and the record is then removed. The demotion does not expire and closing this pull request does not lift it; moving back up is only ever a normal promotion pull request.`,
+      '', '### What triggered it', '', ...(a.harm && a.harm.length ? a.harm.map((h) => `- ${h.type} on ${h.repo}#${h.pr} at ${h.at}`) : [`- ${a.reason || 'an earlier harm event'}`]),
       '', '### Numbers', '', ...numbers(g, now), '', '### Changes counted (receipts on the `factory-data` branch)', '', ...rowsOf(g),
     ].join('\n'),
   };
@@ -340,6 +365,25 @@ async function collectPrs(read, fullName, now, maxPages = 10) {
 
 // ---------- the run ----------
 
+// For each stored demotion record and each group: `since` is the merge time of the newest ladder pull request; for records, `cleared` when a ladder pull request of that kind was merged after the record was made (the
+// demotion or a later promotion), `closed` when the latest one was closed by a person without merging.
+async function settle({ github, repo, previous, keys = [] }) {
+  const cleared = new Set();
+  const closed = new Set();
+  const since = new Map();
+  const recs = (previous && previous.demotions) || {};
+  for (const key of new Set([...Object.keys(recs), ...keys])) {
+    const rec = recs[key];
+    const { data } = await github.rest.pulls.list({ ...repo, state: 'closed', head: `${repo.owner}:${PREFIX + key}`, sort: 'updated', direction: 'desc', per_page: 10 });
+    const mergedAt = data.filter((p) => p.merged_at).map((p) => time(p.merged_at));
+    if (mergedAt.length) since.set(key, Math.max(...mergedAt));
+    if (!rec || !rec.at) continue;
+    if (mergedAt.some((t) => t >= time(rec.at))) cleared.add(key);
+    else if (data.some((p) => !p.merged_at && p.closed_at && time(p.closed_at) >= time(rec.at))) closed.add(key);
+  }
+  return { cleared, closed, since };
+}
+
 // True when a person closed (without merging) the pull request of this branch after the group's newest decided change.
 async function rejected(github, repo, branch, lastDecidedAt) {
   const { data } = await github.rest.pulls.list({ ...repo, state: 'closed', head: `${repo.owner}:${branch}`, sort: 'updated', direction: 'desc', per_page: 5 });
@@ -354,7 +398,8 @@ async function run({ github, read, repo, config, configPath, repos, core, now = 
     try { prs.push(...(await collectPrs(read, name, now))); } catch (e) { core.warning(`Could not read the pull requests of ${name}: ${e.message}`); }
   }
   const groups = computeGroups({ config, receipts: data.receipts, prs, activity: data.activity });
-  const { actions, demotions } = plan({ config, groups, previous: data.demotions, now });
+  const { cleared, closed: closedKeys, since } = await settle({ github, repo, previous: data.demotions, keys: Object.keys(groups) });
+  const { actions, demotions } = plan({ config, groups, previous: data.demotions, now, cleared, closed: closedKeys, since });
   const paused = ((config.policies && config.policies.mode) || 'shadow') === 'paused';
   const track = { version: 1, generated_at: iso(now), groups: Object.values(groups).map((g) => ({ ...g, level: levelFor((config.apps || []).find((a) => a.name === g.app), g.kind), clean_days: cleanDays(g, now) })) };
   for (const a of actions) core.info(`${a.type} ${a.app}/${a.kind}: ${a.from} -> ${a.to}`);
@@ -380,7 +425,8 @@ async function run({ github, read, repo, config, configPath, repos, core, now = 
     let next;
     try { next = setLevel(original, a.app, a.kind, a.to); } catch (e) { core.warning(`${a.app}/${a.kind}: ${e.message}; no pull request.`); continue; }
     const text = prText(a, now);
-    if (await rejected(github, repo, branch, a.group.last_decided_at)) { core.info(`${a.app}/${a.kind}: the pull request was closed by a person and no newer change was decided; not reopened.`); continue; }
+    const key = keyOf(a.app, a.kind);
+    if (a.type === 'demote' ? closedKeys.has(key) : await rejected(github, repo, branch, a.group.last_decided_at)) { core.info(`${a.app}/${a.kind}: the pull request was closed by a person and no newer change was decided; not reopened.`); continue; }
     keep.push(branch);
     opened.push({ action: a, ...(await propose({ github, repo, base, branch, files: [{ path: configPath, content: next }], title: text.title, body: text.body, message: `ladder: ${a.type} ${a.kind} of ${a.app} to ${a.to}` })) });
   }
@@ -409,6 +455,6 @@ async function main({ github, getOctokit, context, core }) {
 }
 
 module.exports = {
-  LEVELS, DEFAULT_PROMOTE, PREFIX, thresholdsFor, levelFor, applyDemotions, computeGroups, cleanDays, evaluate, plan, setLevel, prText,
+  LEVELS, DEFAULT_PROMOTE, PREFIX, thresholdsFor, levelFor, applyDemotions, computeGroups, settle, cleanDays, evaluate, plan, setLevel, prText,
   readFactoryData, readDemotions, collectPrs, run, main,
 };

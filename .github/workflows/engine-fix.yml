@@ -448,7 +448,8 @@ jobs:
         target: ${{ fromJSON(needs.resolve.outputs.targets) }}
     env:
       # Only the mode: this job runs agent-written code, so it does not even test whether a client secret is set. The publish job's
-      # identity step fails with a clear message when the secret is missing.
+      # identity step fails with a clear message when the secret is missing. Variable-only on purpose: tests/test_agent_isolation.py
+      # requires that no secret expression appears in an agent job, so a client-app run with a missing App secret is caught later, in publish.
       HAS_CLIENT_IDENTITY: ${{ vars.FACTORY_IDENTITY == 'client-app' || vars.FACTORY_IDENTITY == 'client-token' }}
     # Leg 0 keeps the shared group (intake and spec use it too); the other legs need their own so they do not queue behind it.
     concurrency:

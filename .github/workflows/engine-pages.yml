@@ -1,6 +1,6 @@
 # Engine: pages (reusable). Dev copy; the release pipeline moves it to factory-engine as pages.yml.
 # Publishes the dashboard to GitHub Pages: app files, a public config.json (owner, repo, title, snapshot schedule and
-# optional engine keys) and data/snapshot.json (ADR-041, CONTRACTS.md section 39). The dashboard holds no token: it reads
+# optional engine keys) and data/snapshot.json (ADR-041, CONTRACTS.md section 42). The dashboard holds no token: it reads
 # only that file. The snapshot is built here from the GitHub API with the built-in token (read permissions) and the
 # factory-data branch. Nothing else may be in the site (ADR-027); the job fails if it is.
 # The callers (factory-pages.yml) run this on a schedule, by hand and after factory-reconcile; a reusable workflow cannot have its own schedule.

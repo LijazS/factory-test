@@ -54,6 +54,25 @@ async function stepPages(ctx) {
   return domain ? [pagesItem, domain] : [pagesItem];
 }
 
+// A private repository with a public Pages site publishes the dashboard snapshot (item and pull request titles, run names) to the internet.
+// The Pages API field `public` says whether the site is reachable without access control; when it cannot be read, a person must confirm.
+async function stepPagesVisibility({ pages, github, repo }) {
+  const info = (await github.rest.repos.get(repo)).data;
+  if (info.private !== true) return [];
+  let site = null;
+  try {
+    site = (await pages.request('GET /repos/{owner}/{repo}/pages', repo)).data;
+  } catch (e) {
+    if (status(e) === 404) return [];
+  }
+  const fix = 'Settings, Pages, Visibility: Private (GitHub Enterprise Cloud), so only people with access to the repository can open the dashboard; or confirm that this audience may read it. Until then set dashboard.show_finding_titles to false (the default).';
+  if (site && site.public === true) {
+    return [item('pages-visibility', 'Pages visibility', 'warn', 'this repository is private but its GitHub Pages site is PUBLIC: anyone on the internet can read the dashboard snapshot (item, pull request and run titles)', fix)];
+  }
+  if (site && site.public === false) return [item('pages-visibility', 'Pages visibility', 'ok', 'the Pages site is private (access-controlled)')];
+  return [item('pages-visibility', 'Pages visibility', 'warn', 'this repository is private and the factory cannot tell who can open its Pages site: the client must confirm Pages access control', fix)];
+}
+
 // Returns {item, url}: the Pages report item and the dashboard address when it is known.
 async function enablePages({ pages, repo, mode }) {
   const fix = 'Settings, Pages, Source: GitHub Actions.';
@@ -221,6 +240,7 @@ async function run({ github, read, admin, pages, repo, env, now = new Date().toI
   await step('labels', 'Labels', stepLabels);
   await step('data-branch', 'Branch factory-data', stepDataBranch);
   await step('pages', 'GitHub Pages', stepPages);
+  await step('pages-visibility', 'Pages visibility', stepPagesVisibility);
   await step('ruleset', 'Review rule for specs/', stepRuleset);
   await step('codeowners', 'CODEOWNERS for specs/', stepCodeowners);
   await step('secrets', 'Secrets', stepSecrets);

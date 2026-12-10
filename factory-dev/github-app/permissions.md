@@ -1,6 +1,6 @@
 # GitHub App permissions and events
 
-The factory App is private and created by the client from `manifest.json` (ADR-006, ADR-019). It asks for the fewest permissions that let every lane work. The engine mints a short-lived token per job with `actions/create-github-app-token` and asks for only the permissions that job needs (ADR-031, CONTRACTS.md section 10). Each permission below is listed with the lane that needs it and why.
+The factory App is private and created by the client from `manifest.json` (ADR-006; client-app mode, ADR-040 and ADR-041). It is used by workflows only: there is no sign-in, no OAuth callback and no setup wizard, so the manifest has no `redirect_url`, `callback_urls` or `request_oauth_on_install`. It asks for the fewest permissions that let every lane work. The engine mints a short-lived token per job with `actions/create-github-app-token` and asks for only the permissions that job needs (ADR-031, CONTRACTS.md section 10). Each permission below is listed with the lane that needs it and why.
 
 **A permission change is a breaking change for clients** (RELEASE.md, permission-change SOP). Add a row here and in `manifest.json` in the same change; `engine/tests/test_github_app_manifest.py` fails when they differ.
 

@@ -47,12 +47,12 @@ export function settingsView(ctx) {
     h('dt', {}, 'Policy mode'), h('dd', {}, s.mode || '—'),
     h('dt', {}, 'Identity'), h('dd', {}, s.identity),
     h('dt', {}, 'Engine ref'), h('dd', {}, s.engine_ref || '—'),
+    h('dt', {}, 'Finding titles on this site'), h('dd', {}, s.show_finding_titles ? 'shown' : 'hidden (counts only)'),
     Object.entries(s.limits).flatMap(([k, v]) => [h('dt', {}, `limit: ${k}`), h('dd', {}, String(v))]),
     Object.entries(s.budgets).flatMap(([k, v]) => [h('dt', {}, `budget: ${k}`), h('dd', {}, String(v))]));
   return h('div', { class: 'stack' }, head('Settings', `${s.path} on ${snap.repo.default_branch}`),
     panel('Policies and budgets', h('div', { class: 'panel-body' }, kv)),
     panel('Autonomy per app', autonomy),
-    panel(`${s.path} (read-only)`, h('div', { class: 'panel-body' }, h('pre', { class: 'config-text' }, s.text))),
     panel('Change it', h('div', { class: 'panel-body stack' },
       h('p', { class: 'small muted' }, `GitHub's editor proposes the change as a pull request into ${snap.repo.default_branch}; nothing changes until it is merged.`),
       h('div', { class: 'btns' }, handoffLink(H.linkHandoff(H.editFileUrl(repo, snap.repo.default_branch, s.path), 'Edit on GitHub'), { cls: 'btn sm primary' })))));

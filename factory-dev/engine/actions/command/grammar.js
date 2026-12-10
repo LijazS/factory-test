@@ -1,5 +1,5 @@
 'use strict';
-// The fixed /factory comment grammar and what each verb does (CONTRACTS.md section 40, ADR-041).
+// The fixed /factory comment grammar and what each verb does (CONTRACTS.md section 43, ADR-041).
 //
 //   /factory <verb> [arg]        first line of the comment only; everything after the first line is ignored
 //

@@ -26,7 +26,12 @@ HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def canonical_json(value):
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    """Keys sorted by Unicode code point (sorted() on str), no spaces, UTF-8: the same string as canonicalJson in record_activity.js."""
+    if isinstance(value, dict):
+        return "{" + ",".join(json.dumps(k, ensure_ascii=False) + ":" + canonical_json(value[k]) for k in sorted(value)) + "}"
+    if isinstance(value, list):
+        return "[" + ",".join(canonical_json(v) for v in value) + "]"
+    return json.dumps(value, ensure_ascii=False)
 
 
 def chain_hash(record_without_hash):
@@ -73,8 +78,18 @@ def check_manifest(zf, manifest, problems):
     return listed
 
 
-def check_chain(zf, paths, problems, notes):
-    """Lines without `hash` come from before the chain and are counted; once a file has a hashed line, every later line needs one."""
+MONTH_RE = re.compile(r"^activity/(\d{4})-(\d{2})\.jsonl$")
+
+
+def month_number(path):
+    m = MONTH_RE.match(path)
+    return int(m.group(1)) * 12 + int(m.group(2)) if m else None
+
+
+def check_chain(zf, paths, problems, notes, manifest=None):
+    """Lines without `hash` come from before the chain and are counted; once a file has a hashed line, every later line needs one.
+    A month's first `prev` must be the last hash of the month before when that month is in the pack; a later file may not restart at
+    genesis; the manifest's `activity_head` (when present) must be the last hash in the pack."""
     last_of_file = {}
     lines_checked = 0
     for path in sorted(p for p in paths if p.startswith("activity/") and p.endswith(".jsonl")):
@@ -95,7 +110,14 @@ def check_chain(zf, paths, problems, notes):
             if not HASH_RE.match(str(record["hash"])) or chain_hash(body) != record["hash"]:
                 problems.append(f"{path} line {number}: hash does not match the line")
             if prev is None:
-                if record.get("prev") != GENESIS:
+                before = [q for q in last_of_file if month_number(q) is not None and month_number(path) is not None and month_number(q) == month_number(path) - 1]
+                if before and record.get("prev") == GENESIS:
+                    problems.append(f"{path} line {number}: the chain restarts at genesis in the middle of the range ({before[0]} comes before it)")
+                elif before and record.get("prev") != last_of_file[before[0]]:
+                    problems.append(f"{path} line {number}: prev is not the last hash of {before[0]} (the chain is broken between the months)")
+                elif last_of_file and not before and record.get("prev") == GENESIS:
+                    problems.append(f"{path} line {number}: the chain restarts at genesis in the middle of the range")
+                elif not before and record.get("prev") != GENESIS:
                     anchors = [h for h in last_of_file.values() if h == record.get("prev")]
                     notes.append(f"{path} line {number}: chain starts after the pack, anchor prev {record.get('prev')}" + (" (continues the previous file)" if anchors else ""))
             elif record.get("prev") != prev:
@@ -106,6 +128,14 @@ def check_chain(zf, paths, problems, notes):
             last_of_file[path] = prev
         if unchained:
             notes.append(f"{path}: {unchained} line(s) without a hash (from before the chain)")
+    head = (manifest or {}).get("activity_head")
+    if head is not None:
+        last_path = max(last_of_file, default=None)
+        expected = {"file": last_path, "hash": last_of_file.get(last_path)} if last_path else {"file": None, "hash": None}
+        if not isinstance(head, dict) or head.get("hash") != expected["hash"] or head.get("file") != expected["file"]:
+            problems.append(f"manifest: activity_head {json.dumps(head)[:120]} is not the last hash in the pack ({expected['hash']})")
+    else:
+        notes.append("manifest: no activity_head (a pack from before the head hash was pinned)")
     return lines_checked
 
 
@@ -191,7 +221,7 @@ def verify(zip_path):
             return problems + ["manifest.json is missing or not JSON"], notes, {}
         listed = check_manifest(zf, manifest, problems)
         paths = set(listed)
-        stats = {"files": len(listed), "chained_lines": check_chain(zf, paths, problems, notes), "controls": check_controls(zf, paths, problems)}
+        stats = {"files": len(listed), "chained_lines": check_chain(zf, paths, problems, notes, manifest), "controls": check_controls(zf, paths, problems)}
     return problems, notes, stats
 
 

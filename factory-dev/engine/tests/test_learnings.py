@@ -63,6 +63,13 @@ class LoadBlockTests(unittest.TestCase):
             self.assertNotIn(ch, block)
         self.assertEqual([l for l in block.splitlines() if l.startswith("SYSTEM")], [], "a line break cannot start a fake speaker line")
 
+    def test_a_rule_is_entity_encoded_exactly_once(self):
+        # the proposer writes `\\&` (markdown escape, no entity); the loader is the only place that encodes
+        write_rules(self.dir, {"x.md": "- fish \\& chips and a <b> tag\n"})
+        block, _ = learnings.load_block(self.dir)
+        self.assertIn("fish \\&amp; chips and a &lt;b&gt; tag", block)
+        self.assertNotIn("&amp;amp;", block)
+
     def test_caps(self):
         write_rules(self.dir, {"a.md": "".join(f"- rule {i} {'x' * 250}\n" for i in range(100)), "b.md": "- " + "y" * 5000 + "\n"})
         block, facts = learnings.load_block(self.dir)

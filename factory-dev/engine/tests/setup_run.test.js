@@ -44,7 +44,7 @@ function fake(state = {}) {
     },
     rest: {
       repos: {
-        get: async () => ({ data: { default_branch: 'main' } }),
+        get: async () => ({ data: { default_branch: 'main', private: s.private } }),
         getBranch: async () => ({ data: { commit: { sha: 'head1' } } }),
         getContent: async ({ owner, repo, path: p, ref }) => {
           if (p === '') {
@@ -148,7 +148,7 @@ test('a github.io dashboard address gets a warn item that recommends a custom do
   assert.match(domain.detail, /acme\.github\.io/);
   assert.match(domain.fix, /Recommended, not required/);
   assert.match(domain.fix, /Custom domain/);
-  assert.match(domain.fix, /DASHBOARD_ORIGIN/);
+  assert.doesNotMatch(domain.fix, /DASHBOARD_ORIGIN|sign-in/);
 });
 
 test('a freshly enabled Pages site is on github.io, so setup warns; an unreadable or absent site gives no domain item', async () => {
@@ -221,4 +221,18 @@ test('without any visible repo the draft lists the factory repo itself', async (
   await go(f, { MODE: 'apply' });
   const file = f.writes.find((w) => w[0] === 'file');
   assert.match(file[3], /- name: acme\/factory/);
+});
+
+test('a private repository with a public Pages site is warned about loudly; private or unknown is handled', async () => {
+  const site = { build_type: 'workflow', html_url: 'https://acme.github.io/factory/' };
+  const pub = await go(fake({ private: true, hasDataBranch: true, pages: { ...site, public: true } }), { MODE: 'check' });
+  assert.strictEqual(item(pub, 'pages-visibility').status, 'warn');
+  assert.match(item(pub, 'pages-visibility').detail, /PUBLIC/);
+  const priv = await go(fake({ private: true, hasDataBranch: true, pages: { ...site, public: false } }), { MODE: 'check' });
+  assert.strictEqual(item(priv, 'pages-visibility').status, 'ok');
+  const unknown = await go(fake({ private: true, hasDataBranch: true, pages: site }), { MODE: 'check' });
+  assert.strictEqual(item(unknown, 'pages-visibility').status, 'warn');
+  assert.match(item(unknown, 'pages-visibility').detail, /client must confirm/);
+  const open = await go(fake({ hasDataBranch: true, pages: { ...site, public: true } }), { MODE: 'check' });
+  assert.strictEqual(open.items.find((i) => i.id === 'pages-visibility'), undefined, 'a public repository has nothing to warn about');
 });

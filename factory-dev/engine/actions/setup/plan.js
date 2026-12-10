@@ -13,8 +13,6 @@ const SECRETS = [
   { name: 'ANTHROPIC_API_KEY', need: 'model', fix: 'Add ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN (personal testing with a Claude subscription), or FACTORY_AWS_ROLE_ARN for Bedrock over OIDC (CLIENT-SETUP.md step 4).' },
   { name: 'CLAUDE_CODE_OAUTH_TOKEN', need: 'model', fix: '' },
   { name: 'FACTORY_AWS_ROLE_ARN', need: 'model', fix: '' },
-  { name: 'FACTORY_APP_CLIENT_ID', need: 'optional', fix: 'Dashboard sign-in (CLIENT-SETUP.md step 4b).' },
-  { name: 'FACTORY_APP_CLIENT_SECRET', need: 'optional', fix: 'Dashboard sign-in (CLIENT-SETUP.md step 4b).' },
   { name: 'JIRA_BASE_URL', need: 'optional', fix: 'Jira comments.' },
   { name: 'JIRA_USER', need: 'optional', fix: 'Jira comments.' },
   { name: 'JIRA_TOKEN', need: 'optional', fix: 'Jira comments.' },
@@ -89,8 +87,8 @@ function planDashboardDomain(url) {
     id, title, status: 'warn',
     detail: `the dashboard is served from ${host}; every GitHub Pages site of this organisation shares that origin`,
     fix: 'Recommended, not required: it keeps working as it is. To close the gap, give the dashboard a custom domain you control '
-      + '(Settings, Pages, Custom domain; add the DNS record; tick Enforce HTTPS), then set the sign-in helper variable DASHBOARD_ORIGIN '
-      + 'to the new origin and run engine-pages again.',
+      + '(Settings, Pages, Custom domain; add the DNS record; tick Enforce HTTPS), then run engine-pages again '
+      + 'so the dashboard is published at the new address.',
   };
 }
 
