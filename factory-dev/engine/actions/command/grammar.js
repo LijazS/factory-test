@@ -34,6 +34,9 @@ const HELP = `Commands (first line of the comment, nothing else is read): ${Obje
 // {kind: 'invalid', reason} when it starts like one but is not valid, or {kind: 'ok', verb, arg, needs}.
 // Only an ASCII "/factory" at the very start of the first line counts: a "/factory" later in the line, in a quote, in another
 // line or spelled with look-alike letters is not a command.
+// Text from a comment that is echoed back: no @ (no mentions), no backticks (cannot close the span), as one code span.
+const echo = (text) => `\`${String(text).replace(/[@`]/g, '').slice(0, 30)}\``;
+
 function parse(body) {
   if (typeof body !== 'string') return { kind: 'none' };
   const line = body.slice(0, MAX_LINE * 5).split(/[\r\n\u2028\u2029]/)[0];
@@ -43,7 +46,7 @@ function parse(body) {
   const words = line.slice('/factory'.length).trim().split(/[ \t]+/).filter(Boolean);
   if (words.length === 0) return { kind: 'invalid', reason: 'No verb after `/factory`.' };
   const verb = words[0];
-  if (!Object.prototype.hasOwnProperty.call(VERBS, verb)) return { kind: 'invalid', reason: `Unknown verb \`${verb.slice(0, 30)}\`.` };
+  if (!Object.prototype.hasOwnProperty.call(VERBS, verb)) return { kind: 'invalid', reason: `Unknown verb ${echo(verb)}.` };
   const def = VERBS[verb];
   const rest = words.slice(1);
   if (def.arg === null) {
@@ -57,7 +60,7 @@ function parse(body) {
   if (rest.length > 1) return { kind: 'invalid', reason: `\`/factory ${verb}\` takes at most one argument; free text is not read.` };
   if (def.arg === 'issue') {
     const m = rest.length ? ISSUE_ARG.exec(rest[0]) : null;
-    if (rest.length && !m) return { kind: 'invalid', reason: `\`${rest[0].slice(0, 30)}\` is not an issue number.` };
+    if (rest.length && !m) return { kind: 'invalid', reason: `${echo(rest[0])} is not an issue number.` };
     return { kind: 'ok', verb, arg: m ? m[1] : '', needs: def.needs || '' };
   }
   if (rest.length && !REASON_ARG.test(rest[0])) return { kind: 'invalid', reason: 'The reason is one word of letters, digits, dots, dashes and underscores (at most 40).' };

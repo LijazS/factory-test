@@ -60,6 +60,13 @@ test('unicode look-alikes are not commands', () => {
   invalid('/factory spec 12 \u202e');
 });
 
+test('echoed text has no mentions or backticks and sits in one code span', () => {
+  assert.equal(invalid('/factory @octocat').reason, 'Unknown verb `octocat`.');
+  assert.equal(invalid('/factory a`b@org/team').reason, 'Unknown verb `aborg/team`.');
+  assert.equal(invalid('/factory ```@x').reason, 'Unknown verb `x`.');
+  assert.equal(invalid('/factory spec @user`x').reason, '`userx` is not an issue number.');
+});
+
 test('unknown verbs, missing verbs and bad arguments are refused with a reason', () => {
   assert.match(invalid('/factory').reason, /No verb/);
   assert.match(invalid('/factory deploy').reason, /Unknown verb/);
