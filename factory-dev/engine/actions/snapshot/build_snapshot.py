@@ -22,7 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 VERSION = 1
 DATA_BRANCH = "factory-data"
@@ -118,6 +118,10 @@ class Api:
 
 def label_names(labels):
     return [x for x in ((l if isinstance(l, str) else (l or {}).get("name")) for l in labels or []) if x]
+
+
+# Items of these types are findings: their titles and status messages are published only with dashboard.show_finding_titles.
+SECURITY_TYPES = ("vuln", "pentest")
 
 
 def parse_labels(labels):
@@ -342,7 +346,7 @@ def normalise_release(name, r):
 
 
 def front_matter(text):
-    """The YAML front matter of the pen-test authorization file (between the first two --- lines), cut to 6000 characters."""
+    """The YAML front matter of the pen-test authorization file (between the first two --- lines). Never published as is."""
     lines = str(text or "").replace("\r\n", "\n").split("\n")
     if not lines or lines[0].strip() != "---":
         return ""
@@ -350,7 +354,61 @@ def front_matter(text):
         end = lines.index("---", 1)
     except ValueError:
         return ""
-    return clip("\n".join(lines[1:end]), 6000)
+    return "\n".join(lines[1:end])[:20000]
+
+
+def _as_time(v):
+    if isinstance(v, datetime):
+        return v if v.tzinfo else v.replace(tzinfo=timezone.utc)
+    if isinstance(v, date):
+        return datetime(v.year, v.month, v.day, tzinfo=timezone.utc)
+    if isinstance(v, str):
+        try:
+            return _as_time(datetime.fromisoformat(v.replace("Z", "+00:00")))
+        except ValueError:
+            return None
+    return None
+
+
+def authorization_summary(text, now):
+    """What the dashboard may know about the pen-test authorization: authorized now, window end, number of targets.
+    Owner, contact, URLs and techniques are never published. A file that does not parse gives authorized=false."""
+    out = {"authorized": False, "window_end": None, "targets": 0}
+    try:
+        import yaml  # PyYAML, installed by the workflow step
+        doc = yaml.safe_load(front_matter(text))
+        window = doc.get("window") if isinstance(doc, dict) else None
+        targets = doc.get("targets") if isinstance(doc, dict) else None
+        start, end = _as_time(window.get("start")), _as_time(window.get("end"))
+        count = len(targets) if isinstance(targets, list) else 0
+    except Exception:  # noqa: BLE001 (anything unreadable counts as not authorized)
+        return out
+    out["targets"] = count
+    if end:
+        out["window_end"] = end.strftime("%Y-%m-%dT%H:%M:%SZ")
+    out["authorized"] = bool(start and end and count and start <= now <= end)
+    return out
+
+
+REPORT_METRIC_FIELDS = ("value", "numerator", "denominator", "note")
+
+
+def pick_report(data):
+    """Only what the dashboard shows of a weekly report: week, generated_at and per metric value, numerator, denominator, note."""
+    if not isinstance(data, dict):
+        return {}
+    metrics = data.get("metrics")
+    if isinstance(metrics, dict):
+        pairs = list(metrics.items())
+    elif isinstance(metrics, list):
+        pairs = [(m.get("name"), m) for m in metrics if isinstance(m, dict)]
+    else:
+        pairs = []
+    out = {k: data[k] for k in ("week", "generated_at") if isinstance(data.get(k), str)}
+    out["metrics"] = {str(k)[:80]: {f: (m[f][:300] if isinstance(m[f], str) else m[f]) for f in REPORT_METRIC_FIELDS
+                                     if f in m and (m[f] is None or isinstance(m[f], (str, int, float, bool)))}
+                      for k, m in pairs[:50] if k and isinstance(m, dict)}
+    return out
 
 
 def pick_sync_prs(pulls):
@@ -435,7 +493,7 @@ def _pull_details(api, refs_by_item, default_repo):
         return list(pool.map(load, wanted))
 
 
-def _items(api, repo, cfg):
+def _items(api, repo, cfg, show_titles=False):
     issues = api.get_all(f"/repos/{repo}/issues?state=all&sort=updated&direction=desc&per_page=100", max_pages=3)
     items = []
     for issue in issues:
@@ -445,7 +503,7 @@ def _items(api, repo, cfg):
         if not (p["type"] or p["stage"]):
             continue
         items.append({
-            "number": issue["number"], "title": clip(issue.get("title"), 200), "url": issue.get("html_url") or "",
+            "number": issue["number"], "title": clip(issue.get("title"), 200) if (show_titles or p["type"] not in SECURITY_TYPES) else "", "url": issue.get("html_url") or "",
             "state": issue.get("state") or "open", "updated_at": issue.get("updated_at"),
             "opened_by": (issue.get("user") or {}).get("login") or "",
             "type": p["type"], "stage": p["stage"], "app": p["app"], "tier": p["tier"],
@@ -466,7 +524,7 @@ def _items(api, repo, cfg):
         item["proof"] = proof_chip(meta)
         if isinstance(meta.get("spec_dir"), str) and SPEC_DIR_RE.match(meta["spec_dir"]):
             item["spec_dir"] = meta["spec_dir"]
-        if item["needs_human"]:
+        if item["needs_human"] and (show_titles or item["type"] not in SECURITY_TYPES):
             item["message"] = clip(status_message(c["body"]), 600)
 
     with ThreadPoolExecutor(max_workers=6) as pool:
@@ -541,7 +599,8 @@ def build(api, cfg, now=None):
     info = api.get(f"/repos/{repo}") or {}
     branch = info.get("default_branch") if isinstance(info.get("default_branch"), str) else "main"
 
-    items = _items(api, repo, cfg)
+    settings, runbooks = _settings(api, repo, branch, cfg)
+    items = _items(api, repo, cfg, settings.get("show_finding_titles"))
     refs = [(i["number"], i["prs"]) for i in items if i["state"] == "open" and i["prs"]]
     pulls = _pull_details(api, refs, repo)
     by_key = {(p["repo"], p["number"]): p for p in pulls}
@@ -570,7 +629,6 @@ def build(api, cfg, now=None):
         s = summarize_run(setup_runs[0])
         setup = {k: s[k] for k in ("id", "outcome", "kind", "event", "url", "created_at")}
 
-    settings, runbooks = _settings(api, repo, branch, cfg)
     findings = normalise_findings(_read_json(api, repo, "findings/index.json", DATA_BRANCH), settings.get("show_finding_titles"))
     pentest_index = _read_json(api, repo, "pentest/index.json", DATA_BRANCH)
     pentest_runs = [r for r in runs if r["workflow"] == "factory-pentest"]
@@ -582,7 +640,7 @@ def build(api, cfg, now=None):
     if report_files:
         data = _read_json(api, repo, f"reports/{report_files[-1]}", DATA_BRANCH)
         if isinstance(data, (dict, list)) and len(json.dumps(data)) <= 200000:
-            report = {"name": report_files[-1], "data": data}
+            report = {"name": report_files[-1], "data": pick_report(data)}
 
     upstream = cfg.get("upstream") or ""
     release = None
@@ -606,7 +664,7 @@ def build(api, cfg, now=None):
         "runs": runs,
         "waiting_runs": waiting,
         "security": findings,
-        "pentest": {"authorization": front_matter(auth_text) if auth_text is not None else None,
+        "pentest": {"authorization": authorization_summary(auth_text, now) if auth_text is not None else None,
                     "runs": pentest_runs, "index_updated_at": pentest_index.get("updated_at") if isinstance(pentest_index, dict) and isinstance(pentest_index.get("updated_at"), str) else None},
         "releases": _releases(api, repo, apps),
         "report": report,

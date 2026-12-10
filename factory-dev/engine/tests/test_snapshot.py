@@ -88,7 +88,7 @@ def make_api():
     files = {
         ("factory.yml", "main"): factory_yml,
         ("VERSION", "main"): "v1.2.0\n",
-        ("security/pentest-authorization.md", "main"): "---\nowner: pat\ntargets: [https://staging.example.com]\n---\nBody with SECRET text\n",
+        ("security/pentest-authorization.md", "main"): "---\nowner: Pat Owner\ntargets: [https://staging.example.com, https://api.staging.example.com]\nwindow: {start: 2026-12-01T00:00:00Z, end: 2026-12-24T00:00:00Z}\ntechniques: [recon]\nemergency_contact: sos-line@example.com\n---\nBody with SECRET text\n",
         ("findings/index.json", "factory-data"): json.dumps({"updated_at": "2026-12-10T00:00:00Z", "findings": {"fp1": {"tool": "trivy", "severity": "high", "title": "CVE-1", "repo": "acme/shop", "package": "x", "installed_version": "1", "fixed_version": "2", "status": "open", "issue": 12}, "fp2": "junk"}}),
         ("reports/2026-W49.json", "factory-data"): json.dumps({"week": "2026-W49", "metrics": {"hours_saved": {"value": 4, "numerator": 4, "denominator": 1}}, "new_field": {"a": 1}}),
         ("reports/2026-W48.json", "factory-data"): "{}",
@@ -166,7 +166,7 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(s["security"]["counts"], {"critical": 0, "high": 1, "medium": 0, "low": 0})
         self.assertFalse(s["security"]["titles_shown"])
         self.assertEqual(s["report"]["name"], "2026-W49.json")
-        self.assertEqual(s["report"]["data"]["new_field"], {"a": 1}, "the report is passed on as written")
+        self.assertNotIn("new_field", s["report"]["data"], "fields the dashboard does not use are dropped")
         rel = s["releases"][0]["releases"][0]
         self.assertEqual((rel["version"], rel["items"], rel["approved_by"], len(rel["notes"])), ("v1.0.0", [3, 4], "pat", 4000))
         api = make_api()
@@ -203,12 +203,46 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(s["engine"]["upstream"]["tag"], "v1.3.0")
         self.assertEqual([p["number"] for p in s["engine"]["sync_prs"]], [40])
 
-    def test_pentest_authorization_is_only_the_front_matter(self):
-        auth = build()["pentest"]["authorization"]
-        self.assertIn("owner: pat", auth)
-        self.assertNotIn("SECRET", auth)
+    def test_pentest_authorization_is_only_a_summary(self):
+        s = build()
+        self.assertEqual(s["pentest"]["authorization"], {"authorized": True, "window_end": "2026-12-24T00:00:00Z", "targets": 2})
+        text = json.dumps(s)
+        for needle in ("Pat Owner", "sos-line", "staging.example.com", "recon", "SECRET"):
+            self.assertNotIn(needle, text)
         self.assertEqual(snap.front_matter("no front matter"), "")
         self.assertEqual(snap.front_matter("---\nnever closed"), "")
+
+    def test_authorization_summary_cases(self):
+        f = snap.authorization_summary
+        self.assertEqual(f("---\nowner: x\ntargets: [https://a.example.com]\nwindow: {start: 2000-01-01T00:00:00Z, end: 2000-01-02T00:00:00Z}\n---\n", NOW),
+                         {"authorized": False, "window_end": "2000-01-02T00:00:00Z", "targets": 1})
+        self.assertEqual(f("---\ntargets: []\nwindow: {start: 2026-12-01, end: 2026-12-31}\n---\n", NOW)["authorized"], False)
+        self.assertEqual(f("---\ntargets: [a]\nwindow: {start: 2026-12-01, end: 2026-12-31}\n---\n", NOW)["authorized"], True)
+        for bad in ("", "garbage", "---\n: : [\n---\n", "---\n- a\n---\n"):
+            self.assertEqual(f(bad, NOW), {"authorized": False, "window_end": None, "targets": 0})
+
+    def test_security_item_titles_follow_the_setting(self):
+        def with_vuln(show):
+            api = make_api()
+            key = f"/repos/{REPO}/issues?state=all&sort=updated&direction=desc&per_page=100"
+            api.routes[key] = api.routes[key] + [{"number": 30, "title": "SQLi in /login", "state": "open", "labels": [{"name": "type:vuln"}, {"name": "stage:needs-human"}, {"name": "stage:triage"}], "html_url": "u", "user": {"login": "x"}},
+                                                 {"number": 31, "title": "XSS poc", "state": "open", "labels": [{"name": "type:pentest"}, {"name": "stage:triage"}], "html_url": "u", "user": {"login": "x"}}]
+            if show:
+                api.files[("factory.yml", "main")] += "dashboard: {show_finding_titles: true}\n"
+            return {i["number"]: i["title"] for i in build(api)["items"]}
+        hidden = with_vuln(False)
+        self.assertEqual((hidden[30], hidden[31], hidden[12]), ("", "", "Add CSV export"))
+        shown = with_vuln(True)
+        self.assertEqual((shown[30], shown[31]), ("SQLi in /login", "XSS poc"))
+
+    def test_report_keeps_only_dashboard_fields(self):
+        api = make_api()
+        api.files[("reports/2026-W49.json", "factory-data")] = json.dumps({"week": "2026-W49", "generated_at": "2026-12-07T00:00:00Z", "secret_top": "TOPSECRET", "repos": ["acme/private"],
+            "metrics": {"hours_saved": {"value": 4, "numerator": 4, "denominator": 1, "note": "n", "raw": {"issues": ["TITLE"]}}, "bad": "x"}})
+        data = build(api)["report"]["data"]
+        self.assertEqual(data, {"week": "2026-W49", "generated_at": "2026-12-07T00:00:00Z", "metrics": {"hours_saved": {"value": 4, "numerator": 4, "denominator": 1, "note": "n"}}})
+        self.assertEqual(snap.pick_report("junk"), {})
+        self.assertEqual(snap.pick_report({"metrics": [{"name": "a", "value": 1, "x": 2}]}), {"metrics": {"a": {"value": 1}}})
 
     def test_no_secret_or_raw_comment_text_reaches_the_file(self):
         text = json.dumps(build())

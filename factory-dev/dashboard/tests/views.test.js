@@ -111,6 +111,15 @@ test('activity, security and qa views render without a network', () => {
   }
 });
 
+test('pen test view shows the summary and nothing else from the authorization', () => {
+  const s = snap({ pentest: { authorization: { authorized: true, window_end: '2026-12-24T00:00:00Z', targets: 2, owner: 'Pat Owner', emergency_contact: 'sos@example.com' }, runs: [], index_updated_at: null } });
+  const text = V.pentestView(ctx(s)).textContent;
+  assert.match(text, /Authorized now\?/);
+  assert.match(text, /2026-12-24/);
+  assert.match(text, /2 targets/);
+  assert.doesNotMatch(text, /Pat Owner|sos@example\.com/);
+});
+
 test('security view lists findings from the snapshot', () => {
   const s = snap({ security: { findings: [{ number: 3, title: 'XSS in search', url: 'https://github.com/acme/factory/issues/3', severity: 'high', status: 'open', tool: 'zap', app: 'shop', repo: 'acme/shop' }], updated_at: '2026-12-10T08:00:00Z' } });
   assert.match(V.securityView(ctx(s)).textContent, /XSS in search/);
