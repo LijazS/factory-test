@@ -616,7 +616,7 @@
     {
       "construct": "when: manual",
       "id": "I062",
-      "note": "The job waits for approval through the GitHub environment 'production'.",
+      "note": "Runs only from 'Run workflow' with the checkbox `run_deploy-prod` ticked; it then also waits for approval through the GitHub environment 'production'.",
       "question": "Add required reviewers to the environment 'production' (Settings, Environments) so the job waits for approval.",
       "scope": "job:deploy-prod",
       "source": "manual",
@@ -844,11 +844,11 @@
       "target": ""
     },
     {
-      "construct": "needs on skippable jobs",
+      "construct": "artifact download from skippable job",
       "id": "I085",
-      "note": "A needed job may be skipped by its rules; `!failure() && !cancelled()` keeps this job running, as in GitLab.",
+      "note": "The job runs only when the job it downloads artifacts from succeeded (`needs.<job>.result == 'success'`); a skipped producer skips this job instead of failing the download.",
       "question": "",
-      "scope": "job:browsers",
+      "scope": "job:unit",
       "source": "compile",
       "status": "mapped",
       "target": ""
@@ -858,8 +858,8 @@
       "id": "I086",
       "note": "A needed job may be skipped by its rules; `!failure() && !cancelled()` keeps this job running, as in GitLab.",
       "question": "",
-      "scope": "job:docker-image",
-      "source": "compile, unit, browsers",
+      "scope": "job:browsers",
+      "source": "compile",
       "status": "mapped",
       "target": ""
     },
@@ -868,18 +868,18 @@
       "id": "I087",
       "note": "A needed job may be skipped by its rules; `!failure() && !cancelled()` keeps this job running, as in GitLab.",
       "question": "",
-      "scope": "job:deploy-prod",
-      "source": "compile, docker-image",
+      "scope": "job:docker-image",
+      "source": "compile, unit, browsers",
       "status": "mapped",
       "target": ""
     },
     {
-      "construct": "needs on skippable jobs",
+      "construct": "artifact download from skippable job",
       "id": "I088",
-      "note": "A needed job may be skipped by its rules; `!failure() && !cancelled()` keeps this job running, as in GitLab.",
+      "note": "The job runs only when the job it downloads artifacts from succeeded (`needs.<job>.result == 'success'`); a skipped producer skips this job instead of failing the download.",
       "question": "",
-      "scope": "job:deploy-review",
-      "source": "compile, docker-image",
+      "scope": "job:docker-image",
+      "source": "compile",
       "status": "mapped",
       "target": ""
     },
@@ -888,8 +888,58 @@
       "id": "I089",
       "note": "A needed job may be skipped by its rules; `!failure() && !cancelled()` keeps this job running, as in GitLab.",
       "question": "",
+      "scope": "job:deploy-prod",
+      "source": "compile, docker-image",
+      "status": "mapped",
+      "target": ""
+    },
+    {
+      "construct": "artifact download from skippable job",
+      "id": "I090",
+      "note": "The job runs only when the job it downloads artifacts from succeeded (`needs.<job>.result == 'success'`); a skipped producer skips this job instead of failing the download.",
+      "question": "",
+      "scope": "job:deploy-prod",
+      "source": "compile",
+      "status": "mapped",
+      "target": ""
+    },
+    {
+      "construct": "needs on skippable jobs",
+      "id": "I091",
+      "note": "A needed job may be skipped by its rules; `!failure() && !cancelled()` keeps this job running, as in GitLab.",
+      "question": "",
+      "scope": "job:deploy-review",
+      "source": "compile, docker-image",
+      "status": "mapped",
+      "target": ""
+    },
+    {
+      "construct": "artifact download from skippable job",
+      "id": "I092",
+      "note": "The job runs only when the job it downloads artifacts from succeeded (`needs.<job>.result == 'success'`); a skipped producer skips this job instead of failing the download.",
+      "question": "",
+      "scope": "job:deploy-review",
+      "source": "compile",
+      "status": "mapped",
+      "target": ""
+    },
+    {
+      "construct": "needs on skippable jobs",
+      "id": "I093",
+      "note": "A needed job may be skipped by its rules; `!failure() && !cancelled()` keeps this job running, as in GitLab.",
+      "question": "",
       "scope": "job:wiki",
       "source": "compile, docker-image",
+      "status": "mapped",
+      "target": ""
+    },
+    {
+      "construct": "artifact download from skippable job",
+      "id": "I094",
+      "note": "The job runs only when the job it downloads artifacts from succeeded (`needs.<job>.result == 'success'`); a skipped producer skips this job instead of failing the download.",
+      "question": "",
+      "scope": "job:wiki",
+      "source": "compile",
       "status": "mapped",
       "target": ""
     }
@@ -959,7 +1009,7 @@
     },
     {
       "emitted": true,
-      "hash": "64937c49410c3817",
+      "hash": "c735464a4fbf5f41",
       "id": "unit",
       "items": [
         "I017",
@@ -974,7 +1024,8 @@
         "I036",
         "I037",
         "I038",
-        "I084"
+        "I084",
+        "I085"
       ],
       "name": "unit",
       "stage": "test",
@@ -999,7 +1050,7 @@
         "I046",
         "I047",
         "I048",
-        "I085"
+        "I086"
       ],
       "name": "browsers",
       "stage": "test",
@@ -1007,7 +1058,7 @@
     },
     {
       "emitted": true,
-      "hash": "9bc358b21ffd1d2d",
+      "hash": "f10d6ebe145dbd49",
       "id": "docker-image",
       "items": [
         "I013",
@@ -1025,7 +1076,8 @@
         "I056",
         "I057",
         "I058",
-        "I086"
+        "I087",
+        "I088"
       ],
       "name": "docker-image",
       "stage": "package",
@@ -1033,7 +1085,7 @@
     },
     {
       "emitted": true,
-      "hash": "6cd1ebdedc38d558",
+      "hash": "7f0cca8bb37f46c2",
       "id": "deploy-prod",
       "items": [
         "I015",
@@ -1047,7 +1099,8 @@
         "I062",
         "I063",
         "I064",
-        "I087"
+        "I089",
+        "I090"
       ],
       "name": "deploy-prod",
       "stage": "deploy",
@@ -1055,7 +1108,7 @@
     },
     {
       "emitted": true,
-      "hash": "e733f67cef393352",
+      "hash": "c350b79d11c2f5dd",
       "id": "deploy-review",
       "items": [
         "I016",
@@ -1070,7 +1123,8 @@
         "I069",
         "I070",
         "I071",
-        "I088"
+        "I091",
+        "I092"
       ],
       "name": "deploy-review",
       "stage": "deploy",
@@ -1078,7 +1132,7 @@
     },
     {
       "emitted": true,
-      "hash": "d002abe87a55471a",
+      "hash": "945ae1ed4e51d9bb",
       "id": "notify-failure",
       "items": [
         "I017",
@@ -1109,7 +1163,7 @@
     },
     {
       "emitted": true,
-      "hash": "47be0e1414009615",
+      "hash": "a2f262b921d2d413",
       "id": "wiki",
       "items": [
         "I017",
@@ -1120,7 +1174,8 @@
         "I080",
         "I081",
         "I082",
-        "I089"
+        "I093",
+        "I094"
       ],
       "name": "wiki",
       "stage": "deploy",
@@ -1128,7 +1183,7 @@
     }
   ],
   "manual_baseline_minutes": null,
-  "pr_body": "## Migration summary\n\nGitLab CI migrated to GitHub Actions by the deterministic converter (`.gitlab-ci.yml`, `ci/deploy.yml` to `.github/workflows/ci.yml`).\n\nMapping: **61 mapped**, **24 approximated**, **4 unmapped** (12 source jobs, 10 emitted).\n\nApproximated and unmapped items are open questions for a person. Details: [MIGRATION.md](MIGRATION.md).\n",
+  "pr_body": "## Migration summary\n\nGitLab CI migrated to GitHub Actions by the deterministic converter (`.gitlab-ci.yml`, `ci/deploy.yml` to `.github/workflows/ci.yml`).\n\nMapping: **66 mapped**, **24 approximated**, **4 unmapped** (12 source jobs, 10 emitted).\n\nApproximated and unmapped items are open questions for a person. Details: [MIGRATION.md](MIGRATION.md).\n",
   "questions": [
     {
       "id": "Q1",
@@ -1191,7 +1246,7 @@
     "approximated": 24,
     "jobs": 12,
     "jobs_emitted": 10,
-    "mapped": 61,
+    "mapped": 66,
     "open": 28,
     "unmapped": 4
   },
@@ -1215,6 +1270,6 @@
   ],
   "unresolved_variables": [],
   "version": 1,
-  "workflow_hash": "4fab9707ad60a2d5",
+  "workflow_hash": "e0c9fd36bf1553c8",
   "workflow_open": true
 }

@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      run_deploy-prod:
+        description: Run the manual job 'deploy-prod'
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
@@ -67,7 +72,7 @@ jobs:
   unit:
     needs:
       - compile
-    if: "!failure() && !cancelled() && github.event_name != 'pull_request'"
+    if: "!failure() && !cancelled() && github.event_name != 'pull_request' && needs.compile.result == 'success'"
     runs-on:
       - self-hosted
       - docker
@@ -156,7 +161,7 @@ jobs:
       - compile
       - unit
       - browsers
-    if: "!failure() && !cancelled() && github.ref == 'refs/heads/main'"
+    if: "!failure() && !cancelled() && github.ref == 'refs/heads/main' && needs.compile.result == 'success'"
     runs-on:
       - self-hosted
       - docker
@@ -200,7 +205,7 @@ jobs:
     needs:
       - compile
       - docker-image
-    if: "!failure() && !cancelled() && github.ref == 'refs/heads/main'"
+    if: "!failure() && !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.run_deploy-prod && needs.compile.result == 'success'"
     runs-on:
       - self-hosted
       - docker
@@ -231,7 +236,7 @@ jobs:
     needs:
       - compile
       - docker-image
-    if: "!failure() && !cancelled() && github.event_name == 'pull_request' && !(github.ref_name == 'main')"
+    if: "!failure() && !cancelled() && github.event_name == 'pull_request' && !(github.ref_name == 'main') && needs.compile.result == 'success'"
     runs-on:
       - self-hosted
       - docker
@@ -278,6 +283,7 @@ jobs:
         with:
           name: compile
           path: dist
+        continue-on-error: true
       - name: Script
         run: |
           npm ci --cache .npm --prefer-offline
@@ -294,7 +300,7 @@ jobs:
     needs:
       - compile
       - docker-image
-    if: "!failure() && !cancelled() && github.event_name != 'pull_request'"
+    if: "!failure() && !cancelled() && github.event_name != 'pull_request' && needs.compile.result == 'success'"
     runs-on:
       - self-hosted
       - docker

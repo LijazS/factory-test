@@ -322,12 +322,27 @@ class WhenAndFailure(ConverterCase):
         self.assertEqual(wf["jobs"]["j"]["if"], "github.event_name == 'workflow_dispatch' && inputs.run_j")
         self.assertEqual(self.items(c, "when: manual")[0]["status"], "approximated")
 
-    def test_manual_with_environment_uses_reviewers(self):
+    def test_manual_with_environment_is_dispatch_only_and_asks_for_reviewers(self):
         c = self.conv("j: {script: [x], when: manual, environment: production}\n")
         job = self.job(c, "j")
         self.assertEqual(job["environment"], {"name": "production"})
-        self.assertNotIn("run_j", json.dumps(self.wf(c)["on"]))
+        self.assertIn("run_j", self.wf(c)["on"]["workflow_dispatch"]["inputs"])
+        self.assertEqual(job["if"], "github.event_name == 'workflow_dispatch' && inputs.run_j")
         self.assertIn("reviewers", self.items(c, "when: manual")[0]["question"])
+
+    def test_failure_job_downloads_tolerate_a_missing_artifact(self):
+        c = self.conv("stages: [a, b]\nx: {stage: a, script: [x], artifacts: {paths: [out/]}, rules: [{if: '$CI_COMMIT_TAG'}]}\n"
+                      "f: {stage: b, script: [x], when: on_failure}\n")
+        steps = self.job(c, "f")["steps"]
+        dl = [st for st in steps if str(st.get("name", "")).startswith("Download")]
+        self.assertTrue(dl)
+        self.assertTrue(all(st.get("continue-on-error") is True for st in dl))
+
+    def test_download_from_a_skippable_job_requires_its_success(self):
+        c = self.conv("stages: [a, b]\nx: {stage: a, script: [x], artifacts: {paths: [out/]}, rules: [{if: '$CI_COMMIT_TAG'}]}\n"
+                      "y: {stage: b, script: [x]}\n")
+        self.assertIn("needs.x.result == 'success'", self.job(c, "y")["if"])
+        self.assertTrue(self.items(c, "artifact download from skippable job"))
 
     def test_on_failure_and_always(self):
         c = self.conv("stages: [a, b]\nx: {stage: a, script: [x]}\nf: {stage: b, script: [x], when: on_failure}\nz: {stage: b, script: [x], when: always}\n")

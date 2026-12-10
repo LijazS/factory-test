@@ -564,16 +564,17 @@ class Converter:
         else:
             out_env = None
         if manual:
+            # A manual job never starts by itself: it runs only from "Run workflow" with its checkbox ticked, with or without an environment.
             inf["manual_env"] = out_env is not None
+            inp = f"run_{gid}"
+            self.dispatch_inputs[inp] = {"description": f"Run the manual job '{name}'", "type": "boolean", "default": False}
+            self.sources.add("workflow_dispatch")
+            cond_parts.append(f"github.event_name == 'workflow_dispatch' && inputs.{inp}")
             if out_env is not None:
                 self.rec(scope, "when: manual", APPROXIMATED, "manual",
-                         f"The job waits for approval through the GitHub environment '{env_name}'.",
+                         f"Runs only from 'Run workflow' with the checkbox `{inp}` ticked; it then also waits for approval through the GitHub environment '{env_name}'.",
                          question=f"Add required reviewers to the environment '{env_name}' (Settings, Environments) so the job waits for approval.")
             else:
-                inp = f"run_{gid}"
-                self.dispatch_inputs[inp] = {"description": f"Run the manual job '{name}'", "type": "boolean", "default": False}
-                self.sources.add("workflow_dispatch")
-                cond_parts.append(f"github.event_name == 'workflow_dispatch' && inputs.{inp}")
                 self.rec(scope, "when: manual", APPROXIMATED, "manual",
                          f"Runs only from 'Run workflow' with the checkbox `{inp}` ticked (a manual job in GitLab is started by a click).")
         elif not cond_parts and when in ("on_success", "delayed") and not inf["sources"]:
@@ -762,7 +763,10 @@ class Converter:
         if not skip_checkout:
             steps.append(self.uses_step("actions/checkout", "Checkout", checkout))
         for dl in downloads:
-            steps.append(self.uses_step("actions/download-artifact", f"Download artifacts from {dl['name']}", dl["with"]))
+            step = self.uses_step("actions/download-artifact", f"Download artifacts from {dl['name']}", dl["with"])
+            if status_fn:   # failure()/always() jobs run when the producer failed or was skipped: a missing artifact must not stop them
+                step["continue-on-error"] = True
+            steps.append(step)
         post_cache = []
         for step, post in self.cache_steps(scope, eff, "cache" in job, known, gid):
             (post_cache if post else steps).append(step)
@@ -791,6 +795,7 @@ class Converter:
         if needs:
             out["needs"] = needs
         inf["status_fn"] = status_fn
+        inf["download_from"] = [dl["name"] for dl in downloads]
         return out
 
     def var_to_env(self, name, spec, scope, known, env, secrets, derived):
@@ -1174,6 +1179,19 @@ class Converter:
                 self.cur_items = inf["items"]
                 self.rec(f"job:{name}", "needs on skippable jobs", MAPPED, ", ".join(n for n in needed if n in skippable),
                          "A needed job may be skipped by its rules; `!failure() && !cancelled()` keeps this job running, as in GitLab.")
+            # A job that downloads artifacts needs its producer to have run. `!failure() && !cancelled()` lets the job start
+            # when the producer was skipped, and the download then fails. Requiring `success` turns that into a skipped job
+            # (GitLab would start it without the files). Not for failure()/always() jobs: their download steps tolerate a
+            # missing artifact instead (continue-on-error), and a success condition would stop them from running.
+            if not inf.get("status_fn") and "uses" not in job:
+                gone = [n for n in inf.get("download_from", []) if n in skippable]
+                for n in gone:
+                    parts.append(f"needs.{ids[n]}.result == 'success'")
+                if gone:
+                    self.cur_items = inf["items"]
+                    self.rec(f"job:{name}", "artifact download from skippable job", MAPPED, ", ".join(gone),
+                             "The job runs only when the job it downloads artifacts from succeeded (`needs.<job>.result == 'success'`); "
+                             "a skipped producer skips this job instead of failing the download.")
             if parts:
                 text = " && ".join(f"({p})" if " || " in p and len(parts) > 1 else p for p in parts)
                 job["if"] = text if text not in ("true", "false") else (text == "true")
