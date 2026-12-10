@@ -7,9 +7,8 @@ The product: everything that runs inside the client's GitHub Actions.
 ```
 (repo root) .github/workflows/engine-*.yml   reusable workflows during development (ADR-028)
 actions/             composite actions: load-config, identity, bundle-runner, set-status, checkout-targets, publish; sensors (sensors.js, run by engine-sensors.yml)
-bundles/             agent bundles: intake, spec, dev, slop-guard, bugfix, vuln-scan, pentest, sec-fix, release, report, migrate-ci
-migrate/             GitLab CI to GitHub Actions converter (used by the migrate-ci bundle and runtime/local.py)
-runtime/             adapters (claude-code, script, fake) and local.py (run a lane in your own checkout)
+bundles/             agent bundles: intake, spec, dev, slop-guard, bugfix, vuln-scan, pentest, sec-fix, release, report
+runtime/             adapters (claude-code, script, fake)
 schemas/             factory.schema.json, bundle.schema.json, result.schema.json
 runner-images/       Dockerfiles for verify and pentest runners
 ```

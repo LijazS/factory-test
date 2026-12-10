@@ -21,7 +21,7 @@ REPO = Path(__file__).resolve().parents[2]
 ENGINE_DIR = ".factory-engine"      # where jobs find the engine files, relative to the workspace
 SKIP_DIRS = {"tests", "test", "node_modules", "__pycache__", ".git"}
 SKIP_NAMES = {".DS_Store", "Thumbs.db"}
-ENGINE_FOLDERS = ["actions", "bundles", "schemas", "runtime", "migrate"]   # under factory-dev/engine/
+ENGINE_FOLDERS = ["actions", "bundles", "schemas", "runtime"]   # under factory-dev/engine/
 DEV_ONLY_FILES = {"README.md"}      # the dashboard's README is about building it here
 LEFTOVER = re.compile(r"factory-dev/|(?<![\w.-])acme/")
 

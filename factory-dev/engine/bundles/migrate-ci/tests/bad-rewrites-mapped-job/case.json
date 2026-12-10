@@ -1,8 +1,0 @@
-{
-  "resolve": "all",
-  "mutate": {
-    "path": ".github/workflows/ci.yml",
-    "old": "npm run build\n",
-    "new": "npm run build -- --prod\n"
-  }
-}

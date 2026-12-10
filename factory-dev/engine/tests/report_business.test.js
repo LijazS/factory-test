@@ -14,7 +14,7 @@ const PRS = [
   factoryPr(1, D('12-01'), D('12-02')), // 24 h to merge; feature
   factoryPr(2, D('12-02'), D('12-03', 0)), // 12 h; bug; reverted below
   factoryPr(3, D('12-04', 6), D('12-04')), // 6 h; bug
-  factoryPr(4, D('12-05', 0), D('12-05')), // 12 h; migrate-ci
+  factoryPr(4, D('12-05', 0), D('12-05')), // 12 h; feature
   factoryPr(5, D('12-05', 6), D('12-05')), // 6 h; no receipt
   factoryPr(6, D('11-25'), D('11-26')), // previous window: 24 h; bug
   { repo: 'acme/web', number: 20, title: 'Revert "Thing 2"', head_ref: 'revert-2', labels: [], created_at: D('12-06', 8), merged_at: D('12-06') },
@@ -29,12 +29,12 @@ const RECEIPTS = [
   rc(2, 'dev', D('12-01', 6)), // older receipt of PR 2, no tokens: the newer one decides the kind
   rc(2, 'bugfix', D('12-02'), { input_tokens: 2e6, output_tokens: 2e5, controls: [SOC2] }),
   rc(3, 'bugfix', D('12-04')), // no token counts
-  rc(4, 'migrate-ci', D('12-05'), { input_tokens: 5e5, output_tokens: 5e4, controls: [SOC2], manual_baseline_minutes: 600, migration: { mapped: 10, approximated: 2, unmapped: 1, open_questions: 3 } }),
+  rc(4, 'dev', D('12-05'), { input_tokens: 5e5, output_tokens: 5e4, controls: [SOC2] }),
   rc(6, 'bugfix', D('11-25'), { input_tokens: 1e6, output_tokens: 1e5 }),
 ];
 
 const SETTINGS = {
-  baseline_minutes: { feature: 480, bug: 120, 'sec-fix': 90, 'migrate-ci': 960 },
+  baseline_minutes: { feature: 480, bug: 120, 'sec-fix': 90 },
   price: { m1: { input: 3, output: 15 } },
   currency: 'USD',
 };
@@ -68,37 +68,27 @@ const run = (o = {}) => m.computeReport({ now: NOW, prs: PRS, issues: ISSUES, re
 
 // ---- hours saved ----
 
-test('hours_saved: merged changes x baseline per kind; migrate-ci prefers the receipt; unclassified changes are left out', () => {
-  // feature PR 1: 480 min. bug PRs 2 and 3: 2 x 120 = 240. migrate-ci PR 4: the receipt's 600 (not 960). PR 5 has no receipt.
-  // Total 480 + 240 + 600 = 1320 min = 22 h. Previous window: bug PR 6 = 120 min = 2 h.
+test('hours_saved: merged changes x baseline per kind; unclassified changes are left out', () => {
+  // feature PRs 1 and 4: 2 x 480 = 960 min. bug PRs 2 and 3: 2 x 120 = 240. PR 5 has no receipt.
+  // Total 960 + 240 = 1200 min = 20 h. Previous window: bug PR 6 = 120 min = 2 h.
   const h = run().hours_saved;
-  assert.strictEqual(h.value, 22);
+  assert.strictEqual(h.value, 20);
   assert.strictEqual(h.previous, 2);
   assert.deepStrictEqual([h.changes, h.changes_priced, h.review_time_subtracted, h.unit], [5, 4, false, 'hours']);
-  assert.deepStrictEqual(Object.keys(h.by_kind), ['bug', 'feature', 'migrate-ci', 'unclassified']);
-  assert.deepStrictEqual([h.by_kind.feature.hours, h.by_kind.bug.hours, h.by_kind['migrate-ci'].hours], [8, 4, 10]);
-  assert.strictEqual(h.by_kind['migrate-ci'].baseline_from_receipts, 1);
+  assert.deepStrictEqual(Object.keys(h.by_kind), ['bug', 'feature', 'unclassified']);
+  assert.deepStrictEqual([h.by_kind.feature.hours, h.by_kind.bug.hours], [16, 4]);
   assert.strictEqual(h.by_kind.unclassified.hours, null);
   assert.match(h.note, /Left out, no baseline: unclassified/);
   assert.match(h.basis, /review time is not subtracted/i);
 });
 
-test('hours_saved: migrate-ci falls back to the configured baseline when the receipt has none', () => {
-  const receipts = RECEIPTS.map((r) => (r.pr === 4 ? { ...r, manual_baseline_minutes: undefined } : r));
-  const h = run({ receipts }).hours_saved;
-  assert.strictEqual(h.by_kind['migrate-ci'].hours, 16); // 960 min
-  assert.strictEqual(h.value, 28); // 480 + 240 + 960 = 1680 min
-});
-
 test('hours_saved: null with a reason when no baseline is set; kinds without one are named', () => {
-  const none = run({ settings: undefined, prs: PRS.filter((p) => p.number !== 4) }).hours_saved; // without the migration, whose receipt carries its own baseline
+  const none = run({ settings: undefined }).hours_saved;
   assert.strictEqual(none.value, null);
   assert.match(none.note, /No baseline set/);
   const some = run({ settings: { baseline_minutes: { feature: 60 } } }).hours_saved;
-  assert.strictEqual(some.value, 11); // 60 min for the feature, plus the migration receipt's own 600 min
+  assert.strictEqual(some.value, 2); // 60 min for each of the two features
   assert.match(some.note, /bug, unclassified/);
-  const onlyReceipt = run({ settings: { baseline_minutes: {} }, prs: PRS.filter((p) => p.number === 4) }).hours_saved;
-  assert.strictEqual(onlyReceipt.value, 10); // the receipt's own 600 min, no config needed
   const quiet = run({ prs: [] }).hours_saved;
   assert.strictEqual(quiet.value, 0);
   assert.match(quiet.note, /No factory change was merged/);
@@ -114,8 +104,7 @@ test('cost_per_change: tokens x price per model; total, per merged change, per k
   assert.strictEqual(c.previous, 4.5);
   assert.deepStrictEqual([c.receipts_priced, c.receipts_unpriced], [3, 2]);
   assert.deepStrictEqual(c.by_kind.bug, { receipts: 1, cost: 9, changes: 2, per_change: 4.5 });
-  assert.deepStrictEqual(c.by_kind.feature, { receipts: 1, cost: 4.5, changes: 1, per_change: 4.5 });
-  assert.deepStrictEqual(c.by_kind['migrate-ci'], { receipts: 1, cost: 2.25, changes: 1, per_change: 2.25 });
+  assert.deepStrictEqual(c.by_kind.feature, { receipts: 2, cost: 6.75, changes: 2, per_change: 3.375 });
   assert.deepStrictEqual(c.by_kind.unclassified, { receipts: 0, cost: 0, changes: 1, per_change: null });
   assert.match(c.note, /2 receipts left out \(2 receipts without token counts\)/);
 });
@@ -175,24 +164,6 @@ test('backlog_burned: closed against opened by type: label, previous window', ()
   assert.deepStrictEqual(run({ issues: [] }).backlog_burned.by_kind, {});
 });
 
-// ---- migrations ----
-
-test('migrations: merged migrate-ci changes, job totals and open questions from receipts', () => {
-  const x = run().migrations;
-  assert.deepStrictEqual([x.value, x.merged, x.with_counts, x.jobs, x.open_questions, x.previous], [1, 1, 1, { mapped: 10, approximated: 2, unmapped: 1 }, 3, 0]);
-  assert.strictEqual(x.note, '');
-});
-
-test('migrations: receipts without counts give null totals and say so; no migration gives 0', () => {
-  const receipts = RECEIPTS.map((r) => ({ ...r, migration: undefined }));
-  const x = run({ receipts }).migrations;
-  assert.deepStrictEqual([x.value, x.jobs, x.open_questions], [1, null, null]);
-  assert.match(x.note, /no mapping counts/);
-  const none = run({ prs: PRS.filter((p) => p.number !== 4) }).migrations;
-  assert.deepStrictEqual([none.value, none.jobs], [0, null]);
-  assert.match(none.note, /No migrate-ci change was merged/);
-});
-
 // ---- DORA ----
 
 test('dora: deployment frequency, lead time, change failure rate and time to restore, each with a basis', () => {
@@ -238,12 +209,12 @@ test('controls_coverage: share of merged changes whose newest receipt claims eac
 
 test('an empty week gives null or zero with a reason for every business number, never an error', () => {
   const x = m.computeReport({ now: NOW }).business;
-  assert.deepStrictEqual(Object.keys(x), ['hours_saved', 'cost_per_change', 'cve_exposure_window', 'backlog_burned', 'migrations', 'dora', 'controls_coverage']);
+  assert.deepStrictEqual(Object.keys(x), ['hours_saved', 'cost_per_change', 'cve_exposure_window', 'backlog_burned', 'dora', 'controls_coverage']);
   for (const key of ['hours_saved', 'cost_per_change', 'cve_exposure_window', 'controls_coverage']) {
     assert.strictEqual(x[key].value, null, key);
     assert.ok(x[key].note.length > 0, key);
   }
-  assert.deepStrictEqual([x.backlog_burned.value, x.migrations.value], [0, 0]);
+  assert.deepStrictEqual([x.backlog_burned.value], [0]);
 });
 
 test('the seven success metrics are unchanged and business sits beside them', () => {
@@ -256,21 +227,20 @@ test('markdown and Slack text open with the business view, plain words and a bas
   const report = m.withPrevious(m.computeReport({ now: NOW, prs: PRS, issues: ISSUES, receipts: RECEIPTS, findings: FINDINGS, releases: RELEASES, settings: SETTINGS }), null);
   const md = m.renderMarkdown(report);
   assert.ok(md.indexOf('### Business view') < md.indexOf('| Metric |'));
-  assert.match(md, /- \*\*Hours saved:\*\* 22 h across 4 of 5 merged changes, last week 2 h\. Left out, no baseline: unclassified\. _Basis: Merged factory changes x/);
+  assert.match(md, /- \*\*Hours saved:\*\* 20 h across 4 of 5 merged changes, last week 2 h\. Left out, no baseline: unclassified\. _Basis: Merged factory changes x/);
   assert.match(md, /\*\*Cost per change:\*\* 3\.15 USD per merged change, 15\.75 USD in total over 3 receipts, last week 4\.50 USD/);
   assert.match(md, /\*\*CVE exposure window:\*\* median 6 days, 90th percentile 14 days to fix \(4 fixed\); 2 still open, oldest 10 days, last week median 11\.5 days/);
   assert.match(md, /\*\*Backlog burned:\*\* 5 work items closed, 5 opened \(net \+0\), last week -1/);
-  assert.match(md, /\*\*Migrations:\*\* 1 CI migration merged; jobs 10 mapped, 2 approximated, 1 unmapped; 3 open questions/);
   assert.match(md, /\*\*Change failure rate:\*\* 33\.3% \(2\/6\), last week 0%/);
   assert.match(md, /\*\*Controls coverage:\*\* 60% of merged changes claim a control \(3\/5\): ISO27001-A\.8\.32 20%, SOC2-CC8\.1 60%/);
   const text = m.renderText(report);
-  assert.match(text, /^Factory weekly report 2026-W50\nBusiness view\nHours saved: 22 h/);
+  assert.match(text, /^Factory weekly report 2026-W50\nBusiness view\nHours saved: 20 h/);
   const empty = m.renderMarkdown(m.withPrevious(m.computeReport({ now: NOW }), null));
   assert.match(empty, /\*\*Hours saved:\*\* n\/a \(No baseline set: add report\.baseline_minutes to factory\.yml\)\. _Basis/);
 });
 
 test('sortKeys orders by plain code-point comparison, not by the runner locale (no localeCompare)', () => {
   const B = require('../bundles/report/business.js');
-  assert.deepStrictEqual(Object.keys(B.sortKeys({ b: 1, a: 1, B: 1, 'migrate-ci': 1, bug: 1 })), ['B', 'a', 'b', 'bug', 'migrate-ci']);
+  assert.deepStrictEqual(Object.keys(B.sortKeys({ b: 1, a: 1, B: 1, 'sec-fix': 1, bug: 1 })), ['B', 'a', 'b', 'bug', 'sec-fix']);
   assert.ok(!/localeCompare/.test(require('fs').readFileSync(require.resolve('../bundles/report/business.js'), 'utf8').replace(/\/\/.*$/gm, '')));
 });

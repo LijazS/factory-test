@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 # Bundles that write code or specs. Reviewers, scanners and reports do not get the rules.
-BUNDLES = ("dev", "bugfix", "sec-fix", "spec", "migrate-ci")
+BUNDLES = ("dev", "bugfix", "sec-fix", "spec")
 MAX_BYTES = 6000          # the whole block
 MAX_RULE_CHARS = 300      # one rule
 MAX_FILES = 40

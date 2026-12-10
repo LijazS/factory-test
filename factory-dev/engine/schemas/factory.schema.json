@@ -122,7 +122,7 @@
       "properties": {
         "baseline_minutes": {
           "type": "object",
-          "description": "Minutes a person needs to do one change of this kind by hand. Kinds: feature, bug, sec-fix, migrate-ci, or any bundle name.",
+          "description": "Minutes a person needs to do one change of this kind by hand. Kinds: feature, bug, sec-fix, or any bundle name.",
           "additionalProperties": {
             "type": "number",
             "minimum": 0
@@ -440,7 +440,7 @@
               "description": "Level per kind of work; a kind not listed uses mode."
             }
           },
-          "description": "mode is the app's level. kinds (optional) sets a different level for one kind of work (feature, bug, sec-fix, migrate-ci, ...); the trust ladder (CONTRACTS section 40) changes these lines by pull request."
+          "description": "mode is the app's level. kinds (optional) sets a different level for one kind of work (feature, bug, sec-fix, ...); the trust ladder (CONTRACTS section 40) changes these lines by pull request."
         },
         "repos": {
           "type": "array",

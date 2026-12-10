@@ -1,8 +1,0 @@
-{
-  "resolve": "all",
-  "mutate": {
-    "path": ".github/workflows/ci.yml",
-    "old": "API_TOKEN: ${{ secrets.API_TOKEN }}",
-    "new": "API_TOKEN: change-me-123"
-  }
-}

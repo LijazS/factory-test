@@ -86,7 +86,7 @@ class GitHubAppManifestTest(unittest.TestCase):
             "security-events": {"engine-sensors.yml", "engine-scan.yml"},
             "vulnerability-alerts": {"engine-sensors.yml", "engine-scan.yml"},
             "pages": {"engine-setup.yml"},
-            "workflows": {"sync-engine.yml", "engine-migrate.yml"},  # engine-migrate: client-app token for workflow-file changes (round 4 T3)
+            "workflows": {"sync-engine.yml"},
             "variables": {"engine-command.yml"},  # /factory stop and resume-line write FACTORY_STOP with the client App token (ADR-041); the built-in token cannot
             "administration": set(),
         }

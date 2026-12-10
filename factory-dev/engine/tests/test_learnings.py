@@ -108,7 +108,7 @@ class RunnerInputTests(RunnerTestCase):
         self.assertEqual(len(data["bundle"]["learnings_sha256"]), 64)
 
     def test_every_bundle_that_writes_code_or_specs_gets_them(self):
-        self.assertEqual(set(learnings.BUNDLES), {"dev", "bugfix", "sec-fix", "spec", "migrate-ci"})
+        self.assertEqual(set(learnings.BUNDLES), {"dev", "bugfix", "sec-fix", "spec"})
         for name in learnings.BUNDLES:
             with self.subTest(bundle=name):
                 data, _ = self.run_with(name, {"g.md": "- A rule.\n"})
@@ -173,7 +173,7 @@ class LadderConfigTests(unittest.TestCase):
 
 class WorkflowStagingTests(unittest.TestCase):
     def test_agent_jobs_stage_the_rules_from_the_default_branch_checkout(self):
-        for name in ("build", "fix", "spec", "migrate"):
+        for name in ("build", "fix", "spec"):
             with self.subTest(workflow=name):
                 job = yaml.safe_load((ROOT / ".github" / "workflows" / f"engine-{name}.yml").read_text())["jobs"]["agent"]
                 steps = job["steps"]

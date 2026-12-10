@@ -50,7 +50,7 @@ Nothing needs to be installed from outside your organisation. The workflows use 
 
 ## Trust ladder and learnings (`factory-ladder.yml`)
 
-The workflow runs daily and by hand. It measures each kind of work (bug, sec-fix, feature, migrate-ci ...) from receipts and opens **one pull request** on `factory.yml` when a kind has earned the next level, or lost one. It never merges. CODEOWNERS of `/factory.yml` approve, as for every other change to the controls.
+The workflow runs daily and by hand. It measures each kind of work (bug, sec-fix, feature ...) from receipts and opens **one pull request** on `factory.yml` when a kind has earned the next level, or lost one. It never merges. CODEOWNERS of `/factory.yml` approve, as for every other change to the controls.
 
 - Where the level lives: `apps[].autonomy.mode` for the app, `apps[].autonomy.kinds.<kind>` for one kind. The workflow changes only the `kinds` line.
 - Thresholds (optional, `ladder` in `factory.yml`): `promote.<level>` with `min_changes` (clean merged changes in a row), `min_accepted_share` and `clean_days`. Defaults for `pass-on-its-own`: 50, 0.9 and 30. `never_promote: [feature]` keeps a kind at review for good.

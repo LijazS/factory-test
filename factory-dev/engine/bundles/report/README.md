@@ -5,7 +5,7 @@ The weekly report of the PLAN success metrics. A script bundle: no model. Contra
 | File | Job |
 |---|---|
 | `metrics.js` | Pure functions. Each metric returns `{value, numerator, denominator, note, window_days}`. |
-| `business.js` | Pure functions for the business numbers (hours saved, cost per change, CVE exposure window, backlog burned, migrations, DORA, controls coverage). |
+| `business.js` | Pure functions for the business numbers (hours saved, cost per change, CVE exposure window, backlog burned, DORA, controls coverage). |
 | `report.js` | Reads GitHub and `factory-data`, calls `metrics.js`, writes the report, comments, posts to Slack. |
 
 ## What it reads
@@ -36,11 +36,10 @@ Next to the seven metrics the report has `business` (CONTRACTS.md section 30.1, 
 
 | Key | Headline value |
 |---|---|
-| `hours_saved` | merged changes x baseline minutes, in hours (migrate-ci: the receipt's `manual_baseline_minutes` when present). Review time is not subtracted: it is not measured. |
+| `hours_saved` | merged changes x baseline minutes, in hours. Review time is not subtracted: it is not measured. |
 | `cost_per_change` | priced receipt tokens of the window / merged factory changes; total and per kind alongside |
 | `cve_exposure_window` | median days from first seen to fixed for findings fixed in the window; p90, open count, oldest open and the previous window alongside |
 | `backlog_burned` | work items closed minus opened, by `type:` label |
-| `migrations` | migrate-ci changes merged; job totals and open questions from the receipts' `migration` field when they carry it |
 | `dora` | deployment frequency (release records), lead time (PR opened to merged), change failure rate (reverts and `hotfix` PRs), time to restore (`incident` issues) |
 | `controls_coverage` | share of merged changes whose receipt claims a control, per control |
 

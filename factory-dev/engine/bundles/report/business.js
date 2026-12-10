@@ -7,7 +7,7 @@
 //   prs       [{repo, number, title, head_ref, labels: [names], created_at, merged_at}]   see metrics.js
 //   issues    [{number, state, created_at, closed_at, labels: [names]}]
 //   receipts  [{repo, pr, bundle, model, created_at, input_tokens, output_tokens, controls: [{id, title}], versions: {model},
-//               manual_baseline_minutes?, migration?: {mapped, approximated, unmapped, open_questions}, kind?}]
+//               kind?}]
 //   findings  the `findings` object of findings/index.json, or null
 //   releases  [{app, version, created_at}] from releases/<app>/<version>.json on factory-data
 //   settings  the `report` section of factory.yml, or undefined
@@ -19,7 +19,7 @@ const WINDOW_DAYS = 7;
 const CODE_PREFIX = 'factory/';
 const REVERT_PREFIX = 'Revert "';
 // Receipts name the bundle; the kind of work is what the client prices. Any other bundle name is its own kind.
-const KIND_BY_BUNDLE = { dev: 'feature', bugfix: 'bug', 'sec-fix': 'sec-fix', 'migrate-ci': 'migrate-ci' };
+const KIND_BY_BUNDLE = { dev: 'feature', bugfix: 'bug', 'sec-fix': 'sec-fix' };
 
 const time = (ts) => (ts ? Date.parse(ts) : NaN);
 const inWin = (ts, w) => time(ts) > w.from && time(ts) <= w.to;
@@ -68,21 +68,19 @@ const settingsOf = (s) => (s && typeof s === 'object' ? s : {});
 function hoursSavedFor(changes, baselines) {
   const byKind = {};
   for (const c of changes) {
-    const e = (byKind[c.kind] = byKind[c.kind] || { changes: 0, priced: 0, minutes: 0, from_receipts: 0 });
+    const e = (byKind[c.kind] = byKind[c.kind] || { changes: 0, priced: 0, minutes: 0 });
     e.changes += 1;
-    const own = c.kind === 'migrate-ci' && c.receipt ? num(c.receipt.manual_baseline_minutes) : null;
-    const minutes = own !== null ? own : num(baselines[c.kind]);
+    const minutes = num(baselines[c.kind]);
     if (minutes === null) continue;
     e.priced += 1;
     e.minutes += minutes;
-    if (own !== null) e.from_receipts += 1;
   }
   return byKind;
 }
 
 function hoursSaved(prs, receipts, settings, w, prevW) {
   const baselines = settingsOf(settings).baseline_minutes && typeof settings.baseline_minutes === 'object' ? settings.baseline_minutes : {};
-  const basis = 'Merged factory changes x the minutes a person needs by hand (report.baseline_minutes in factory.yml; for migrate-ci the receipt\'s manual_baseline_minutes when it has one). '
+  const basis = 'Merged factory changes x the minutes a person needs by hand (report.baseline_minutes in factory.yml). '
     + 'Human review time is not subtracted: no measured review time is recorded.';
   const total = (byKind) => round(sum(Object.values(byKind).map((e) => e.minutes)) / 60, 2);
   const changes = mergedChanges(prs, receipts, w);
@@ -96,7 +94,6 @@ function hoursSaved(prs, receipts, settings, w, prevW) {
       changes: e.changes,
       changes_priced: e.priced,
       baseline_minutes: num(baselines[kind]),
-      baseline_from_receipts: e.from_receipts,
       hours: e.priced ? round(e.minutes / 60, 2) : null,
       note: e.priced ? (e.priced < e.changes ? `${plural(e.changes - e.priced, 'change')} without a baseline.` : '') : `No baseline: set report.baseline_minutes.${kind} in factory.yml.`,
     };
@@ -257,33 +254,6 @@ function backlogBurned(issues, w, prevW) {
   };
 }
 
-// ---------- migrations ----------
-
-function migrations(prs, receipts, w, prevW) {
-  const merged = mergedChanges(prs, receipts, w).filter((c) => c.kind === 'migrate-ci');
-  const counted = merged.filter((c) => {
-    const m = c.receipt && c.receipt.migration;
-    return m && num(m.mapped) !== null && num(m.approximated) !== null && num(m.unmapped) !== null;
-  });
-  const jobs = counted.length ? {
-    mapped: sum(counted.map((c) => c.receipt.migration.mapped)),
-    approximated: sum(counted.map((c) => c.receipt.migration.approximated)),
-    unmapped: sum(counted.map((c) => c.receipt.migration.unmapped)),
-  } : null;
-  const questions = counted.filter((c) => num(c.receipt.migration.open_questions) !== null);
-  let note = '';
-  if (!merged.length) note = 'No migrate-ci change was merged in the last 7 days.';
-  else if (!counted.length) note = 'The receipts of the merged migrations carry no mapping counts (receipt field migration), so job totals are unknown.';
-  else if (counted.length < merged.length) note = `${plural(merged.length - counted.length, 'migration')} left out of the job totals: the receipt has no mapping counts.`;
-  return {
-    value: merged.length, unit: 'migrations', merged: merged.length, with_counts: counted.length, jobs,
-    open_questions: questions.length ? sum(questions.map((c) => c.receipt.migration.open_questions)) : null,
-    previous: mergedChanges(prs, receipts, prevW).filter((c) => c.kind === 'migrate-ci').length,
-    basis: 'migrate-ci changes merged in the window; job counts and open questions come from their receipts (questions still left for a person when the run ended).',
-    note,
-  };
-}
-
 // ---------- DORA ----------
 
 function failureRate(prs, w) {
@@ -378,7 +348,6 @@ function computeBusiness({ now, prs = [], issues = [], receipts = [], findings =
     cost_per_change: costPerChange(prs, receipts, settings, w, prevW),
     cve_exposure_window: cveExposureWindow(findings, w, prevW),
     backlog_burned: backlogBurned(issues, w, prevW),
-    migrations: migrations(prs, receipts, w, prevW),
     dora: dora(prs, issues, releases, w, prevW),
     controls_coverage: controlsCoverage(prs, receipts, w, prevW),
   };
@@ -412,9 +381,6 @@ function businessLines(b) {
   });
   const bl = b.backlog_burned;
   out.push({ label: 'Backlog burned', basis: bl.basis, text: `${bl.closed} work items closed, ${bl.opened} opened (net ${bl.value >= 0 ? '+' : ''}${bl.value})${vs(bl.previous, (p) => `${p >= 0 ? '+' : ''}${p}`)}` });
-  const m = b.migrations;
-  const jobs = m.jobs ? `; jobs ${m.jobs.mapped} mapped, ${m.jobs.approximated} approximated, ${m.jobs.unmapped} unmapped${m.open_questions === null ? '' : `; ${plural(m.open_questions, 'open question')}`}` : '';
-  out.push({ label: 'Migrations', basis: m.basis, text: `${plural(m.merged, 'CI migration')} merged${jobs}${m.note && m.merged ? `. ${m.note}` : ''}` });
   const d = b.dora;
   out.push({ label: 'Deployment frequency', basis: d.deployment_frequency.basis, text: d.deployment_frequency.value === null ? na(d.deployment_frequency) : `${d.deployment_frequency.value} release${d.deployment_frequency.value === 1 ? '' : 's'} this week${vs(d.deployment_frequency.previous, String)}` });
   out.push({ label: 'Lead time for changes', basis: d.lead_time_for_changes.basis, text: d.lead_time_for_changes.value === null ? na(d.lead_time_for_changes) : `median ${hours(d.lead_time_for_changes.value)} from PR opened to merged (${d.lead_time_for_changes.n} PRs)${vs(d.lead_time_for_changes.previous, hours)}` });
@@ -429,6 +395,6 @@ function businessLines(b) {
 }
 
 module.exports = {
-  KIND_BY_BUNDLE, kindOfReceipt, mergedChanges, percentile, hoursSaved, costPerChange, cveExposureWindow, backlogBurned, migrations, dora,
+  KIND_BY_BUNDLE, kindOfReceipt, mergedChanges, percentile, hoursSaved, costPerChange, cveExposureWindow, backlogBurned, dora,
   controlsCoverage, computeBusiness, businessLines, sortKeys,
 };

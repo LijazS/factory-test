@@ -188,18 +188,6 @@ function buildReceipt({ issue, runUrl, createdAt, fields }) {
     versions,
     spec_approval: specApproval,
   };
-  // migrate-ci only (read by the weekly report): minutes by hand and the mapping counts. Present only when the workflow knows them.
-  const minutes = num(f.manual_baseline_minutes);
-  if (minutes !== null && minutes >= 0) receipt.manual_baseline_minutes = minutes;
-  const mg = f.migration && typeof f.migration === 'object' && !Array.isArray(f.migration) ? f.migration : null;
-  if (mg) {
-    const counts = {};
-    for (const k of ['mapped', 'approximated', 'unmapped', 'open_questions']) {
-      const n = num(mg[k]);
-      if (n !== null && n >= 0) counts[k] = n;
-    }
-    if (Object.keys(counts).length) receipt.migration = counts;
-  }
   receipt.controls = controlsFor(receipt);
   return receipt;
 }
