@@ -562,7 +562,7 @@ The `report` bundle computes weekly, per app:
 
 Results are written to `factory-data/reports/<YYYY>-W<ww>.json`, shown in the UI, and summarised in a weekly issue comment / Slack message.
 
-Since round 4 the report opens with a **Business view** next to these seven metrics (ADR-042, [ROI.md](ROI.md)): hours saved (merged changes x the client's `report.baseline_minutes`), cost per change (receipt tokens x `report.price`), CVE exposure window (median and p90 days to fix, open count, oldest open), backlog burned, migrations done, DORA (deployment frequency, lead time, change failure rate, time to restore) and controls coverage. Each number is computed only from receipts, issues, PRs, the findings index, release records or values the client set; a missing input gives `n/a` and the reason, never a guess. Contract: CONTRACTS.md section 30.1.
+Since round 4 the report opens with a **Business view** next to these seven metrics (ADR-042, [ROI.md](ROI.md)): hours saved (merged changes x the client's `report.baseline_minutes`), cost per change (receipt tokens x `report.price`), CVE exposure window (median and p90 days to fix, open count, oldest open), backlog burned, DORA (deployment frequency, lead time, change failure rate, time to restore) and controls coverage. Each number is computed only from receipts, issues, PRs, the findings index, release records or values the client set; a missing input gives `n/a` and the reason, never a guess. Contract: CONTRACTS.md section 30.1.
 
 ---
 

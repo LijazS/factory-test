@@ -42,13 +42,13 @@ The workflows write with the built-in `GITHUB_TOKEN`. That is enough while the f
 
 1. Make a fine-grained personal access token, not a classic one. Fine-grained tokens can be [limited to specific repositories](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) and get per-permission `read` or `write` access.
 2. Resource owner: your organization. Repository access: **only selected repositories**, the app repos the factory works on plus the factory repo. Never "All repositories".
-3. Permissions: only what the jobs you run need. The per-job list is in [SECURITY-REVIEW.md section 4](../pilot/SECURITY-REVIEW.md#4-token-permissions-each-engine-job-requests). Leave out Administration, and add Workflows write only while you run `migrate-ci` or engine upgrades in CI.
+3. Permissions: only what the jobs you run need. The per-job list is in [SECURITY-REVIEW.md section 4](../pilot/SECURITY-REVIEW.md#4-token-permissions-each-engine-job-requests). Leave out Administration, and add Workflows write only while you run engine upgrades in CI.
 4. Set an expiry (for example 90 days) and a calendar reminder to rotate it. Your organization can cap token lifetime and require owner approval for fine-grained tokens; turn both on.
 5. Create it from a dedicated account that only has access to those repos, so the token stops working if that account loses access, and no person's own access is in the secret.
 
 GitHub itself recommends a GitHub App, not a personal token, for long-lived integrations; if your security team prefers that, use `client-app` instead.
 
-A step that needs more than the built-in token stops at once and says what to set. Workflow-file changes (CI migrations, engine upgrades) can also be made by a named person in Claude Code. Details: `factory-dev/template/README.md`.
+A step that needs more than the built-in token stops at once and says what to set. Workflow-file changes (engine upgrades) can also be made by a named person in Claude Code. Details: `factory-dev/template/README.md`.
 
 ### 3. Add secrets to the factory repo
 

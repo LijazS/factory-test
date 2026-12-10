@@ -37,7 +37,7 @@ What the built-in token can't do, and how the factory handles it:
 
 | Limit | Handling |
 |---|---|
-| Can't create or change files under `.github/workflows/` | Those changes (CI migrations, engine upgrades) are made in **Person** mode, or by a client identity |
+| Can't create or change files under `.github/workflows/` | Those changes (engine upgrades) are made in **Person** mode, or by a client identity |
 | Works in one repo only | Default topology is **factory in the app repo**. Multi-repo apps use a client identity |
 | PRs it opens don't start other workflows | The factory runs its own verify job on the PR and dispatches what it needs (`workflow_dispatch` is allowed) |
 | Can't be a ruleset bypass actor for auto-pass | "Pass on its own" needs a client identity; without one, everything stays human-merged |
@@ -69,25 +69,22 @@ Each is attested in CI.
 - engineer-hours saved (from a per-kind baseline the client sets)
 - cost per change (tokens times price)
 - CVE exposure window, before and after
-- pipelines migrated
 - DORA trend
 
-## Where it starts: modernization work
+## Where it starts: work that is easy to measure and prove
 
-Start with work whose value is easy to measure and easy to prove:
-
-1. **CI migrations:** GitLab or Jenkins to GitHub Actions. The `migrate-ci` bundle, ported from the owner's migration harness.
-2. **CVE backlog clean-up:** already built as vuln-scan and sec-fix.
+1. **CVE backlog clean-up:** built as vuln-scan and sec-fix.
+2. **Bug fixes and features:** built, each with a receipt and proof.
 3. **Runtime and framework upgrades:** later.
 
-Features and bug fixes stay available; they just aren't the opening pitch.
+One-off projects such as CI migrations are not factory lanes (ADR-043).
 
 ## How it's delivered
 
 As a **UST delivery accelerator**. For each engagement, UST engineers:
 1. deploy the factory inside the client's GitHub
 2. run it on the client's backlog
-3. report outcomes: pipelines migrated, CVEs closed, hours saved
+3. report outcomes: CVEs closed, hours saved
 
 The client pays for outcomes. Nothing has to be sold as third-party software, because nothing third-party holds access.
 

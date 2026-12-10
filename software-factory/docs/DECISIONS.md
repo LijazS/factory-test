@@ -48,6 +48,7 @@ Use this file to make and revisit decisions. When a decision changes, add a new 
 | 040 | No outside identity: built-in token by default, Person mode for workflow files, client's own identity optional | Decided (owner, 2026-12-10) |
 | 041 | Dashboard holds no tokens: reads a published snapshot, actions hand off to GitHub | Decided (owner, 2026-12-10) |
 | 042 | Trust-first positioning: evidence packs, business report, modernization lanes first, delivered as a UST accelerator | Decided (owner, 2026-12-10) |
+| 043 | Remove the CI migration lane | Decided (owner, 2026-12-10) |
 
 ---
 
@@ -525,3 +526,15 @@ GitHub-specific code is isolated in `app-token`, `checkout-targets`, `set-status
 
 **Trade-offs.** The feature and bug lanes are kept but not pitched first. Business numbers depend on baselines the client sets.
 
+## ADR-043 — Remove the CI migration lane
+
+**Status.** Decided (owner, 2026-12-10). Supersedes the "CI migration first" part of ADR-042.
+
+**Context.** Moving a pipeline from GitLab CI to GitHub Actions is a one-off project, not a lifecycle lane. It needs workflow-file writes, which conflict with the built-in-token default (ADR-040). The owner already has a separate migration harness for it.
+
+**Decision.** The `migrate-ci` bundle, its converter, workflows, local mode, tests and the "migrations done" report number are removed from the factory.
+
+**Consequences.**
+- Smaller scope: the factory covers features, bugs, security, proof, reports and earned autonomy.
+- Workflow-file changes remain only for engine upgrades (`sync-engine`).
+- Older rows in build/ISSUES.md for the lane are closed, and history files keep their original text.

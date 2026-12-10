@@ -41,8 +41,8 @@
   <h2>1. Work planned and the client's manual baseline</h2>
   <div class="card">
     <div class="grid">
-      <div><label for="n_ci">CI pipelines to migrate (count)</label><input id="n_ci" type="number" min="0" step="1" value="10"></div>
-      <div><label for="b_ci">Baseline minutes per pipeline, by hand</label><input id="b_ci" type="number" min="0" step="1" value="960"></div>
+      <div><label for="n_fb">Features and bug fixes (count)</label><input id="n_fb" type="number" min="0" step="1" value="10"></div>
+      <div><label for="b_fb">Baseline minutes per feature or bug fix, by hand</label><input id="b_fb" type="number" min="0" step="1" value="480"></div>
       <div></div>
       <div><label for="n_cve">CVE fixes (count)</label><input id="n_cve" type="number" min="0" step="1" value="20"></div>
       <div><label for="b_cve">Baseline minutes per CVE fix, by hand</label><input id="b_cve" type="number" min="0" step="1" value="90"></div>
@@ -105,7 +105,7 @@
 // Pure calculation. Same formulas as software-factory/docs/ROI.md. No DOM access, so it can be tested in Node.
 function roi(i) {
   var kinds = [
-    { key: 'migrate-ci', label: 'CI migration', n: i.pipelines, base: i.baselineCi },
+    { key: 'feature', label: 'Feature or bug fix', n: i.changes, base: i.baselineChange },
     { key: 'sec-fix', label: 'CVE fix', n: i.cves, base: i.baselineCve },
     { key: 'other', label: 'Other work item', n: i.other, base: i.baselineOther }
   ];
@@ -138,7 +138,7 @@ function roi(i) {
   function run() {
     var share = Math.min(1, num('share'));
     var r = roi({
-      pipelines: num('n_ci'), baselineCi: num('b_ci'),
+      changes: num('n_fb'), baselineChange: num('b_fb'),
       cves: num('n_cve'), baselineCve: num('b_cve'),
       other: num('n_oth'), baselineOther: num('b_oth'),
       share: share, tokensIn: num('tin'), tokensOut: num('tout'),

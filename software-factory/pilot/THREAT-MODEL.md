@@ -20,9 +20,9 @@ Boundaries:
 | STRIDE | Threat | Control | Enforced by |
 |---|---|---|---|
 | Tampering | Hostile text in an issue, comment or code tries to redirect the agent (prompt injection) | The agent cannot write: no write token, `deny_paths`, size limits, publisher validates, humans merge | `test_agent_isolation.py`; `actions/bundle-runner/runner.py`, `verify_leg.py`; `test_bundle_runner.py::test_deny_path_violation` |
-| Tampering | Injection makes the agent edit CI, secrets or key files | `deny_paths` for `.github/workflows/**`, `**/.env*`, `**/*.pem`, `**/*.key` (dev bundle); company `policies.never_edit` added to every bundle | `bundles/dev/bundle.yml`; `test_bundle_runner.py::test_never_edit_is_added_to_deny_paths`. The `migrate-ci` bundle is allowed to write workflows by design; its output is checked again in publish (CONTRACTS.md section 39) |
+| Tampering | Injection makes the agent edit CI, secrets or key files | `deny_paths` for `.github/workflows/**`, `**/.env*`, `**/*.pem`, `**/*.key` (dev bundle); company `policies.never_edit` added to every bundle | `bundles/dev/bundle.yml`; `test_bundle_runner.py::test_never_edit_is_added_to_deny_paths` |
 | Tampering | Injection makes the agent weaken tests to pass | Slop guard flags test tampering; hidden tests the agent never sees; `test_proof` requires tests to fail without the fix | `bundles/*/checks/slop_guard.py`, `test_slop_guard.py`; CONTRACTS.md sections 19, 22 |
-| Information disclosure | An agent with an open shell sends code to another host | Egress lock in build and fix agent jobs (model host, Actions hosts, stack registries, `allow_extra`; no DNS; GitHub not allowed); failed lock fails the job | `actions/egress-lock/`, `hosts.py`; **Gap:** no test of the agent-mode lock found. **Gap:** spec, review, qa, investigate and migrate-ci agent jobs have no lock (ISSUES #70 for migrate-ci) |
+| Information disclosure | An agent with an open shell sends code to another host | Egress lock in build and fix agent jobs (model host, Actions hosts, stack registries, `allow_extra`; no DNS; GitHub not allowed); failed lock fails the job | `actions/egress-lock/`, `hosts.py`; **Gap:** no test of the agent-mode lock found. **Gap:** spec, review, qa and investigate agent jobs have no lock |
 | Information disclosure | Agent reads runner secrets | Agent code gets an allowlisted environment: no `GITHUB_TOKEN`, no `ACTIONS_*`, no workflow secrets; only the model credential reaches the adapter | `runner.py` (`BASE_ENV`); `test_bundle_runner.py::test_check_does_not_see_secrets_or_model_keys`, `test_script_adapter_code_does_not_see_secrets` |
 | Information disclosure | The agent itself can read the model credential and could print it into a patch or PR text | Accepted residual risk: the adapter needs it. Egress lock limits where it can go; the publisher shows the diff to a reviewer. **Gap:** no secret-scan of the agent's output was found in the engine; rely on the client's secret scanning | |
 | Elevation | Learned team rules carry injected instructions | Rules only from people with write access, one sentence, escaped, in a block that cannot be closed from inside; runner rules come last | `actions/learnings/`; `learnings.test.js`, `test_learnings.py` |
@@ -35,7 +35,7 @@ Residual: a misled agent can still write a wrong or malicious-looking patch into
 
 | STRIDE | Threat | Control | Enforced by |
 |---|---|---|---|
-| Tampering | A compromised agent job forges the artifact: a patch outside limits, a fake `result.json`, a different base commit, planted leg files | Publish runs on a fresh runner; takes the engine and bundle from the default branch before downloading; validates the artifact first; applies the patch to a clean checkout of the parent; re-runs the checks (migrate-ci re-runs the converter and checks, and ignores the artifact's named commit) | `test_agent_isolation.py` (publish layout and order tests); `test_leg_handoff.py`; `test_agent_artifact.py`; `test_migrate_workflow.py` |
+| Tampering | A compromised agent job forges the artifact: a patch outside limits, a fake `result.json`, a different base commit, planted leg files | Publish runs on a fresh runner; takes the engine and bundle from the default branch before downloading; validates the artifact first; applies the patch to a clean checkout of the parent; re-runs the checks | `test_agent_isolation.py` (publish layout and order tests); `test_leg_handoff.py`; `test_agent_artifact.py`; `test_migrate_workflow.py` |
 | Elevation | Agent code runs in the job that holds the write token | Separate jobs; `agent` references no App key, token or Jira | `test_agent_isolation.py::test_agent_job_references_no_app_key_no_token_and_no_jira`, `test_publish_job_never_runs_agent_code` |
 | Tampering | Agent edits the spec while "building", or changes slice status beyond `todo`/`done` | `verify_leg.py apply` rejects a change to `spec.md` and non-status changes to `slices.json` for build and fix | CONTRACTS.md section 22; `verify_report.test.js` and bundle tests (exact test not traced) |
 | Repudiation | PR cannot be tied to a run | Run link, receipt and `## Proof` block on every factory PR | `proof.test.js`, `publish.test.js` |
@@ -78,7 +78,7 @@ Residual: a misled agent can still write a wrong or malicious-looking patch into
 | Tampering | Evidence pack altered after export | `manifest.json` with sha256 and size per file; offline verifier; the zip is attested | `verify_pack.py`; `test_verify_pack.py::test_a_changed_file_fails_the_sha256_check`; `engine-evidence.yml` |
 | Tampering | A person with write access to the `factory-data` branch rewrites history | The chain makes edits visible only if an earlier anchor is held outside. The verifier prints the anchor of a pack that starts mid-chain. **Gap:** nothing in the engine stores the latest hash outside the repo; recommend the client protects `factory-data` with a ruleset and keeps the attestation | `verify_pack.py` |
 | Repudiation | A control is claimed that the change did not meet | A control is listed only when the receipt fields that prove it are filled; the verifier fails a claim with an empty evidence field | `controls.js`; `test_verify_pack.py::test_a_claim_with_an_empty_evidence_field_fails` |
-| Repudiation | Attestation missing | The attest step is `continue-on-error`; without an attesting plan, receipts have no signature. **Unverified** on GitHub (ISSUES #67) | `engine-build.yml`, `engine-fix.yml`, `engine-migrate.yml`, `engine-evidence.yml` |
+| Repudiation | Attestation missing | The attest step is `continue-on-error`; without an attesting plan, receipts have no signature. **Unverified** on GitHub (ISSUES #67) | `engine-build.yml`, `engine-fix.yml`, `engine-evidence.yml` |
 | Repudiation | "The factory did it" with no named human | PRs show reviewers; command actions are recorded by GitHub under the person; spec approval is read from reviews (`spec_approval`), **unverified** (ISSUES #69) | `spec_approval.js`; `spec_approval.test.js` |
 | Information disclosure | Pack or receipts carry sensitive data | Receipts hold identifiers, hashes, counts and links, not source; findings live in private repos. **Gap:** no automated check that `detail` strings are free of secrets | CONTRACTS.md section 14 |
 
@@ -86,10 +86,9 @@ Residual: a misled agent can still write a wrong or malicious-looking patch into
 
 | STRIDE | Threat | Control | Enforced by |
 |---|---|---|---|
-| Tampering | A third-party action is replaced upstream | Every `uses:` in `engine-*.yml` is pinned to a commit SHA; only `actions/*` are used. `actions/cache` is the one exception the converter emits for migrated workflows (ISSUES #61) | `grep` in SECURITY-REVIEW.md section 2. **Gap:** no test that fails on an unpinned action in the engine workflows was found |
+| Tampering | A third-party action is replaced upstream | Every `uses:` in `engine-*.yml` is pinned to a commit SHA; only `actions/*` are used | `grep` in SECURITY-REVIEW.md section 2. **Gap:** no test that fails on an unpinned action in the engine workflows was found |
 | Tampering | Workflow script injection | No event text in `run:`; `actionlint` and `zizmor` run in `check.sh` when installed | `test_command_workflow.py`; `factory-dev/scripts/check.sh`. They are optional there, so confirm they run in CI |
 | Tampering | A bad engine release reaches clients | Clients upgrade by a reviewed change in their own repo, or by `sync-engine` (needs a client identity because it writes workflow files); a person can review the diff | `actions/sync-engine/`; `test_sync_engine.py`; RELEASE.md |
-| Tampering | Generated CI (migrate-ci) contains an unsafe workflow | Checks: valid YAML, no inline secrets, permissions present, actions pinned, `actionlint` when installed (**not installed on the runner today**, ISSUES #60); a person reviews the PR | `migrate/verify.py`; `test_migrate_converter.py` |
 | Elevation | Pen-test tooling that needs the Docker socket | The Strix adapter has it, so the lock there is best effort; the pen-test job is designed to survive a taken-over engine | CONTRACTS.md section 24, 25; opt-in feature |
 
 ## B8 Dashboard and Pages
@@ -102,7 +101,7 @@ Residual: a misled agent can still write a wrong or malicious-looking patch into
 
 ## Summary of gaps
 
-1. No test for the egress lock in build/fix agent mode; no lock on the spec, review, qa, investigate and migrate-ci agent jobs.
+1. No test for the egress lock in build/fix agent mode; no lock on the spec, review, qa and investigate agent jobs.
 2. No rate limit on command comments.
 3. No secret scan of agent output inside the engine (rely on the client's secret scanning and review).
 4. No external anchor for the activity-log chain.

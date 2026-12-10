@@ -99,8 +99,6 @@ When `factory.yml` says `bundles.build: { use: core/dev@1 }`:
 | 8 | `sec-fix` | fix | worker | hosted / self-hosted | PoC test fails after patch |
 | 9 | `release` | release | worker | hosted | Release notes + deploy trigger |
 | 10 | `report` | report | worker | hosted | Metrics JSON + summary |
-| + | `migrate` (optional) | build | worker | hosted | CI migrated, pipeline green (superseded by `migrate-ci`, 2.17) |
-| 16 | `migrate-ci` | build | worker | local (a person's checkout) or CI (`engine-migrate.yml`, needs a client identity) | GitLab CI migrated to Actions: workflows, mapping report, open questions |
 | 11 | `review` | build, fix | reviewer (other vendor) | hosted | Review comments + pass/block on every factory PR |
 | 12 | `merge` | build, fix | none (deterministic) | hosted | Auto-pass decision + merge, recorded in the receipt |
 | 13 | `qa` | verify | planner | hosted (no app-repo write) | Draft hidden tests as a PR on the holdout repo |
@@ -325,13 +323,9 @@ When `factory.yml` says `bundles.build: { use: core/dev@1 }`:
 
 ---
 
-### 2.11 `migrate` (optional add-on)
+### 2.11 Removed (ADR-043)
 
-Packages the existing GitLab CI / CodePipeline → GitHub Actions migration harness as a bundle: reads source pipeline, maps jobs/runners/secrets, opens a PR with new workflows, iterates until the workflow run is green. Requires the GitHub App's `workflows: write` permission for the target repos only.
-
----
-
-(`migrate` above is the original idea. The built lane is `migrate-ci`, section 2.17.)
+The CI migration bundle was removed from the factory.
 
 ---
 
@@ -357,24 +351,6 @@ Packages the existing GitLab CI / CodePipeline → GitHub Actions migration harn
 
 ---
 
-### 2.17 `migrate-ci`
-
-**Purpose:** move a GitLab CI pipeline to GitHub Actions and show exactly what was and was not translated. First lane of the trust-first plan (PLAN-ROUND4 T3).
-
-| | |
-|---|---|
-| Trigger | A person runs `python3 <engine>/runtime/local.py migrate-ci --repo . [--with-agent]` in their own checkout (workflow files change without a client identity, ADR-040). CI mode: `factory-migrate` ("Run workflow" with an issue number, optional `target_repo`, `templates`, `manual_baseline_minutes`) runs `engine-migrate.yml`, which opens a pull request; it needs a client identity that may write workflow files (`client-app` with Workflows permission, or `client-token`) and in `github-token` mode stops before any model and points to local mode |
-| Inputs | `.gitlab-ci.yml` plus `include: local:` files; optional golden-template mapping file; optional `bundles.migrate-ci.manual_baseline_minutes` |
-| Does | 1) A deterministic converter (`engine/migrate/`, no model) writes the workflow, `migration-report.json` and `MIGRATION.md`; every construct is `mapped`, `approximated` or `unmapped` (an open question). 2) The agent resolves only the open items it can settle from the repo and records a resolution or a clear question for each; it may not rewrite fully mapped jobs |
-| Outputs | `.github/workflows/ci.yml`, `MIGRATION.md`, `migration-report.json`, `migration-resolutions.json`; PR body with the mapped/approximated/unmapped counts and a link to `MIGRATION.md`; `manual_baseline_minutes` passed through for receipts |
-| Checks | YAML parses, every source job is in the report, no inline secrets, top-level `permissions`, actions pinned or flagged, `actionlint` when installed, fully mapped jobs unchanged, PR body counts |
-| Guardrails | Local mode never commits or pushes (a person does); CI mode opens a pull request from a fresh runner after running the converter and every check again (the agent job holds no write token); secret values are never copied (`${{ secrets.NAME }}` placeholder plus a question); denied paths `.gitlab-ci.yml`, `migration-report.json`, `.env`, keys; `.github/workflows` is allowed because workflows are the output |
-| Done when | Checks pass and every approximated or unmapped item has a resolution or a question for the person |
-
-Details, the full mapping table and the golden-template format: `factory-dev/engine/bundles/migrate-ci/README.md`.
-
----
-
 ## 3. Writing a new bundle (checklist)
 
 1. Copy `bundles/_template/`.
@@ -392,4 +368,4 @@ Details, the full mapping table and the golden-template format: `factory-dev/eng
 
 - Core bundles are versioned with the engine but carry their own semver in `bundle.yml`.
 - Breaking changes to inputs/outputs → major version bump; `factory.yml` pins major (`dev@1`).
-- Premium bundles (e.g. `pentest`, `migrate`) can be distributed separately to paying clients as release assets imported into the engine mirror.
+- Premium bundles (e.g. `pentest`) can be distributed separately to paying clients as release assets imported into the engine mirror.

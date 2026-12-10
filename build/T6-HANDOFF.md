@@ -2,7 +2,7 @@
 
 T6 built the ladder and the learnings in files it owns. These changes are in files other builders own, so they are written here, not applied.
 
-## 1. Load learnings into agent runs (APPLIED: done in engine-build, engine-fix, engine-spec and engine-migrate agent jobs, tested by `WorkflowStagingTests` in `test_learnings.py`)
+## 1. Load learnings into agent runs (APPLIED: done in engine-build, engine-fix and engine-spec agent jobs, tested by `WorkflowStagingTests` in `test_learnings.py`)
 
 `bundle-runner` already takes `learnings-path` (action input) or `LEARNINGS_PATH` (env, when `runner.py` is called directly). It must point at a copy of `.factory/learnings` taken from the factory repo's **default branch**, never the workspace the agent can write. Put this next to the existing "Stage the trusted engine" step in each agent-running job (`engine-build.yml` agent job, `engine-fix.yml` agent job, `engine-spec.yml`, `engine-migrate.yml`, in the step order before the agent runs):
 

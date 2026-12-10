@@ -35,7 +35,7 @@ The repository variable `FACTORY_IDENTITY` picks who the factory's writes come f
 | `client-app` | A token minted per job from the **client's own** GitHub App | `FACTORY_APP_ID`, `FACTORY_APP_PRIVATE_KEY` | the client's admins, for an App they create | Adds cross-repo work, workflow-file changes, and (when built) unattended merges |
 | `client-token` | A token the client owns, for example a service account's fine-grained token | `FACTORY_CLIENT_TOKEN` | the client | Same as `client-app`, with the token's own permissions |
 
-Person mode is not a CI mode: a named developer in Claude Code makes workflow-file changes (CI migrations, engine upgrades) on their machine and pushes with their own access.
+Person mode is not a CI mode: a named developer in Claude Code makes workflow-file changes (engine upgrades) on their machine and pushes with their own access.
 
 What the built-in token cannot do (the `identity` action fails the job early with a message, before any model runs):
 
@@ -50,7 +50,7 @@ Every token is masked (`::add-mask::`) before anything is printed; none is echoe
 Generated from `.github/workflows/engine-*.yml` by `software-factory/pilot/tools/permissions_table.py` (re-run it any time; `--write software-factory/pilot/SECURITY-REVIEW.md` refreshes this block). The `stopped` job of each workflow (the Stop the line notice) requests no permissions and is left out; the script flags any that do. "Identity step" means the job takes its token from the identity action. "Needs client identity" lists the `needs:` the job passes; "depends on run" means it is set by an expression, for example only when the target is another repo. The permission list is what the built-in token gets in `github-token` mode; the calling `factory-*.yml` job must grant at least the same, because a reusable workflow cannot hold more than its caller gives (build/ISSUES.md #66).
 
 <!-- permissions-table:start -->
-23 workflows, 55 jobs; 32 jobs request at least one `write` permission; 0 jobs have no permissions block.
+22 workflows, 50 jobs; 30 jobs request at least one `write` permission; 0 jobs have no permissions block.
 
 | Workflow | Job | Token permissions requested | Identity step | Needs client identity |
 |---|---|---|---|---|
@@ -74,11 +74,6 @@ Generated from `.github/workflows/engine-*.yml` by `software-factory/pilot/tools
 | engine-investigate.yml | publish | contents: write, issues: write | yes | - |
 | engine-jira.yml | jira | contents: read, issues: write, actions: write | yes | - |
 | engine-ladder.yml | ladder | contents: write, pull-requests: write | yes | - |
-| engine-migrate.yml | resolve | contents: read, issues: read | - | - |
-| engine-migrate.yml | announce | contents: read, issues: write | yes | depends on run: workflow-files |
-| engine-migrate.yml | fetch | none | - | - |
-| engine-migrate.yml | agent | contents: read | - | - |
-| engine-migrate.yml | publish | contents: write, pull-requests: write, issues: write, id-token: write, attestations: write | yes | depends on run: workflow-files |
 | engine-onboard.yml | resolve | contents: read | - | - |
 | engine-onboard.yml | onboard | contents: write, actions: read | yes | depends on run: cross-repo |
 | engine-ops.yml | plan | contents: read, issues: write | yes | - |
@@ -144,7 +139,7 @@ How to read it:
 - the agent jobs of `engine-build.yml` and `engine-fix.yml` (agent mode: the model host, the Actions service hosts, the package registries for the repo's stack, and `network.allow_extra` from `factory.yml`; GitHub itself is not allowed, so an agent cannot push what it read elsewhere; the lock step has no `continue-on-error`, so a failed lock fails the job);
 - the pen-test job (authorized targets only).
 
-Not locked: the other agent jobs (spec, review, qa, investigate), and the `migrate-ci` agent job, whose shell is an allowlist with `network: model-only` that has not been checked against the real CLI (build/ISSUES.md #70). In agent mode drops are logged and listed, not fatal, because agents probe.
+Not locked: the other agent jobs (spec, review, qa, investigate). In agent mode drops are logged and listed, not fatal, because agents probe.
 
 ## 7. The agent / publish split
 
@@ -179,7 +174,7 @@ Not claimed: that a model can never be misled by hostile text in the code or iss
 |---|---|---|
 | Receipt | One JSON per bundle run that produced a PR: PR, parent and head commit, bundle and version, model, prompt and bundle hashes, checks, token counts, run link, controls claimed. On the `factory-data` branch of the client's repo | `schemas/`, `record_activity.test.js` |
 | Activity log | `activity/YYYY-MM.jsonl`, one line per event, **hash-chained** (`hash` is the sha256 of the line's canonical JSON, `prev` the previous line's hash) | `record_activity.test.js`, `test_verify_pack.py` |
-| Attestation | The publish job of build, fix and migrate attests the exact receipt bytes with `actions/attest-build-provenance` and the built-in token. It is `continue-on-error`: where a plan does not offer attestations the client gets receipts without them (ISSUES #67) | `gh attestation verify <file> --repo <owner>/<repo>` |
+| Attestation | The publish job of build and fix attests the exact receipt bytes with `actions/attest-build-provenance` and the built-in token. It is `continue-on-error`: where a plan does not offer attestations the client gets receipts without them (ISSUES #67) | `gh attestation verify <file> --repo <owner>/<repo>` |
 | Controls | Each receipt lists the controls it supports (SOC 2 CC8.1, ISO 27001 A.8.32, A.8.25, A.8.29, A.8.15, ITIL 4 change enablement), only when the receipt fields that prove them are filled (`schemas/controls.json`). A claim says the change record is complete; the PR shows who approved | `controls.js` tests in `record_activity.test.js` |
 | Evidence pack | `engine-evidence.yml` zips receipts, activity lines, reports and per-control pages with a `manifest.json` of sha256 values; the zip is reproducible byte for byte and is attested | `test_evidence.py` |
 | Offline verifier | `python3 factory-dev/engine/actions/evidence/verify_pack.py <zip>`: standard library only, no network; checks every file against the manifest, the hash chain line by line, and every control entry against the pack. It does not verify signatures itself; `--attestation` calls `gh attestation verify` if `gh` is installed, otherwise prints SKIPPED | `test_verify_pack.py` |
@@ -209,8 +204,7 @@ From `build/ISSUES.md`. Items marked "to verify" have not been run against real 
 | 55 | Whether the built-in token can manage Pages | Setup reports Pages as a manual step. |
 | 56 | Built-in token probably cannot read team membership | Pen tests would need a client identity. |
 | 57 | Private engine repo read through the Actions access setting | A private engine copy works only if that setting allows it. |
-| 58-70 (T3) | `migrate-ci`: converter written fresh, untested on real client pipelines (#59); generated workflows not yet linted by `actionlint` and `zizmor` (#60); one unpinned action emitted until a person pins it (#61); some GitLab semantics approximated by design and listed as open questions (#62); real agent run not exercised (#63); workflow-file writes need a client identity, not yet run on GitHub (#68); limits listed in #70 | Mapping gaps appear as listed open questions, not silent drops. |
-| 66 | Callers (`factory-*.yml`) must grant `id-token` and `attestations` to the build, fix, evidence and migrate jobs; `sync-engine` does not update callers | A client with an old caller file gets a workflow-startup failure. |
+| 66 | Callers (`factory-*.yml`) must grant `id-token` and `attestations` to the build, fix and evidence jobs; `sync-engine` does not update callers | A client with an old caller file gets a workflow-startup failure. |
 | 67 | Attestations may need a plan that offers them for private repos | Receipts without attestation; `verify_pack.py` still checks hashes and the chain. |
 | 69 | `spec_approval` from the spec PR's reviews not run against real PRs | A 8.25 is not claimed when unsure, by design. |
 | 72 | Ladder and learnings PRs need the "Allow GitHub Actions to create and approve pull requests" setting; collaborator permission lookup with the built-in token | Without it the step fails or no learnings are proposed. |

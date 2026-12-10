@@ -7,7 +7,6 @@
 - **Controls line (3):** reads the controls from the receipt file the record step wrote (`RECEIPT_FILE`), not from a rebuilt receipt, so the line and the receipt agree and the run link is in both. The record step has `id: record`; attest and the controls line run only when it succeeded. A step creates `$RUNNER_TEMP/receipt` first.
 - **Callers do change (not in this note):** the job that calls `engine-build`, `engine-fix` or `engine-evidence` must grant `id-token: write` and `attestations: write`, or GitHub refuses to start the run. Done in the dogfood and template callers (ISSUES #66).
 - **Evidence (4, 5):** the pack is checked with `verify_pack.py` (a failing pack fails the run) and attested with `continue-on-error`; attesting each receipt inside the pack was not done (the run-time attestation of section 3 is the stronger one). Plan availability is still unverified (ISSUES #67).
-- **Migrate:** `engine-migrate.yml` has the same receipt, attestation and controls steps.
 
 Original note, as written when phase T4 finished: phase T4 changed engine code only. The workflow edits below were not made (another builder owns `.github/workflows/*`). Apply them to `engine-build.yml` and `engine-fix.yml` (the same text in both), and `engine-evidence.yml`. The `factory-*.yml` callers in the template do not change, but `package.py` copies the engine workflows, so re-run `check.sh`.
 

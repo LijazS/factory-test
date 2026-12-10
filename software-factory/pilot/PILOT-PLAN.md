@@ -10,7 +10,7 @@ A step-by-step plan for a [2 to 4]-week pilot of Lumen Factory in a client's Git
 | 2 | One non-production repo for week 1, then one real repo or app | Client | Default topology: the factory lives in the app repo. |
 | 3 | Model access | Client | Their own Anthropic key or Bedrock role, as a repository secret. Check the provider's data terms with the client's security team. |
 | 4 | A security review of [SECURITY-REVIEW.md](SECURITY-REVIEW.md) | Client security | Sign-off to run engine workflows in the repo. Nothing from outside the organisation is installed by default. |
-| 5 | Baselines per kind, written down with their source | Client team and UST | Minutes one change takes a person by hand: CI migration, CVE fix, other. They go into `report.baseline_minutes` in `factory.yml` (ROI.md). The report is only as good as these. |
+| 5 | Baselines per kind, written down with their source | Client team and UST | Minutes one change takes a person by hand: bug fix, small feature, CVE fix. They go into `report.baseline_minutes` in `factory.yml` (ROI.md). The report is only as good as these. |
 | 6 | Model price list | Client | `report.price` in `factory.yml`, key = the model name that appears in receipts. |
 | 7 | Success targets in writing | Client and UST | See "Exit criteria". Use the [ROI calculator](roi-calculator.html) to set expectations; its inputs are estimates. |
 | 8 | Who makes workflow-file changes | Client | Without a client identity, a named person does it in Claude Code (Person mode). Decide whether the pilot uses one (`client-app` or `client-token`, which are the client's own). |
@@ -30,14 +30,12 @@ Run the "to verify" items of SECURITY-REVIEW.md section 12 (#51 to #57, #67, #68
 5. Confirm Stop the line works: set `FACTORY_STOP`, run a workflow, see it end with the notice, clear it.
 6. Security team reads the permissions table and the first run's logs.
 
-## Week 2: CI migration lane
+## Week 2: Bug and feature lane
 
-1. Pick one real GitLab pipeline with the client team. The `.gitlab-ci.yml` must be at the repo root (ISSUES #70).
-2. Run `migrate-ci`. In Person mode a UST engineer runs it locally from a checkout, reviews and pushes; in CI it needs a client identity with workflow-file rights (ISSUES #68, not yet run on GitHub).
-3. Read the mapping report: mapped, approximated, unmapped, open questions. Answer the questions with the client team; nothing is silently dropped.
-4. Lint the generated workflows with `actionlint` and `zizmor` (not installed on the runner today, ISSUES #60); pin the one `actions/cache` reference if present (#61).
-5. Run the new workflow beside the old pipeline until the client's reviewer is satisfied. Merge by a person.
-6. Record the real hand-effort for this pipeline for the receipt's `manual_baseline_minutes` where it differs from the default.
+1. Pick [N agreed] real bugs and small features from the client's backlog, with the client team.
+2. Run them through the line (`/factory spec`, `build`, `retry`). Each opens a PR with a receipt and a proof block.
+3. A person reviews and merges each PR; open questions in specs are answered by the client team.
+4. Record the real hand-effort for each kind, to check the baselines in `report.baseline_minutes`.
 
 ## Week 3: CVE lane
 
@@ -60,9 +58,8 @@ All from the pilot's own data (CONTRACTS.md section 30, ROI.md). A missing input
 
 | Measure | Source | Caveat |
 |---|---|---|
-| Pipelines migrated | Merged `migrate-ci` PRs and their receipts (`migration` counts) | Counts merged changes, not quality of mapping; see the open questions |
 | CVEs closed, CVE exposure window (median and p90 days, open count, oldest open) | `findings/index.json` | Only for findings the factory's sensors saw |
-| Hours saved | Merged factory changes x `report.baseline_minutes` (a migrate-ci receipt's own `manual_baseline_minutes` wins) | Baseline x count, not measured time; review time is not subtracted |
+| Hours saved | Merged factory changes x `report.baseline_minutes` | Baseline x count, not measured time; review time is not subtracted |
 | Cost per change | Receipt token counts x `report.price`, over merged changes | Includes runs that did not merge; cache-read tokens not priced |
 | Acceptance share | Ladder track record (`ladder/track-record.json`): merged / decided changes | Only decided (merged or closed) PRs count |
 | Reverts, tests deleted | Ladder track record | Spot checks are not built (ISSUES #73) |
@@ -76,7 +73,7 @@ Set numbers with the client in week 0; the table gives the form, not the values.
 
 | Criterion | Target | Read from |
 |---|---|---|
-| At least [N] pipelines migrated and merged by a person, mapping-report questions answered | [agreed] | Business report: migrations |
+| At least [N] bugs and features merged by a person, each with a receipt and proof | [agreed] | Business report: hours saved; receipts |
 | At least [N] CVEs fixed and merged; exposure-window median at or below [agreed] days | [agreed] | Business report: CVE exposure window |
 | Acceptance share at or above [agreed %] | [agreed] | Ladder track record |
 | Hours saved versus the client's own baselines | [agreed] | Business report: hours saved |
@@ -91,6 +88,5 @@ Set numbers with the client in week 0; the table gives the form, not the values.
 | Risk | Mitigation |
 |---|---|
 | A built-in-token limit appears that the plan missed | Week 0 spike; fall back to Person mode or a client identity |
-| Migration mapping gaps on a real pipeline | Treat open questions as the deliverable; keep the old pipeline running in parallel |
 | Baselines contested | Write the source of each next to the number before the first run |
 | Reviewers overloaded | Cap the number of open factory PRs; use the `propose` level first |

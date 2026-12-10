@@ -6,18 +6,18 @@ Slide-by-slide outline for an internal deck for UST delivery and practice leads.
 
 **Lumen Factory: an AI delivery accelerator that runs inside the client's GitHub**
 
-- Modernization work (CI migration, CVE backlog) delivered with proof for every change
+- Features, bug fixes and the CVE backlog delivered with proof for every change
 - Nothing for the client to buy, install or approve from outside their organisation
 - Proposal: a [2 to 4]-week pilot with one client team
 
-*Note: One sentence only: it is a way for UST to deliver modernization work faster, and to prove each change afterwards.*
+*Note: One sentence only: it is a way for UST to deliver software changes faster, and to prove each change afterwards.*
 
 ## 2. The problem: why enterprises block outside apps and unexplained changes
 
 - Security teams do not approve a GitHub App, OAuth app or hosted service they do not own
 - Auditors and change boards need to know what changed, why, who approved it and what checked it
 - AI coding tools can fail on either: outside access, or changes nobody can explain
-- Modernization backlogs (pipelines on old CI, open CVEs) sit because the effort is dull and the proof is hard
+- Backlogs (bugs, open CVEs) sit because the effort is dull and the proof is hard
 
 *Note: The point is that the blocker is rarely "does AI write good code". It is access and accountability. Ask the room which of their clients was stopped at security review.*
 
@@ -70,26 +70,22 @@ flowchart LR
 
 ## 7. The business report
 
-- Weekly: hours saved, cost per change, CVE exposure window, backlog burned, pipelines migrated, DORA measures, controls coverage
+- Weekly: hours saved, cost per change, CVE exposure window, backlog burned, DORA measures, controls coverage
 - Inputs are the client's own baselines and the model price list; a missing input shows n/a, never a guess
 - Hours saved is baseline x count: a claim about avoided effort, not time measured; human review time is not subtracted
 - The ROI calculator in this kit uses the same formulas for planning
 
 *Note: Open `roi-calculator.html` and enter the client's own baselines live. Say plainly the numbers on screen are the client's estimates.*
 
-## 8. First lanes
+## 8. Lanes
 
-- CI migration (GitLab to GitHub Actions): converter plus agent, a mapping report that lists approximated and unmapped constructs as questions, checks on every PR. Workflow-file changes need Person mode or a client identity
 - CVE loop: sensors find, the fix bundle opens a PR with a regression test, exposure window reported
-- Features and bug fixes available, not the opening pitch
-- Status: the CI migration converter is new and untested on real client pipelines [pilot will show]
-
-*Note: Say the migration lane is built and tested on fixtures only. Pilot one real pipeline first.*
+- Features and bug fixes: spec approved by a person, code PR with hidden tests, receipt and proof
 
 ## 9. Delivery model: a UST accelerator
 
 - UST engineers deploy the factory inside the client's GitHub, run it on the client's backlog and report outcomes
-- The client pays for outcomes (pipelines migrated, CVEs closed, hours saved), not for software they must approve
+- The client pays for outcomes (CVEs closed, changes merged, hours saved), not for software they must approve
 - Learnings (team rules from review feedback) live as files in the client's repo; the client keeps them
 - Commercial terms: [to be decided with UST leadership]
 
@@ -98,8 +94,8 @@ flowchart LR
 ## 10. Pilot plan
 
 - [2 to 4] weeks, one non-production repo first, then one real team
-- Week 1 setup and read-only watch; weeks 2 to 3 migration and CVE fixes with every PR reviewed; final week the report and a security-team review
-- Success criteria are read from the business report: pipelines migrated, CVEs closed, hours saved against the client's baseline, cost per change, acceptance share [targets agreed with the client before start]
+- Week 1 setup and read-only watch; weeks 2 to 3 bug, feature and CVE work with every PR reviewed; final week the report and a security-team review
+- Success criteria are read from the business report: CVEs closed, hours saved against the client's baseline, cost per change, acceptance share [targets agreed with the client before start]
 - Exit options: continue, widen, stop
 
 *Note: Details in PILOT-PLAN.md. Agree the baselines and targets in writing before the first run.*
@@ -108,7 +104,6 @@ flowchart LR
 
 - Built-in-token behaviour not yet verified on GitHub: dispatch from the token, PR-triggered workflows, Dependabot alerts, Pages, team membership, rulesets (ISSUES #51 to #57)
 - Attestation availability depends on the client's GitHub plan (#67)
-- Migration accuracy on real pipelines (#59 to #63, #70)
 - Auto-merge ("pass on its own") is not built
 - Round-2 adversarial testing not yet re-run in built-in-token mode
 
@@ -117,7 +112,7 @@ flowchart LR
 ## 12. Ask
 
 - A UST sponsor and a delivery lead for the pilot
-- One client conversation partner who has a GitLab pipeline backlog or a CVE backlog [to identify]
+- One client conversation partner who has a bug, feature or CVE backlog [to identify]
 - Engineer time to run the pilot and to close the "to verify" items on GitHub [to be sized]
 - Decision on commercial model: [open]
 

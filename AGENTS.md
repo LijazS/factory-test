@@ -9,12 +9,12 @@ This repo holds **Lumen Factory**: a "lights-on" software factory that runs a pr
 Current direction (round 4, December 2026) — **trust-first**. Read `software-factory/docs/TRUST-FIRST.md`; plan in `build/PLAN-ROUND4.md`.
 - **No outside identity (ADR-040).** Nothing installed from outside the client's organisation: no GitHub App of ours, no OAuth app, no server.
   - CI uses the workflow's built-in token by default.
-  - Workflow-file changes (CI migrations, engine upgrades) are made by a named person in Claude Code.
+  - Workflow-file changes (engine upgrades) are made by a named person in Claude Code.
   - The client's own identity is optional, for cross-repo work and unattended merges.
   - Default topology: the factory lives in the app repo.
 - **Dashboard holds no tokens (ADR-041).** It reads a snapshot published by the factory's workflows; every action hands off to GitHub (pre-filled `/factory` comment, issue form or "Run workflow").
-- **Proof for auditors and executives (ADR-042).** Receipts become attested evidence packs mapped to change-management controls; the weekly report shows hours saved, cost per change, CVE exposure window and migrations done.
-- **Modernization first.** CI migration (`migrate-ci`, GitLab to GitHub Actions) is the first lane, then the CVE loop; delivered as a UST delivery accelerator per engagement.
+- **Proof for auditors and executives (ADR-042).** Receipts become attested evidence packs mapped to change-management controls; the weekly report shows hours saved, cost per change, CVE exposure window and backlog burned.
+- **Lanes:** features, bugs, security, proof, reports and earned autonomy. One-off projects such as CI migrations are not factory lanes (ADR-043).
 - **Still true:**
   - self-running sensors
   - agents never hold write tokens (agent/publish split)
@@ -42,7 +42,7 @@ Docs that described the GitHub App or dashboard sign-in were rewritten for ADR-0
 | Area | Load this | When |
 |---|---|---|
 | Clickable prototype (`lumen-factory-ui/`) | `context/ui-prototype.md` | Changing or reviewing any HTML page, CSS or JS; mapping UI to features |
-| Current direction | `software-factory/docs/TRUST-FIRST.md`, `build/PLAN-ROUND4.md` | Anything touching identity, the dashboard, evidence, reports or the migrate-ci lane |
+| Current direction | `software-factory/docs/TRUST-FIRST.md`, `build/PLAN-ROUND4.md` | Anything touching identity, the dashboard, evidence or reports |
 | Factory design (`software-factory/`) | `context/factory-design.md` | Architecture, flows, bundles, dashboard behaviour, plan, setup, examples, diagrams |
 | Workbooks (root `*.md`) | `context/workbooks.md` | Product strategy, positioning, autonomy model, open design decisions |
 | Building the factory | `build/START-PHASE.md` | Starting or resuming implementation (`/phase` in Claude Code) |
@@ -82,7 +82,6 @@ Software factory design workbook.md decision workbook (blanks and options)
 - **All local checks:** `bash factory-dev/scripts/check.sh` (Python and Node unit tests, schema and config validation, YAML parse; actionlint and zizmor when installed). Run before every commit.
 - Engine Python tests only: `python3 -m unittest discover -s factory-dev/engine/tests`. Node tests only: `node --test "factory-dev/engine/tests/**/*.test.js"`.
 - **Verify an evidence pack offline** (hashes, activity chain, control pointers; exit 0 when it verifies): `python3 factory-dev/engine/actions/evidence/verify_pack.py evidence-<from>-<to>.zip`.
-- **Local mode** (a person in their own checkout; never commits or pushes): `python3 factory-dev/engine/runtime/local.py migrate-ci --repo . [--with-agent] [--templates PATH] [--out .github/workflows]` converts `.gitlab-ci.yml` to GitHub Actions and writes `MIGRATION.md` and `migration-report.json`; without `--with-agent` it needs no model and works offline. Tests: `python3 -m unittest discover -s factory-dev/engine/tests -p "test_migrate*.py"`.
 - **Package** (trial run, tree may be dirty): `python3 factory-dev/scripts/package.py v1.0.0 <org> /tmp/out --allow-dirty` writes `factory-engine/` and `factory-template/` (ADR-028 rewrites, self-check).
 - **Release notes for a tag** (from `CHANGELOG.md`): `python3 factory-dev/scripts/release_notes.py v1.0.0`. Add every notable change under `## [Unreleased]` in `CHANGELOG.md`.
 - **Trust ladder and learnings** (T6): pure code and tests, no commands of their own. `node --test factory-dev/engine/tests/ladder.test.js factory-dev/engine/tests/learnings.test.js` and `python3 -m unittest factory-dev/engine/tests/test_learnings.py`; the workflow is `engine-ladder.yml` (CONTRACTS.md sections 40 and 41).

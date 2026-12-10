@@ -1,6 +1,6 @@
 # Software Factory
 
-> **Round 4 (December 2026):** the direction is **trust-first**: no GitHub App of ours, the built-in token by default, a dashboard with no sign-in, evidence packs and modernization lanes first. Read [docs/TRUST-FIRST.md](docs/TRUST-FIRST.md). Where this README or the docs mention a GitHub App, it is the client's own, in the optional `client-app` mode.
+> **Round 4 (December 2026):** the direction is **trust-first**: no GitHub App of ours, the built-in token by default, a dashboard with no sign-in, evidence packs and proof for every change. Read [docs/TRUST-FIRST.md](docs/TRUST-FIRST.md). Where this README or the docs mention a GitHub App, it is the client's own, in the optional `client-app` mode.
 
 **An agentic, "lights-on" software factory that runs a product's whole lifecycle — requirements, specs, code, tests, staging, vulnerability scanning, pen testing, fixes and releases — inside the client's own GitHub, with humans approving every decision that matters.**
 
@@ -93,7 +93,7 @@ A **bundle** is a packaged, versioned team of agents for one job: their instruct
 | `investigate` | Analyses incidents and suggests runbook actions for people to approve |
 | `onboard` | Readiness scan when a new application joins |
 
-Bundles are swappable. A client can pin versions, replace one with their own, or add new ones (for example, our pipeline-migration bundle).
+Bundles are swappable. A client can pin versions, replace one with their own, or add new ones.
 
 ## Why a client would buy it
 
@@ -106,7 +106,7 @@ Bundles are swappable. A client can pin versions, replace one with their own, or
 
 | Document | What's in it |
 |---|---|
-| [docs/TRUST-FIRST.md](docs/TRUST-FIRST.md) | **Current direction (round 4):** no outside identity, token-free dashboard, evidence packs for auditors, business report, CI migration first, delivered as a UST accelerator |
+| [docs/TRUST-FIRST.md](docs/TRUST-FIRST.md) | **Current direction (round 4):** no outside identity, token-free dashboard, evidence packs for auditors, business report, delivered as a UST accelerator |
 | [docs/ROI.md](docs/ROI.md) | The business numbers in the weekly report (hours saved, cost per change, CVE exposure window, DORA, controls coverage): how each is computed, what the client sets, a worked example |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Every component in depth: repos, identity modes, workflows, state model, bundle runtime, UI, runners, models, security |
 | [docs/UI-FEATURE-MAP.md](docs/UI-FEATURE-MAP.md) | Every feature of the clickable prototype (`lumen-factory-ui/`) and how the Pages dashboard delivers it |
@@ -131,7 +131,7 @@ Bundles are swappable. A client can pin versions, replace one with their own, or
 | **App repo** | A client repo containing application code (one or many per app) |
 | **Bundle** | A versioned package of agents, skills, tools and checks for one stage |
 | **Bundle runner** | The common action that loads a bundle and runs it safely |
-| **Work item** | One factory issue: a feature, bug, vulnerability, finding or migration |
+| **Work item** | One factory issue: a feature, bug, vulnerability or finding |
 | **Gate** | A human approval point (spec, merge, release) |
 | **Client identity** | Optional: the client's own GitHub App or service-account token (`FACTORY_IDENTITY` = `client-app` or `client-token`), for other repos and unattended merges; the default is the workflow's built-in token |
 | **Snapshot** | The one JSON file (`data/snapshot.json`) the factory's workflows publish with the dashboard; the dashboard reads only that |
