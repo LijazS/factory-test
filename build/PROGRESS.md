@@ -2,28 +2,30 @@
 
 The single place to see where the build is. Updated at the end of every phase and whenever a session stops mid-phase. The plan itself is `software-factory/docs/PLAN.md`.
 
-**Current round:** 4 — trust-first, no GitHub App (`build/PLAN-ROUND4.md`). **Current phase:** overnight run (owner approved 2026-12-10 02:06 IST, no questions, keep going).
+**Current round:** 4 — trust-first, no GitHub App (`build/PLAN-ROUND4.md`). **Current phase:** T1–T7 built offline; GitHub exit tests wait for the owner's push.
 
 ## Round 4 (trust-first)
 
 | Phase | Name | Status | Started | Finished | Exit test |
 |---|---|---|---|---|---|
 | T0 | Re-baseline docs | Done (owner approved) | 2026-12-10 | 2026-12-10 | Owner sign-off |
-| T1 | Identity layer | Done offline (f132ce4); GitHub run pending | 2026-12-10 | 2026-12-10 | Pending: needs a run on factory-test |
-| T2 | Dashboard without sign-in | In progress | 2026-12-10 | | |
-| T3 | migrate-ci lane | Done offline (645ac31); CI mode in progress | 2026-12-10 | | Fixture migrates; real pipeline pending |
-| T4 | Evidence packs | Done offline (377756d); workflow wiring in progress | 2026-12-10 | | |
-| T5 | Business report | In progress | 2026-12-10 | | |
-| T6 | Trust ladder and learnings | Not started | | | |
-| T7 | Pilot kit and pitch | Not started | | | |
+| T1 | Identity layer | Done offline; GitHub run pending | 2026-12-10 | 2026-12-10 | Pending: bug order on factory-test with no App secrets |
+| T2 | Dashboard without sign-in | Done offline; GitHub run pending | 2026-12-10 | 2026-12-10 | Pending: dashboard on factory-test, buttons through GitHub |
+| T3 | migrate-ci lane | Done offline (local + CI mode) | 2026-12-10 | 2026-12-10 | Fixture pipeline migrates; real GitLab pipeline pending |
+| T4 | Evidence packs | Done offline; attestation untested on GitHub | 2026-12-10 | 2026-12-10 | Offline verifier passes on generated packs (tests) |
+| T5 | Business report | Done offline | 2026-12-10 | 2026-12-10 | Hand-calculated cases match (tests) |
+| T6 | Trust ladder and learnings | Done offline | 2026-12-10 | 2026-12-10 | Seeded promotion/demotion and learning-in-prompt pass (tests) |
+| T7 | Pilot kit and pitch | Docs done; adversarial re-run pending | 2026-12-10 | | Pending: fresh setup from the guide; re-run testers on GitHub |
 
 Round 3 (`build/PLAN-NEXT.md`) is committed locally and waiting for the owner to push.
 
-### Where the overnight run stands (round 4)
-- History rewritten 2026-12-10 to drop Claude co-author/session trailers (owner asked); backup branch `backup/before-trailer-rewrite` is local only. Pushing now needs `git push --force-with-lease origin main` (owner's call).
-- Running check.sh on the mounted folder is slow; run it on a copy: `rsync -a --delete --exclude node_modules <repo>/ ~/work/repo/ && cd ~/work/repo && bash factory-dev/scripts/check.sh` (about 30 s). actionlint/zizmor can't be installed on this machine (no network to github.com/PyPI).
-- T5 business report committed (459df88).
-- Usage limit hit about 01:15 IST; builders resumed 06:40 IST. In progress (uncommitted, three builders): T2 dashboard (snapshot, handoff, engine-command), T4 workflow wiring + engine-migrate CI mode, T6 ladder + learnings. Next: T7, independent review, full checks, morning summary at 08:50.
+### Where the overnight run stands (round 4) — 2026-12-10 morning
+- All of T1–T7 built and committed offline; `check.sh` passes (Python 875, engine Node 497, dashboard 69; schemas, configs, 79 workflows parse). actionlint/zizmor can't be installed on this machine (no network to github.com/PyPI), so they haven't run.
+- Independent review done: 0 critical, 1 high, 6 medium, 8 low; high, M1–M4 and the lows fixed with tests (ISSUES #83); M5 (unpinned installs) and M6 (client token scope) recorded as #80, #81.
+- History rewritten twice to remove Claude co-author/session trailers and mentions; all 120 commits authored and committed by LijazS. Local backup branch `backup/before-trailer-rewrite`. Pushing needs `git push --force-with-lease origin main` (owner's call).
+- git can't delete its own lock files in this folder from the cloud session, so leftovers were moved to `.git/stale-locks/` (safe to delete).
+- Next (needs GitHub, so the owner): push, then run the T1/T2 exit tests on factory-test, verify ISSUES "to verify" rows (#51–#57, #66–#69, #72, #74–#76), run actionlint/zizmor in CI, try migrate-ci on a real GitLab pipeline, re-render diagrams (#82).
+- Running check.sh on the mounted folder is slow; run it on a copy: `rsync -a --delete --exclude node_modules <repo>/ ~/work/repo/ && cd ~/work/repo && bash factory-dev/scripts/check.sh`.
 
 ## Rounds 1–3 (PLAN.md phases)
 
