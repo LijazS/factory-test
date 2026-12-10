@@ -70,7 +70,7 @@ function appendLine(existing, record) {
 // Every activity line carries `prev` (the `hash` of the line before it, 64 zeros for the very first) and `hash`
 // = sha256 of the canonical JSON of the line without `hash`. Canonical JSON: keys sorted at every level, no spaces,
 // UTF-8 (not \u-escaped). actions/evidence/verify_pack.py computes the same thing; tests/fixtures/chain.jsonl is
-// checked by both. Use integers and strings in `detail`: numbers like 1e21 are written differently by Python.
+// checked by both. Only integers (safe range), strings, booleans and null are allowed as values: canonicalJson throws on any other number, and verify_pack.py reports one as a problem.
 const GENESIS = '0'.repeat(64);
 
 // Keys are ordered by Unicode code point (what Python's sorted() does on str), with an explicit comparator: the default sort compares
@@ -90,6 +90,10 @@ function compareCodePoints(a, b) {
 }
 
 function canonicalJson(value) {
+  // Python prints floats and huge numbers differently, so only safe integers go into the chain.
+  if (typeof value === 'number' && !Number.isSafeInteger(value)) {
+    throw new Error(`Activity lines may only hold integers, strings, booleans, null, lists and objects; got the number ${value}. Use an integer (cents, milliseconds) or a string.`);
+  }
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
   if (value && typeof value === 'object') {
     const keys = Object.keys(value).sort(compareCodePoints);

@@ -165,6 +165,22 @@ class VerifyPackTests(unittest.TestCase):
         self.assertEqual(vp.canonical_json({"10": 1, "9": 2, "\U0001F600": 3, "\uff5e": 4, "b": 5}),
                          '{"10":1,"9":2,"b":5,"\uff5e":4,"\U0001F600":3}')
 
+    def test_non_integer_numbers_are_refused_and_reported(self):
+        for bad in (1.5, 1.0, 1e21, 2 ** 60):
+            with self.assertRaises(ValueError):
+                vp.canonical_json({"detail": {"cost": bad}})
+        self.assertEqual(vp.canonical_json({"a": True, "b": None, "c": -3}), '{"a":true,"b":null,"c":-3}')
+        with zipfile.ZipFile(self.zip) as zf:
+            first = zf.read("activity/2026-12.jsonl").decode().split("\n")[0]
+        bad_line = first.replace('"actor":"alice"', '"actor":"alice","cost":1.5')
+        self.assertNotEqual(bad_line, first)
+        with zipfile.ZipFile(self.zip) as zf:
+            lines = zf.read("activity/2026-12.jsonl").decode().split("\n")
+        lines[0] = bad_line
+        bad = rewrite(self.zip, {"activity/2026-12.jsonl": "\n".join(lines).encode()}, fix_manifest=True)
+        problems = self.problems(bad)
+        self.assertTrue(any("line 1:" in p and "only allows integers" in p for p in problems), problems)
+
     def test_months_chain_into_each_other(self):
         nov = self.chain(["a", "b"], "2026-11")
         dec = self.chain(["c"], "2026-12", prev=nov[-1]["hash"])

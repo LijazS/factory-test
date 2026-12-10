@@ -119,6 +119,14 @@ test('controlsFor uses the rules it is given', () => {
 
 // ---- hash chain ----
 
+test('the canonical JSON refuses numbers Python would print differently', () => {
+  for (const bad of [1.5, 1e21, NaN, Infinity, 2 ** 53]) {
+    assert.throws(() => a.canonicalJson({ detail: { cost: bad } }), /integers/, String(bad));
+    assert.throws(() => a.chainRecord(activity({ detail: { cost: bad } }), null), /integers/);
+  }
+  assert.strictEqual(a.canonicalJson({ n: -7, ok: true, z: null, big: 2 ** 53 - 1 }), '{"big":9007199254740991,"n":-7,"ok":true,"z":null}');
+});
+
 test('chainRecord links to the previous hash and hashes the canonical JSON', () => {
   const first = a.chainRecord(activity(), null);
   assert.strictEqual(first.prev, a.GENESIS);

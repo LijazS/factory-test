@@ -31,6 +31,8 @@ def canonical_json(value):
         return "{" + ",".join(json.dumps(k, ensure_ascii=False) + ":" + canonical_json(value[k]) for k in sorted(value)) + "}"
     if isinstance(value, list):
         return "[" + ",".join(canonical_json(v) for v in value) + "]"
+    if isinstance(value, float) or (isinstance(value, int) and not isinstance(value, bool) and abs(value) > 2**53 - 1):
+        raise ValueError(f"non-integer or unsafe number {value!r} in an activity line")
     return json.dumps(value, ensure_ascii=False)
 
 
@@ -107,7 +109,12 @@ def check_chain(zf, paths, problems, notes, manifest=None):
                     unchained += 1
                 continue
             body = {k: v for k, v in record.items() if k != "hash"}
-            if not HASH_RE.match(str(record["hash"])) or chain_hash(body) != record["hash"]:
+            try:
+                hash_ok = HASH_RE.match(str(record["hash"])) and chain_hash(body) == record["hash"]
+            except ValueError as e:
+                problems.append(f"{path} line {number}: {e}; the chain only allows integers")
+                hash_ok = True
+            if not hash_ok:
                 problems.append(f"{path} line {number}: hash does not match the line")
             if prev is None:
                 before = [q for q in last_of_file if month_number(q) is not None and month_number(path) is not None and month_number(q) == month_number(path) - 1]
