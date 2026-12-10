@@ -1,0 +1,23 @@
+# Daily and by hand: measures the track record of each kind of work from receipts, and opens a pull request on factory.yml when a kind
+# has earned the next level (or lost one). Also proposes team rules from review comments as a pull request on .factory/learnings/.
+# The factory never merges these pull requests; CODEOWNERS of factory.yml and .factory/ approve them.
+name: factory-ladder
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ladder:
+    permissions:
+      contents: write
+      pull-requests: write
+    # "acme" is a placeholder; the release pipeline replaces it with the real engine org.
+    uses: acme/factory-engine/.github/workflows/ladder.yml@v1
+    secrets:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      FACTORY_CLIENT_TOKEN: ${{ secrets.FACTORY_CLIENT_TOKEN }}

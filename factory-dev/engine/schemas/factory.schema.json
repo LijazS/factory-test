@@ -285,6 +285,94 @@
         }
       },
       "additionalProperties": false
+    },
+    "ladder": {
+      "type": "object",
+      "description": "Trust ladder thresholds (CONTRACTS section 40). Keys of promote are the level a kind would move TO. Defaults: propose 5 / 0.8 / 7, open-prs 10 / 0.8 / 14, pass-on-its-own 50 / 0.9 / 30 (min_changes / min_accepted_share / clean_days).",
+      "properties": {
+        "promote": {
+          "type": "object",
+          "properties": {
+            "propose": {
+              "type": "object",
+              "properties": {
+                "min_changes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Clean merged changes in a row of one kind (revert, deleted test and failed spot check each break the row)."
+                },
+                "min_accepted_share": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "Merged share of all decided (merged or closed) changes of the kind."
+                },
+                "clean_days": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Days without a revert, deleted test or failed spot check (or since the first change when there was none)."
+                }
+              },
+              "additionalProperties": false
+            },
+            "open-prs": {
+              "type": "object",
+              "properties": {
+                "min_changes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Clean merged changes in a row of one kind (revert, deleted test and failed spot check each break the row)."
+                },
+                "min_accepted_share": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "Merged share of all decided (merged or closed) changes of the kind."
+                },
+                "clean_days": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Days without a revert, deleted test or failed spot check (or since the first change when there was none)."
+                }
+              },
+              "additionalProperties": false
+            },
+            "pass-on-its-own": {
+              "type": "object",
+              "properties": {
+                "min_changes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Clean merged changes in a row of one kind (revert, deleted test and failed spot check each break the row)."
+                },
+                "min_accepted_share": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "Merged share of all decided (merged or closed) changes of the kind."
+                },
+                "clean_days": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Days without a revert, deleted test or failed spot check (or since the first change when there was none)."
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "never_promote": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "uniqueItems": true,
+          "description": "Kinds that never get a promotion pull request (company rule, for example feature)."
+        }
+      },
+      "additionalProperties": false
     }
   },
   "$defs": {
@@ -331,8 +419,24 @@
                 "open-prs",
                 "pass-on-its-own"
               ]
+            },
+            "kinds": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "additionalProperties": {
+                "enum": [
+                  "watch",
+                  "propose",
+                  "open-prs",
+                  "pass-on-its-own"
+                ]
+              },
+              "description": "Level per kind of work; a kind not listed uses mode."
             }
-          }
+          },
+          "description": "mode is the app's level. kinds (optional) sets a different level for one kind of work (feature, bug, sec-fix, migrate-ci, ...); the trust ladder (CONTRACTS section 40) changes these lines by pull request."
         },
         "repos": {
           "type": "array",

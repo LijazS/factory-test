@@ -30,6 +30,8 @@ FIELD_RULES = [
 
 # Autonomy modes, lowest first (factory.schema.json). A sensor issue starts the fix at open-prs or higher.
 STARTS_FIX = ["open-prs", "pass-on-its-own"]
+# Intake type -> kind of work in receipts (the ladder tracks kinds, section 40).
+KIND_OF_TYPE = {"bug": "bug", "vuln": "sec-fix", "feature": "feature"}
 SENSOR_LABEL = "source:sensor"
 
 REQUIRED_FIELDS = {
@@ -171,7 +173,10 @@ def main():
         )
     else:
         result["status"] = "success"
-        mode = (app.get("autonomy") or {}).get("mode") or "watch"
+        # Per-kind level (apps[].autonomy.kinds, set by the trust ladder, CONTRACTS section 40) wins over the app's mode.
+        autonomy = app.get("autonomy") or {}
+        kind = KIND_OF_TYPE.get(item_type, item_type)
+        mode = (autonomy.get("kinds") or {}).get(kind) or autonomy.get("mode") or "watch"
         if sensor:
             result["outputs"]["source"] = "sensor"
         if sensor and mode not in STARTS_FIX:

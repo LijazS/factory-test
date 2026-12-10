@@ -1,0 +1,23 @@
+# Dogfood caller: this repo uses its own engine copy (./.github/workflows/engine-ladder.yml).
+# Daily (at a non-zero minute) and by hand. Opens ladder and learnings pull requests; merging them stays with people.
+name: factory-ladder
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ladder:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/engine-ladder.yml
+    with:
+      config: factory-dev/dogfood/factory.yml
+    secrets:
+      FACTORY_APP_ID: ${{ secrets.FACTORY_APP_ID }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      FACTORY_CLIENT_TOKEN: ${{ secrets.FACTORY_CLIENT_TOKEN }}

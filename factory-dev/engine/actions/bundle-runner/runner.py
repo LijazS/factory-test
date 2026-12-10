@@ -18,6 +18,9 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft7Validator
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "learnings"))
+import learnings as team_learnings  # noqa: E402  (approved team rules, CONTRACTS.md section 41)
+
 ENGINE_DEFAULT = Path(__file__).resolve().parents[2]
 REF_PATTERN = re.compile(r"^core/([a-z0-9][a-z0-9-]*)@(\d+)$")
 KEY_PATTERN = re.compile(r"\{\{\s*([A-Za-z0-9_]+)\s*\}\}")
@@ -235,11 +238,13 @@ def version_facts(bundle_dir, prompt_template):
     return {"hash": bundle_hash, "prompt_sha256": prompt, "engine": engine}
 
 
-def prepare_run(manifest, input_obj, bundle_dir, run_dir, model="", workspace=None):
+def prepare_run(manifest, input_obj, bundle_dir, run_dir, model="", workspace=None, learnings_path=""):
     """Create a fresh run dir with input.json, rendered prompt.md and out/. Return the paths.
 
     input.json `bundle` also names the runtime adapter and model, so a workflow can write the receipt (CONTRACTS section 14).
-    A prompt that uses {{repo_map}} gets the path of repo-map.md in the run dir (made from `workspace`)."""
+    A prompt that uses {{repo_map}} gets the path of repo-map.md in the run dir (made from `workspace`).
+    `learnings_path` is a trusted folder of approved team rules (a copy of .factory/learnings from the default branch): for the bundles
+    that write code or specs its escaped, size-capped block goes into input.json `team_rules` and at the end of the prompt."""
     run_dir = Path(os.path.abspath(run_dir))
     if run_dir.exists():
         shutil.rmtree(run_dir)
@@ -258,6 +263,12 @@ def prepare_run(manifest, input_obj, bundle_dir, run_dir, model="", workspace=No
         except OSError as exc:
             raise FactoryError(f"Cannot read prompt {manifest['prompt']}: {exc}")
     full_input["bundle"].update(version_facts(bundle_dir, template))
+    team_rules = ""
+    if learnings_path and manifest["name"] in team_learnings.BUNDLES:
+        team_rules, facts = team_learnings.load_block(learnings_path)
+        if team_rules:
+            full_input["team_rules"] = team_rules
+            full_input["bundle"]["learnings_sha256"] = facts["sha256"]
     if workspace and "{{repo_map}}" in template:
         (run_dir / "repo-map.md").write_text(repo_map(workspace), encoding="utf-8")
         full_input["repo_map"] = str(run_dir / "repo-map.md")
@@ -266,7 +277,7 @@ def prepare_run(manifest, input_obj, bundle_dir, run_dir, model="", workspace=No
 
     prompt = ""
     if manifest.get("prompt"):
-        prompt = render_prompt(template, full_input) + PROMPT_FOOTER.format(out_dir=out_dir, result_file=out_dir / "result.json")
+        prompt = render_prompt(template, full_input) + team_rules + PROMPT_FOOTER.format(out_dir=out_dir, result_file=out_dir / "result.json")
     prompt_file = run_dir / "prompt.md"
     prompt_file.write_text(prompt, encoding="utf-8")
     return {"run_dir": run_dir, "out_dir": out_dir, "input_file": input_file, "prompt_file": prompt_file}
@@ -629,7 +640,7 @@ def finalize(result, problems, out_dir):
     return result
 
 
-def _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir, overrides_path=""):
+def _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir, overrides_path="", learnings_path=""):
     bundle_dir = resolve_bundle(bundle_ref, overrides_path, engine_path)
     manifest = load_manifest(bundle_dir)
     try:
@@ -641,7 +652,7 @@ def _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir, ove
     check_inputs(manifest, input_obj)
     manifest, model = apply_overrides(manifest, input_obj, model)
 
-    paths = prepare_run(manifest, input_obj, bundle_dir, run_dir, model, workspace)
+    paths = prepare_run(manifest, input_obj, bundle_dir, run_dir, model, workspace, learnings_path)
     # Script bundles run no agent. For the others, drop the repo's own agent config first, then copy in the bundle's.
     if manifest["runtime"]["agent"] != "script":
         removed = wipe_project_agent_config(workspace)
@@ -675,7 +686,7 @@ def _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir, ove
     return finalize(result, problems, paths["out_dir"])
 
 
-def run_bundle(bundle_ref, input_path, engine_path, workspace, model="", runner_temp=None, overrides_path=""):
+def run_bundle(bundle_ref, input_path, engine_path, workspace, model="", runner_temp=None, overrides_path="", learnings_path=""):
     """Run a bundle and always leave a result. Return (result_path, result)."""
     try:
         name = parse_ref(bundle_ref)[0]
@@ -683,7 +694,7 @@ def run_bundle(bundle_ref, input_path, engine_path, workspace, model="", runner_
         name = "unknown"
     run_dir = Path(runner_temp or tempfile.gettempdir()) / "factory-run" / name
     try:
-        result = _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir, overrides_path)
+        result = _execute(bundle_ref, input_path, engine_path, workspace, model, run_dir, overrides_path, learnings_path)
     except FactoryError as exc:
         result = needs_human(None, str(exc))
     except Exception as exc:  # last resort: never crash the workflow
@@ -710,6 +721,7 @@ def main():
         os.environ.get("MODEL", ""),
         os.environ.get("RUNNER_TEMP"),
         os.environ.get("OVERRIDES_PATH", ""),
+        os.environ.get("LEARNINGS_PATH", ""),
     )
     outputs = {
         "result_path": str(result_path),

@@ -1,0 +1,136 @@
+# Engine: trust ladder and learnings (reusable). Dev copy; the release pipeline moves it to factory-engine as ladder.yml.
+# Round 4 T6 (ADR-020, TRUST-FIRST principle 5, CONTRACTS.md sections 40 and 41). Computes the track record per app and kind of
+# work from receipts, pull requests and the activity log; opens ONE pull request on factory.yml per promotion (never merged here)
+# or demotion, and records a demotion on factory-data at once. Also proposes team rules from review comments as one pull request
+# on .factory/learnings/. Paused mode: computes and logs, writes nothing.
+name: engine-ladder
+
+on:
+  workflow_call:
+    inputs:
+      config:
+        description: Path to factory.yml in the calling repo
+        type: string
+        default: factory.yml
+    secrets:
+      FACTORY_APP_ID:
+        description: Id of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_APP_PRIVATE_KEY:
+        description: Private key of the client's own GitHub App. Used only when the variable FACTORY_IDENTITY is client-app.
+        required: false
+      FACTORY_CLIENT_TOKEN:
+        description: A token the client owns (for example a service account's fine-grained token). Used only when the variable FACTORY_IDENTITY is client-token.
+        required: false
+
+jobs:
+  # Stop the line (CONTRACTS.md section 36): with FACTORY_STOP set the first job below is skipped, so every later job is too.
+  stopped:
+    if: vars.FACTORY_STOP != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions: {}
+    env:
+      REASON: ${{ vars.FACTORY_STOP }}
+    steps:
+      - run: |
+          echo "::warning::The factory is stopped (FACTORY_STOP is set to '$REASON'). Nothing ran. Clear the variable to resume."
+          echo "Factory stopped: FACTORY_STOP=$REASON, nothing ran. Clear the variable to resume." >> "$GITHUB_STEP_SUMMARY"
+
+  ladder:
+    runs-on: ubuntu-latest
+    if: vars.FACTORY_STOP == ''
+    timeout-minutes: 15
+    permissions:
+      contents: write          # factory-data branch (ladder/), and the ladder/ and learnings/ branches of the pull requests
+      pull-requests: write     # open, update and close the ladder and learnings pull requests (never merge)
+    concurrency:
+      group: factory-ladder
+      cancel-in-progress: false
+    env:
+      HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
+      HAS_CLIENT_IDENTITY: ${{ (vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '') || (vars.FACTORY_IDENTITY == 'client-token' && secrets.FACTORY_CLIENT_TOKEN != '') }}
+    steps:
+      # Checkout comes first because the local actions below live in the checked-out tree.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Load config
+        id: config
+        uses: ./factory-dev/engine/actions/load-config
+        with:
+          config-path: ${{ inputs.config }}
+
+      - name: Work out the repos to read
+        id: plan
+        env:
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+        run: node factory-dev/engine/bundles/report/report.js plan
+
+      - name: Work out the token scope
+        id: scope
+        run: echo "repositories=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      # ADR-031: one token that only reads the factory and app repos, one that writes the factory repo.
+      - name: Create the read token
+        id: read-app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.plan.outputs.repos }}
+          permission-contents: read
+          permission-pull-requests: read
+
+      - name: Create the write token
+        id: write-app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # The App tokens when there are any, else GITHUB_TOKEN.
+
+      # The built-in token by default; the client's own App or token when FACTORY_IDENTITY says so (ADR-040). Comments and issues the factory wrote are trusted only from the bot login this exports (set-status isFactoryBot).
+      - name: Pick the read identity
+        id: id-read
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.read-app.outputs.token }}
+          app-slug: ${{ steps.read-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+
+      - name: Pick the write identity
+        id: id-write
+        uses: ./factory-dev/engine/actions/identity
+        with:
+          mode: ${{ vars.FACTORY_IDENTITY }}
+          app-token: ${{ steps.write-app.outputs.token }}
+          app-slug: ${{ steps.write-app.outputs.app-slug }}
+          client-token: ${{ secrets.FACTORY_CLIENT_TOKEN }}
+          fallback-token: ${{ github.token }}
+
+      - name: Compute the track record and open the pull requests
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          CONFIG_JSON: ${{ steps.config.outputs.config_json }}
+          CONFIG_PATH: ${{ inputs.config }}
+          READ_TOKEN: ${{ steps.id-read.outputs.token }}
+        with:
+          github-token: ${{ steps.id-write.outputs.token }}
+          script: |
+            const path = require('path');
+            const ladder = require(path.join(process.env.GITHUB_WORKSPACE, 'factory-dev/engine/actions/ladder/ladder.js'));
+            // github-script v7 has no getOctokit in scope: build extra clients from the same Octokit class.
+            const getOctokit = (token) => new github.constructor({ auth: token });
+            await ladder.main({ github, getOctokit, context, core });

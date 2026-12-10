@@ -133,7 +133,10 @@ jobs:
             const path = require('path');
             const repo = context.repo;
             const number = Number(process.env.ISSUE_NUMBER);
-            const config = JSON.parse(process.env.CONFIG_JSON);
+            let config = JSON.parse(process.env.CONFIG_JSON);
+            // The safe direction at once (CONTRACTS.md section 40): a demotion recorded on factory-data lowers the level before it is read.
+            const ladder = require(path.join(process.env.RUNNER_TEMP, 'engine/actions/ladder/ladder.js'));
+            config = ladder.applyDemotions(config, await ladder.readDemotions(github, repo));
 
             const { data: issue } = await github.rest.issues.get({ ...repo, issue_number: number });
             if (issue.pull_request) throw new Error(`#${number} is a pull request, not an issue`);

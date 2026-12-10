@@ -12,3 +12,6 @@
 # Replace OWNER/security as above.
 /.github/CODEOWNERS @OWNER/security
 /.github/workflows/ @OWNER/security
+
+# Team rules agents read in their prompts (learnings) and the ladder's own pull requests land here: same reviewers as the rest of the controls.
+/.factory/ @OWNER/security

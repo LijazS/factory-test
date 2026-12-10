@@ -296,6 +296,11 @@ jobs:
           if [ -d "$GITHUB_WORKSPACE/bundles" ]; then
             cp -R "$GITHUB_WORKSPACE/bundles/." "$RUNNER_TEMP/overrides/"
           fi
+          # Approved team rules (CONTRACTS.md section 41): from this default-branch checkout, never from what the agent can write.
+          mkdir -p "$RUNNER_TEMP/learnings"
+          if [ -d "$GITHUB_WORKSPACE/.factory/learnings" ]; then
+            cp -R "$GITHUB_WORKSPACE/.factory/learnings/." "$RUNNER_TEMP/learnings/"
+          fi
 
       - name: Check permission
         if: inputs.requested_by != ''
@@ -366,6 +371,7 @@ jobs:
           WORKSPACE: ${{ steps.scope.outputs.workspace }}
           ENGINE_PATH: ${{ runner.temp }}/engine   # the staged, trusted engine copy, never the workspace
           OVERRIDES_PATH: ${{ runner.temp }}/overrides   # staged from the default branch, never the workspace
+          LEARNINGS_PATH: ${{ runner.temp }}/learnings   # staged from the default branch, never the workspace
         run: |
           python3 "$RUNNER_TEMP/engine/actions/bundle-runner/runner.py"
 
