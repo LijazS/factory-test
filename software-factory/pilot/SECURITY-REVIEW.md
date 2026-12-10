@@ -215,5 +215,6 @@ From `build/ISSUES.md`. Items marked "to verify" have not been run against real 
 | 69 | `spec_approval` from the spec PR's reviews not run against real PRs | A 8.25 is not claimed when unsure, by design. |
 | 72 | Ladder and learnings PRs need the "Allow GitHub Actions to create and approve pull requests" setting; collaborator permission lookup with the built-in token | Without it the step fails or no learnings are proposed. |
 | 73 | Spot checks and the auto-merge job are not built | Nothing merges by itself today. |
+| 81 | `client-token` mode uses one `FACTORY_CLIENT_TOKEN` for every job, read-only jobs included (no per-purpose tokens in code) | A leaked token has the widest job's reach. Mitigation is how the token is made: fine-grained, selected repos only, least permissions, expiry, dedicated account ([CLIENT-SETUP.md step 2](../docs/CLIENT-SETUP.md#2-choose-the-identity-usually-do-nothing)) |
 
 Also: [ARCHITECTURE.md](../docs/ARCHITECTURE.md) sections 7 and 13 describe the identity modes and the security model for ADR-040 and ADR-041. The round-2 adversarial test pass in built-in-token mode (PLAN-ROUND4 T7) has not been re-run yet.
