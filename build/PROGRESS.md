@@ -19,6 +19,15 @@ The single place to see where the build is. Updated at the end of every phase an
 
 Round 3 (`build/PLAN-NEXT.md`) is committed locally and waiting for the owner to push.
 
+### Round 4 validation and fixes — 2026-12-10 afternoon
+
+- **Validated (HANDOFF-ROUND4 section A):** `check.sh` matched the handoff (Python 875, engine Node 497, dashboard 69, 79 workflow files). Wiring: all 23 `engine-*.yml` have dogfood and template callers with matching inputs, secrets and permissions; all 114 action paths exist; package output clean. Agent jobs hold no write token, App key, client token or OIDC; no `${{ }}` in any of 211 `run:` steps; `/factory` order and grammar sound; team-rules block held against 12 hostile inputs; ladder, hash chain and `business.js` correct by hand and by script.
+- **Not run:** actionlint and zizmor (no package network on the build machine or the cloud workspace; ISSUES #99).
+- **Found and fixed:** pen-test authorization (owner, emergency contact, targets) published on Pages (high, #89); security titles and the full report on Pages (#90); migrate publish checks missed several injection forms and trusted the agent-written report (#91); converter ran `when: manual` deploys automatically and broke failure notifiers (#94, #95); hash chain float mismatch (#93); six prompts without the data-only rule (#88); schema required `github_app` (#86); command echo (#87, part).
+- **Section B done offline:** #80 pinned installs (no hashes yet); #81 client-token guidance; #82 diagrams re-rendered (one FLOWS diagram never rendered); empty `examples/auth-helper/` removed.
+- **Commits:** `4a7c98c`, `014199b`, `fe0dbf8`, `5c55579`, `40492e9`, `73f0abb`, `390e060`, `c60d6b8`, `c2b065b`, `1e6768a`. `check.sh` after all of them: exit 0, Python 891, engine Node 499, dashboard 66 (three pen-test parser tests replaced by summary tests).
+- **Still needs the owner / GitHub:** push (force-with-lease), T1/T2/T7 exit tests, the "to verify" rows (#51-#76, #84, #85, #94, #95, #99), a real `.gitlab-ci.yml` for migrate-ci, decisions on the threat-model gaps and #98.
+
 ### Where the overnight run stands (round 4) — 2026-12-10 morning
 - All of T1–T7 built and committed offline; `check.sh` passes (Python 875, engine Node 497, dashboard 69; schemas, configs, 79 workflows parse). actionlint/zizmor can't be installed on this machine (no network to github.com/PyPI), so they haven't run.
 - Independent review done: 0 critical, 1 high, 6 medium, 8 low; high, M1–M4 and the lows fixed with tests (ISSUES #83); M5 (unpinned installs) and M6 (client token scope) recorded as #80, #81.
