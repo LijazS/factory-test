@@ -2,7 +2,7 @@
 
 The single place to see where the build is. Updated at the end of every phase and whenever a session stops mid-phase. The plan itself is `software-factory/docs/PLAN.md`.
 
-**Current round:** 5 — first real runs on GitHub (`build/HANDOFF-ROUND5.md`) of the round-4 build (`build/PLAN-ROUND4.md`). **Current step:** 1, CI green; then the T1 exit test.
+**Current round:** 5 — first real runs on GitHub (`build/HANDOFF-ROUND5.md`) of the round-4 build (`build/PLAN-ROUND4.md`). **Current step:** 2, T1 exit test (waiting for the owner's first Feature issue).
 
 ## Round 5 (first real runs on GitHub)
 
@@ -11,7 +11,7 @@ The single place to see where the build is. Updated at the end of every phase an
 - **Local checks:** `check.sh` cannot pass on native Windows (symlinks, Linux paths; ISSUES #101), so it now runs in WSL with actionlint 1.7.7 and zizmor 1.33.1, the versions `ci-engine` uses. Python 721, engine Node 492, dashboard 66; actionlint clean.
 - **zizmor, first run:** one high finding, `dangerous-triggers` on `workflow_run` in `factory-pages.yml`: a false positive, ignored inline with the reason (ISSUES #99). check.sh now uses the same `--min-severity medium` as CI (ISSUES #100).
 - **Settings:** `.claude/settings.json` allows read-only `gh` (`run list`, `run view`, `issue view`, `pr view`) and only `git push origin main`; `gh` write commands and force-pushes are denied.
-- **GitHub:** waiting for `ci-engine` on the push of this fix.
+- **GitHub:** on `ebd6716` `ci-engine` (tests and lint, with zizmor's first run on GitHub clean) and `ci-template` are green. The failed `ci-engine` on `d8d604c` was the zizmor finding fixed in `f6f1cbd`. Step 1 done.
 
 ## Round 4 (trust-first)
 
