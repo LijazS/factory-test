@@ -17,6 +17,9 @@ The single place to see where the build is. Updated at the end of every phase an
 
 - **Issue #21** (Feature form, app `factory`: add a check.sh line to `factory-dev/README.md`). Form labels `type:feature`, `stage:intake` applied.
 - **Intake:** failed, run 48847904616: the identity action could not load (`vars` in an action description, ISSUES #103). Fixed; intake to be re-run by hand for #21.
+- **Intake (re-run by hand, 48851902957):** passed with the built-in token. `github-actions` set `stage:spec-drafting`, `app:factory`, `tier:1` and posted the status comment.
+- **Spec (48851954906):** draft spec PR #22 (shadow mode) by `github-actions`: 3 criteria, one docs-only slice. Owner marked it ready and merged it.
+- **Build (48852617879):** started by the merge (`pull_request` closed). The agent added the one README line, but `test_proof` failed: no tests for a docs-only change, so the item went to needs-human (ISSUES #106). The override label was missing from setup (#104), and a `return` in `finally` warning showed in the log (#105). Both fixed. Next: owner adds `no-test-proof-ok` and comments `/factory build`.
 
 ## Round 4 (trust-first)
 
