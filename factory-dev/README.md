@@ -15,5 +15,6 @@ How they fit: a client makes a factory repo from **template** and mirrors **engi
 
 Design: `software-factory/docs/ARCHITECTURE.md` §3 (repos), §6 (workflows), §7 (identity and the optional App), §8 (bundles), §9 (dashboard).
 CI/CD, versioning and release SOPs: `software-factory/docs/RELEASE.md`.
+Running the checks: run `bash factory-dev/scripts/check.sh` from the repo root before every commit.
 
 At Phase 7 the folders split out: `engine/`, `dashboard/` and `github-app/` → `factory-engine`; `template/` → `factory-template`.
