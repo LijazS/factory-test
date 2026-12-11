@@ -85,7 +85,7 @@ fi
 
 step "zizmor"
 if command -v zizmor >/dev/null 2>&1; then
-  zizmor --format plain .github/workflows
+  zizmor --format plain --min-severity medium .github/workflows  # same threshold as ci-engine
 else
   echo "skipped (not installed)"
 fi

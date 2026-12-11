@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '*/15 * * * *'
-  workflow_run:
+  workflow_run:  # zizmor: ignore[dangerous-triggers] -- only after factory-reconcile (schedule or Run workflow, never a pull request); reads no data from that run
     workflows: [factory-reconcile]
     types: [completed]
 
