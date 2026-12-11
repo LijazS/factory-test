@@ -13,6 +13,11 @@ The single place to see where the build is. Updated at the end of every phase an
 - **Settings:** `.claude/settings.json` allows read-only `gh` (`run list`, `run view`, `issue view`, `pr view`) and only `git push origin main`; `gh` write commands and force-pushes are denied.
 - **GitHub:** on `ebd6716` `ci-engine` (tests and lint, with zizmor's first run on GitHub clean) and `ci-template` are green. The failed `ci-engine` on `d8d604c` was the zizmor finding fixed in `f6f1cbd`. Step 1 done.
 
+### 2026-12-12 — step 2, T1 exit test (Feature)
+
+- **Issue #21** (Feature form, app `factory`: add a check.sh line to `factory-dev/README.md`). Form labels `type:feature`, `stage:intake` applied.
+- **Intake:** failed, run 48847904616: the identity action could not load (`vars` in an action description, ISSUES #103). Fixed; intake to be re-run by hand for #21.
+
 ## Round 4 (trust-first)
 
 | Phase | Name | Status | Started | Finished | Exit test |
