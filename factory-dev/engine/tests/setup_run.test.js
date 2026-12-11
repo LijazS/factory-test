@@ -106,7 +106,7 @@ test('apply mode creates labels, branch, Pages, ruleset and opens a draft PR fro
   const f = fake();
   const r = await go(f, { MODE: 'apply', ENGINE_REF: 'v1' });
   const names = f.writes.filter((w) => w[0] === 'label').map((w) => w[1]);
-  const all = Object.keys(labelsJson.type.values).length + Object.keys(labelsJson.stage.values).length + Object.keys(labelsJson.source.values).length + Object.keys(labelsJson.overlay.values).length;
+  const all = Object.keys(labelsJson.type.values).length + Object.keys(labelsJson.stage.values).length + Object.keys(labelsJson.source.values).length + Object.keys(labelsJson.overlay.values).length + Object.keys(labelsJson.override.values).length;
   assert.strictEqual(names.length, all);
   assert.ok(f.writes.some((w) => w[0] === 'ref' && w[1] === 'refs/heads/factory-data'));
   assert.ok(f.writes.some((w) => w[0] === 'POST /repos/{owner}/{repo}/pages' && w[1] === 'workflow'));
@@ -127,7 +127,7 @@ test('apply mode creates labels, branch, Pages, ruleset and opens a draft PR fro
 test('apply mode on a set-up repo changes nothing', async () => {
   const f = fake({
     labels: [...Object.keys(labelsJson.type.values).map((v) => `type:${v}`), ...Object.keys(labelsJson.stage.values).map((v) => `stage:${v}`),
-      ...Object.keys(labelsJson.source.values).map((v) => `source:${v}`), ...Object.keys(labelsJson.overlay.values)],
+      ...Object.keys(labelsJson.source.values).map((v) => `source:${v}`), ...Object.keys(labelsJson.overlay.values), ...Object.keys(labelsJson.override.values)],
     hasDataBranch: true, pages: { build_type: 'workflow', html_url: 'https://factory.acme.example/' },
     rulesets: [{ name: 'factory-specs' }],
     files: { 'factory.yml': 'version: 1', '.github/CODEOWNERS': '/specs/ @acme/approvers\n' },

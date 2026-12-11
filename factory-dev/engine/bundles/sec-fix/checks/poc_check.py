@@ -151,9 +151,9 @@ def main():
         error = f"running the PoC test without the fix failed: {type(exc).__name__}: {exc}"
     finally:
         pop = git(workspace, "stash", "pop")
-        if pop.returncode != 0:
-            return fail("could not restore the workspace; the fix is still in `git stash list` (factory-poc-check): "
-                        + (pop.stderr or pop.stdout).strip())
+    if pop.returncode != 0:
+        return fail("could not restore the workspace; the fix is still in `git stash list` (factory-poc-check): "
+                    + (pop.stderr or pop.stdout).strip())
     if error:
         return fail(error)
     if code == 0:

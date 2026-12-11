@@ -12,6 +12,8 @@ test('desiredLabels: every label in labels.json with its group color', () => {
   assert.strictEqual(byName['type:bug'].description, labelsJson.type.values.bug);
   assert.ok(byName['source:sensor']);
   assert.strictEqual(byName['stage:needs-human'].color, labelsJson.overlay.color, 'overlay keys are full names');
+  assert.strictEqual(byName['no-test-proof-ok'].color, labelsJson.override.color, 'override labels a person sets are created too');
+  assert.ok(byName['no-repro-ok']);
   assert.strictEqual(new Set(all.map((l) => l.name)).size, all.length);
 });
 

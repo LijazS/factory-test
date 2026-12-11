@@ -23,7 +23,7 @@ const STATUSES = ['ok', 'changed', 'missing', 'warn', 'failed'];
 
 // ---------- labels ----------
 
-// labels.json -> [{name, color, description}]. Overlay keys already are full label names.
+// labels.json -> [{name, color, description}]. Overlay and override keys already are full label names.
 function desiredLabels(labels) {
   const out = [];
   for (const group of ['type', 'stage', 'source']) {
@@ -31,8 +31,10 @@ function desiredLabels(labels) {
       out.push({ name: `${group}:${value}`, color: labels[group].color, description });
     }
   }
-  for (const [name, description] of Object.entries(labels.overlay.values)) {
-    out.push({ name, color: labels.overlay.color, description });
+  for (const group of ['overlay', 'override']) {
+    for (const [name, description] of Object.entries(labels[group].values)) {
+      out.push({ name, color: labels[group].color, description });
+    }
   }
   return out;
 }

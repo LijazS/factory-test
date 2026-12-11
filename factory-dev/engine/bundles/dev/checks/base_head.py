@@ -88,9 +88,9 @@ def prove(workspace, test_files, command, noun="repro test", why="so it does not
         error = f"running the {noun} command without the fix failed: {type(exc).__name__}: {exc}"
     finally:
         pop = git(workspace, "stash", "pop")
-        if pop.returncode != 0:
-            return ["could not restore the workspace; the fix is still in `git stash list` (factory-repro-check): "
-                    + (pop.stderr or pop.stdout).strip()], None
+    if pop.returncode != 0:
+        return ["could not restore the workspace; the fix is still in `git stash list` (factory-repro-check): "
+                + (pop.stderr or pop.stdout).strip()], None
     if error:
         return [error], None
     if code == 0:

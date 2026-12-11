@@ -39,5 +39,12 @@
       "stage:blocked": "Cannot continue until something external changes",
       "stage:needs-human": "Needs a person to decide"
     }
+  },
+  "override": {
+    "color": "fbca04",
+    "values": {
+      "no-test-proof-ok": "A person accepts a change without tests mapped to its criteria (test_proof)",
+      "no-repro-ok": "A person accepts a fix without a failing repro test first (repro_check)"
+    }
   }
 }
