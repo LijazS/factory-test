@@ -20,6 +20,7 @@ The single place to see where the build is. Updated at the end of every phase an
 - **Intake (re-run by hand, 48851902957):** passed with the built-in token. `github-actions` set `stage:spec-drafting`, `app:factory`, `tier:1` and posted the status comment.
 - **Spec (48851954906):** draft spec PR #22 (shadow mode) by `github-actions`: 3 criteria, one docs-only slice. Owner marked it ready and merged it.
 - **Build (48852617879):** started by the merge (`pull_request` closed). The agent added the one README line, but `test_proof` failed: no tests for a docs-only change, so the item went to needs-human (ISSUES #106). The override label was missing from setup (#104), and a `return` in `finally` warning showed in the log (#105). Both fixed. Next: owner adds `no-test-proof-ok` and comments `/factory build`.
+- **Build again (`/factory build`, command 48857271589, build 48857295837):** the command started the build; code PR #23 (draft) opened by `github-actions` with Proof 3 of 3 (repo_commands, slop_guard, test_proof via the label) and a receipt link. Review and verify did not run: `action_required` with no jobs (ISSUES #107). Fixed for the next builds; for #23 the owner starts them by hand.
 
 ## Round 4 (trust-first)
 
