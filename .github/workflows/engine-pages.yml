@@ -84,7 +84,9 @@ jobs:
             printf '%s' "$ENGINE_UPSTREAM" | grep -Eq '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$' || { echo "engine_upstream must be owner/name"; exit 1; }
           fi
           if [ -n "$CONFIG_PATH" ]; then
-            printf '%s' "$CONFIG_PATH" | grep -Eq '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.ya?ml$' && ! printf '%s' "$CONFIG_PATH" | grep -q '\.\.' || { echo "config_path must be a relative path to a .yml or .yaml file"; exit 1; }
+            if ! printf '%s' "$CONFIG_PATH" | grep -Eq '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.ya?ml$' || printf '%s' "$CONFIG_PATH" | grep -q '\.\.'; then
+              echo "config_path must be a relative path to a .yml or .yaml file"; exit 1
+            fi
           fi
           # Public values only. Never put a secret here.
           jq -n --arg owner "$OWNER" --arg repo "$REPO" --arg title "$TITLE" --arg holdout "$HOLDOUT" \
