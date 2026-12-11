@@ -3,7 +3,7 @@ description: Pick the token a job writes with, by identity mode (ADR-040). githu
 
 inputs:
   mode:
-    description: "github-token (default when empty), client-app or client-token. Pass ${{ vars.FACTORY_IDENTITY }}."
+    description: "github-token (default when empty), client-app or client-token. Callers pass the FACTORY_IDENTITY repository variable (actions cannot read vars themselves)."
     default: ""
   app-token:
     description: Token from actions/create-github-app-token. Used only in client-app mode.
