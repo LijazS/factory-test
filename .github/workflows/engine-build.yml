@@ -1190,6 +1190,7 @@ jobs:
       contents: read
       pull-requests: write
       issues: write
+      actions: write         # dispatches review and verify for the pull requests (built-in token mode)
     env:
       HAS_APP: ${{ vars.FACTORY_IDENTITY == 'client-app' && secrets.FACTORY_APP_ID != '' }}
     steps:
@@ -1268,3 +1269,16 @@ jobs:
           labels: ${{ steps.link.outputs.labels }}
           meta: ${{ steps.link.outputs.meta }}
           github-token: ${{ steps.token.outputs.token }}
+
+      # With the built-in token, the pull request opened or pushed above starts no pull_request workflow, so start review
+      # and verify here (start-checks.js). A client identity's pull requests trigger them by themselves.
+      - name: Start review and verify
+        if: steps.link.outputs.prs != '' && steps.link.outputs.prs != '[]' && (vars.FACTORY_IDENTITY == '' || vars.FACTORY_IDENTITY == 'github-token')
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          PRS: ${{ steps.link.outputs.prs }}
+        with:
+          github-token: ${{ steps.token.outputs.token }}
+          script: |
+            const start = require(`${process.env.GITHUB_WORKSPACE}/factory-dev/engine/actions/publish/start-checks.js`);
+            await start.main({ github, core });

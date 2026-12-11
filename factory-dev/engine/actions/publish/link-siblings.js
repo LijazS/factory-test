@@ -130,7 +130,7 @@ function decide({ legs, buildResult, mode, app, workingStage }) {
   return { stage: workingStage, labels: 'stage:needs-human', message, meta, prs: refs };
 }
 
-// Env: LEGS_DIR, BUILD_RESULT, MODE, APP, WORKING_STAGE. Sets outputs stage, labels, message, meta.
+// Env: LEGS_DIR, BUILD_RESULT, MODE, APP, WORKING_STAGE. Sets outputs stage, labels, message, meta, prs (JSON list of owner/name#number).
 async function main({ github, core }) {
   try {
     const { LEGS_DIR, BUILD_RESULT, MODE, APP, WORKING_STAGE } = process.env;
@@ -141,6 +141,7 @@ async function main({ github, core }) {
     core.setOutput('labels', out.labels);
     core.setOutput('message', out.message);
     core.setOutput('meta', Object.keys(out.meta).length ? JSON.stringify(out.meta) : '');
+    core.setOutput('prs', JSON.stringify(out.prs));
   } catch (e) {
     core.setFailed(e.message);
   }

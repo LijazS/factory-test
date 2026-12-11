@@ -35,6 +35,7 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+      actions: write        # the engine starts review and verify on its pull requests (built-in token)
       id-token: write       # the called workflow signs receipts and packs with the built-in token
       attestations: write
     uses: ./.github/workflows/engine-build.yml
