@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-11T10:55:16.325Z",
+  "updated_at": "2026-12-12T11:03:24.859Z",
   "findings": {
     "02f1abd34673655b": {
       "fingerprint": "02f1abd34673655b",
@@ -19,8 +19,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "036b9dab2ab1ef2a": {
       "fingerprint": "036b9dab2ab1ef2a",
@@ -39,8 +40,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "0806e0f19e747680": {
       "fingerprint": "0806e0f19e747680",
@@ -59,8 +61,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "08c25f8797a61f22": {
       "fingerprint": "08c25f8797a61f22",
@@ -77,7 +80,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "08c25f8797a61f22",
       "status": "open",
       "issue": null
@@ -99,8 +102,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|idna",
-      "status": "open",
-      "issue": 7
+      "status": "fixed",
+      "issue": 7,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "0ed58a1fc47761e6": {
       "fingerprint": "0ed58a1fc47761e6",
@@ -117,7 +121,7 @@
       "cve": null,
       "message": "Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "0ed58a1fc47761e6",
       "status": "open",
       "issue": null
@@ -139,8 +143,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "12f024ae87df1f39": {
       "fingerprint": "12f024ae87df1f39",
@@ -159,8 +164,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "1423903f41e645d8": {
       "fingerprint": "1423903f41e645d8",
@@ -179,8 +185,29 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
+    },
+    "154a4d7e17fef9f5": {
+      "fingerprint": "154a4d7e17fef9f5",
+      "tool": "semgrep",
+      "rule_id": "python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected",
+      "severity": "medium",
+      "title": "Semgrep Finding: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected",
+      "repo": "LijazS/factory-test",
+      "path": "factory-dev/engine/actions/snapshot/build_snapshot.py",
+      "line": 76,
+      "package": null,
+      "installed_version": null,
+      "fixed_version": null,
+      "cve": null,
+      "message": "Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",
+      "first_seen": "2026-12-12T11:03:24.859Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
+      "group": "154a4d7e17fef9f5",
       "status": "open",
-      "issue": 8
+      "issue": null
     },
     "17c43e2de1bc2cf0": {
       "fingerprint": "17c43e2de1bc2cf0",
@@ -199,8 +226,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "17c43e2de1bc2cf0",
-      "status": "open",
-      "issue": null
+      "status": "fixed",
+      "issue": null,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "1ea7ffe7e8b5c7c4": {
       "fingerprint": "1ea7ffe7e8b5c7c4",
@@ -219,8 +247,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "1f4a58c7587d3e7c": {
       "fingerprint": "1f4a58c7587d3e7c",
@@ -239,8 +268,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|idna",
-      "status": "open",
-      "issue": 7
+      "status": "fixed",
+      "issue": 7,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "204336c51161795b": {
       "fingerprint": "204336c51161795b",
@@ -257,7 +287,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "204336c51161795b",
       "status": "open",
       "issue": null
@@ -279,8 +309,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "27ddcc4211a74c4f": {
       "fingerprint": "27ddcc4211a74c4f",
@@ -299,8 +330,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "291a349b5901be7d": {
       "fingerprint": "291a349b5901be7d",
@@ -319,8 +351,29 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
+    },
+    "2a932a1f65a82244": {
+      "fingerprint": "2a932a1f65a82244",
+      "tool": "semgrep",
+      "rule_id": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "severity": "medium",
+      "title": "Semgrep Finding: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "repo": "LijazS/factory-test",
+      "path": "factory-dev/engine/actions/ladder/ladder.js",
+      "line": 243,
+      "package": null,
+      "installed_version": null,
+      "fixed_version": null,
+      "cve": null,
+      "message": "RegExp() called with a `kind` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) within your application as RegExP blocks the main thread. For this reason, it is recommended to use hardcoded regexes instead. If your regex is run on user-controlled input, consider performing input validation or use a regex checking/sanitization library such as https://www.npmjs.com/package/recheck to verify that the regex does not appear vulnerable to ReDoS.",
+      "first_seen": "2026-12-12T11:03:24.859Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
+      "group": "2a932a1f65a82244",
       "status": "open",
-      "issue": 8
+      "issue": null
     },
     "2d826073a53f0037": {
       "fingerprint": "2d826073a53f0037",
@@ -339,8 +392,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "2e6ec24a47810469": {
       "fingerprint": "2e6ec24a47810469",
@@ -357,7 +411,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "2e6ec24a47810469",
       "status": "open",
       "issue": null
@@ -377,7 +431,7 @@
       "cve": null,
       "message": "Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "2eb0bff4a967ef42",
       "status": "open",
       "issue": null
@@ -399,8 +453,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "306ef3e7595e55be": {
       "fingerprint": "306ef3e7595e55be",
@@ -419,8 +474,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|idna",
-      "status": "open",
-      "issue": 7
+      "status": "fixed",
+      "issue": 7,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "31e4ffdf71350f36": {
       "fingerprint": "31e4ffdf71350f36",
@@ -439,8 +495,29 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
+    },
+    "349755bebf4fcc68": {
+      "fingerprint": "349755bebf4fcc68",
+      "tool": "semgrep",
+      "rule_id": "generic.unicode.security.bidi.contains-bidirectional-characters",
+      "severity": "medium",
+      "title": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "repo": "LijazS/factory-test",
+      "path": "factory-dev/engine/actions/learnings/learnings.py",
+      "line": 18,
+      "package": null,
+      "installed_version": null,
+      "fixed_version": null,
+      "cve": null,
+      "message": "This code contains bidirectional (bidi) characters. While this is useful for support of right-to-left languages such as Arabic or Hebrew, it can also be used to trick language parsers into executing code in a manner that is different from how it is displayed in code editing and review tools. If this is not what you were expecting, please review this code in an editor that can reveal hidden Unicode characters.",
+      "first_seen": "2026-12-12T11:03:24.859Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
+      "group": "349755bebf4fcc68",
       "status": "open",
-      "issue": 8
+      "issue": null
     },
     "34e2f380e8e4b40f": {
       "fingerprint": "34e2f380e8e4b40f",
@@ -459,8 +536,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "35988e22908cbc90": {
       "fingerprint": "35988e22908cbc90",
@@ -479,8 +557,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "3846b86d34716c51": {
       "fingerprint": "3846b86d34716c51",
@@ -499,8 +578,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "38b9709b9fc1ef50": {
       "fingerprint": "38b9709b9fc1ef50",
@@ -519,8 +599,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "394bf0d6753fc499": {
       "fingerprint": "394bf0d6753fc499",
@@ -539,8 +620,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "399368f2a288e1d7": {
       "fingerprint": "399368f2a288e1d7",
@@ -559,8 +641,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "3b9b00bb3cab1567": {
       "fingerprint": "3b9b00bb3cab1567",
@@ -579,8 +662,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "3c107e2e0e15cd79": {
       "fingerprint": "3c107e2e0e15cd79",
@@ -599,8 +683,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|certifi",
-      "status": "open",
-      "issue": 4
+      "status": "fixed",
+      "issue": 4,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "3e62868b3edc133e": {
       "fingerprint": "3e62868b3edc133e",
@@ -617,7 +702,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "3e62868b3edc133e",
       "status": "open",
       "issue": null
@@ -639,8 +724,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "40facfddf2b0782e": {
       "fingerprint": "40facfddf2b0782e",
@@ -657,7 +743,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "40facfddf2b0782e",
       "status": "open",
       "issue": null
@@ -679,8 +765,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "4a7945486a21c434": {
       "fingerprint": "4a7945486a21c434",
@@ -690,14 +777,14 @@
       "title": "Semgrep Finding: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal",
       "repo": "LijazS/factory-test",
       "path": "factory-dev/engine/actions/sensors/sensors.js",
-      "line": 284,
+      "line": 320,
       "package": null,
       "installed_version": null,
       "fixed_version": null,
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "4a7945486a21c434",
       "status": "open",
       "issue": null
@@ -719,8 +806,29 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
+    },
+    "56172b94dfd36e8c": {
+      "fingerprint": "56172b94dfd36e8c",
+      "tool": "semgrep",
+      "rule_id": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "severity": "medium",
+      "title": "Semgrep Finding: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "repo": "LijazS/factory-test",
+      "path": "factory-dev/engine/actions/ladder/ladder.js",
+      "line": 215,
+      "package": null,
+      "installed_version": null,
+      "fixed_version": null,
+      "cve": null,
+      "message": "RegExp() called with a `appName` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) within your application as RegExP blocks the main thread. For this reason, it is recommended to use hardcoded regexes instead. If your regex is run on user-controlled input, consider performing input validation or use a regex checking/sanitization library such as https://www.npmjs.com/package/recheck to verify that the regex does not appear vulnerable to ReDoS.",
+      "first_seen": "2026-12-12T11:03:24.859Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
+      "group": "56172b94dfd36e8c",
       "status": "open",
-      "issue": 8
+      "issue": null
     },
     "5a3ee3ed1353c1bf": {
       "fingerprint": "5a3ee3ed1353c1bf",
@@ -739,8 +847,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "5f6891c8e8ce6c53": {
       "fingerprint": "5f6891c8e8ce6c53",
@@ -759,8 +868,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "5ffffeef1e8d3889": {
       "fingerprint": "5ffffeef1e8d3889",
@@ -779,8 +889,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "60436017928110cf": {
       "fingerprint": "60436017928110cf",
@@ -799,8 +910,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "60f0215daaab0fe8": {
       "fingerprint": "60f0215daaab0fe8",
@@ -819,8 +931,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|certifi",
-      "status": "open",
-      "issue": 4
+      "status": "fixed",
+      "issue": 4,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "69873297cebe663e": {
       "fingerprint": "69873297cebe663e",
@@ -839,8 +952,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "6a2f6287c122c712": {
       "fingerprint": "6a2f6287c122c712",
@@ -859,8 +973,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "6a33021a8f2c3ac7": {
       "fingerprint": "6a33021a8f2c3ac7",
@@ -879,8 +994,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "6cbe6ea10a9a2f2b": {
       "fingerprint": "6cbe6ea10a9a2f2b",
@@ -899,8 +1015,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "6d6786339c9a7e99": {
       "fingerprint": "6d6786339c9a7e99",
@@ -917,7 +1034,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "6d6786339c9a7e99",
       "status": "open",
       "issue": null
@@ -937,7 +1054,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "6f9489cd283d0b77",
       "status": "open",
       "issue": null
@@ -959,8 +1076,29 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
+    },
+    "72ba7ae78fea57a6": {
+      "fingerprint": "72ba7ae78fea57a6",
+      "tool": "semgrep",
+      "rule_id": "yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag",
+      "severity": "medium",
+      "title": "Semgrep Finding: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag",
+      "repo": "LijazS/factory-test",
+      "path": "factory-dev/template/.github/workflows/sync-engine.yml",
+      "line": 74,
+      "package": null,
+      "installed_version": null,
+      "fixed_version": null,
+      "cve": null,
+      "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
+      "first_seen": "2026-12-12T11:03:24.859Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
+      "group": "72ba7ae78fea57a6",
       "status": "open",
-      "issue": 8
+      "issue": null
     },
     "79815d0880975a16": {
       "fingerprint": "79815d0880975a16",
@@ -979,8 +1117,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "7b693d672b66b01b": {
       "fingerprint": "7b693d672b66b01b",
@@ -999,8 +1138,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "7bb25b4d893772bf": {
       "fingerprint": "7bb25b4d893772bf",
@@ -1017,7 +1157,7 @@
       "cve": null,
       "message": "These permissions `os.stat(target).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH` are widely permissive and grant access to more people than may be necessary. A good default is `0o644` which gives read and write access to yourself and read access to everyone else.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "7bb25b4d893772bf",
       "status": "open",
       "issue": null
@@ -1030,14 +1170,14 @@
       "title": "Semgrep Finding: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal",
       "repo": "LijazS/factory-test",
       "path": "factory-dev/engine/actions/sensors/sensors.js",
-      "line": 294,
+      "line": 342,
       "package": null,
       "installed_version": null,
       "fixed_version": null,
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "7cd364a7973a09fc",
       "status": "open",
       "issue": null
@@ -1059,8 +1199,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "7fccccece79780f4": {
       "fingerprint": "7fccccece79780f4",
@@ -1079,8 +1220,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "802c2163952aa4b1": {
       "fingerprint": "802c2163952aa4b1",
@@ -1099,8 +1241,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "805f7fd63153ec95": {
       "fingerprint": "805f7fd63153ec95",
@@ -1119,8 +1262,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "835e37fe97713a00": {
       "fingerprint": "835e37fe97713a00",
@@ -1139,8 +1283,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "840b0f606830176c": {
       "fingerprint": "840b0f606830176c",
@@ -1159,8 +1304,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "85f3ab9fda585e4a": {
       "fingerprint": "85f3ab9fda585e4a",
@@ -1170,14 +1316,14 @@
       "title": "Semgrep Finding: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal",
       "repo": "LijazS/factory-test",
       "path": "factory-dev/engine/actions/sensors/sensors.js",
-      "line": 270,
+      "line": 306,
       "package": null,
       "installed_version": null,
       "fixed_version": null,
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "85f3ab9fda585e4a",
       "status": "open",
       "issue": null
@@ -1199,8 +1345,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "940d8d5085367f8f": {
       "fingerprint": "940d8d5085367f8f",
@@ -1219,8 +1366,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "996e45569ff1ab74": {
       "fingerprint": "996e45569ff1ab74",
@@ -1239,8 +1387,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "9dc12736329cad79": {
       "fingerprint": "9dc12736329cad79",
@@ -1259,8 +1408,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "9e9d287d73274662": {
       "fingerprint": "9e9d287d73274662",
@@ -1279,8 +1429,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|idna",
-      "status": "open",
-      "issue": 7
+      "status": "fixed",
+      "issue": 7,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "a00b5d0cc5385692": {
       "fingerprint": "a00b5d0cc5385692",
@@ -1290,14 +1441,14 @@
       "title": "Semgrep Finding: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal",
       "repo": "LijazS/factory-test",
       "path": "factory-dev/engine/actions/sensors/sensors.js",
-      "line": 276,
+      "line": 312,
       "package": null,
       "installed_version": null,
       "fixed_version": null,
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "a00b5d0cc5385692",
       "status": "open",
       "issue": null
@@ -1310,14 +1461,14 @@
       "title": "Semgrep Finding: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag",
       "repo": "LijazS/factory-test",
       "path": "factory-dev/template/.github/workflows/sync-engine.yml",
-      "line": 71,
+      "line": 86,
       "package": null,
       "installed_version": null,
       "fixed_version": null,
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "a47350e0a6561006",
       "status": "open",
       "issue": null
@@ -1339,8 +1490,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "a5e0bce9f4aa5eae": {
       "fingerprint": "a5e0bce9f4aa5eae",
@@ -1357,7 +1509,7 @@
       "cve": null,
       "message": "Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "a5e0bce9f4aa5eae",
       "status": "open",
       "issue": null
@@ -1379,8 +1531,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "a8520661deab4b63": {
       "fingerprint": "a8520661deab4b63",
@@ -1399,8 +1552,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "a89d2cf1068f20a2": {
       "fingerprint": "a89d2cf1068f20a2",
@@ -1410,14 +1564,14 @@
       "title": "Semgrep Finding: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions",
       "repo": "LijazS/factory-test",
       "path": "factory-dev/engine/actions/bundle-runner/runner.py",
-      "line": 235,
+      "line": 303,
       "package": null,
       "installed_version": null,
       "fixed_version": null,
       "cve": null,
       "message": "These permissions `0o700` are widely permissive and grant access to more people than may be necessary. A good default is `0o644` which gives read and write access to yourself and read access to everyone else.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "a89d2cf1068f20a2",
       "status": "open",
       "issue": null
@@ -1430,14 +1584,14 @@
       "title": "Semgrep Finding: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1",
       "repo": "LijazS/factory-test",
       "path": "factory-dev/engine/actions/bundle-runner/runner.py",
-      "line": 406,
+      "line": 557,
       "package": null,
       "installed_version": null,
       "fixed_version": null,
       "cve": null,
       "message": "Detected SHA1 hash algorithm which is considered insecure. SHA1 is not collision resistant and is therefore not suitable as a cryptographic signature. Use SHA256 or SHA3 instead.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "ab977eb50d25c9de",
       "status": "open",
       "issue": null
@@ -1459,8 +1613,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "b274a61b47adcd0b": {
       "fingerprint": "b274a61b47adcd0b",
@@ -1479,8 +1634,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "b6d4d57c8398f4cd": {
       "fingerprint": "b6d4d57c8398f4cd",
@@ -1499,8 +1655,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "b844a05b90757440": {
       "fingerprint": "b844a05b90757440",
@@ -1519,8 +1676,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "b8c2be0fe964caea": {
       "fingerprint": "b8c2be0fe964caea",
@@ -1539,8 +1697,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "ba60f292e80ad824": {
       "fingerprint": "ba60f292e80ad824",
@@ -1557,7 +1716,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "ba60f292e80ad824",
       "status": "open",
       "issue": null
@@ -1579,8 +1738,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "bd28474857d6cdfd": {
       "fingerprint": "bd28474857d6cdfd",
@@ -1599,8 +1759,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "bd28474857d6cdfd",
-      "status": "open",
-      "issue": null
+      "status": "fixed",
+      "issue": null,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "bd2dc904b5ba4c62": {
       "fingerprint": "bd2dc904b5ba4c62",
@@ -1619,8 +1780,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "c2462d3e3cd1bf9a": {
       "fingerprint": "c2462d3e3cd1bf9a",
@@ -1637,7 +1799,7 @@
       "cve": null,
       "message": "This workflow uses `secrets: inherit` to pass all of the calling workflow's secrets to a reusable workflow. This violates the principle of least privilege because the called workflow receives access to every secret in the repository, not just the ones it needs. If the called workflow is compromised or sourced from a third party, an attacker gains access to all repository secrets. Instead, explicitly pass only the secrets that the called workflow requires using the `secrets:` map, e.g. `secrets: ",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "c2462d3e3cd1bf9a",
       "status": "open",
       "issue": 9
@@ -1657,7 +1819,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "c707deb48173acb4",
       "status": "open",
       "issue": null
@@ -1670,14 +1832,14 @@
       "title": "Semgrep Finding: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal",
       "repo": "LijazS/factory-test",
       "path": "factory-dev/engine/actions/sensors/sensors.js",
-      "line": 269,
+      "line": 305,
       "package": null,
       "installed_version": null,
       "fixed_version": null,
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "cc21db06839b5117",
       "status": "open",
       "issue": null
@@ -1699,8 +1861,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "d1fe9a81dfc01df6": {
       "fingerprint": "d1fe9a81dfc01df6",
@@ -1717,7 +1880,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "d1fe9a81dfc01df6",
       "status": "open",
       "issue": null
@@ -1730,14 +1893,14 @@
       "title": "Semgrep Finding: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal",
       "repo": "LijazS/factory-test",
       "path": "factory-dev/engine/actions/sensors/sensors.js",
-      "line": 272,
+      "line": 308,
       "package": null,
       "installed_version": null,
       "fixed_version": null,
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "d5dea7895e6521d6",
       "status": "open",
       "issue": null
@@ -1759,8 +1922,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "d8dff24f85a56bcc": {
       "fingerprint": "d8dff24f85a56bcc",
@@ -1779,8 +1943,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "d8dff24f85a56bcc",
-      "status": "open",
-      "issue": null
+      "status": "fixed",
+      "issue": null,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "e202816585010135": {
       "fingerprint": "e202816585010135",
@@ -1799,8 +1964,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "e632ce62addbb756": {
       "fingerprint": "e632ce62addbb756",
@@ -1819,8 +1985,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "e98869a462f43948": {
       "fingerprint": "e98869a462f43948",
@@ -1839,8 +2006,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "ea5513883fcd2352": {
       "fingerprint": "ea5513883fcd2352",
@@ -1859,8 +2027,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "f097872322db2b30": {
       "fingerprint": "f097872322db2b30",
@@ -1879,8 +2048,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|requests",
-      "status": "open",
-      "issue": 5
+      "status": "fixed",
+      "issue": 5,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "f4dd4edf38c46ab0": {
       "fingerprint": "f4dd4edf38c46ab0",
@@ -1897,7 +2067,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "f4dd4edf38c46ab0",
       "status": "open",
       "issue": null
@@ -1919,8 +2089,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "LijazS/factory-test|urllib3",
-      "status": "open",
-      "issue": 8
+      "status": "fixed",
+      "issue": 8,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     },
     "fdafd63835f8a022": {
       "fingerprint": "fdafd63835f8a022",
@@ -1937,7 +2108,7 @@
       "cve": null,
       "message": "Detected SHA1 hash algorithm which is considered insecure. SHA1 is not collision resistant and is therefore not suitable as a cryptographic signature. Use SHA256 or SHA3 instead.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-11T10:55:16.325Z",
+      "last_seen": "2026-12-12T11:03:24.859Z",
       "group": "fdafd63835f8a022",
       "status": "open",
       "issue": null
@@ -1959,8 +2130,9 @@
       "first_seen": "2026-12-08T18:15:45.630Z",
       "last_seen": "2026-12-11T10:55:16.325Z",
       "group": "fdc6b7c58ff3392a",
-      "status": "open",
-      "issue": null
+      "status": "fixed",
+      "issue": null,
+      "fixed_at": "2026-12-12T11:03:24.859Z"
     }
   }
 }
