@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-14T09:31:21.063Z",
+  "updated_at": "2026-12-15T15:26:10.939Z",
   "findings": {
     "02f1abd34673655b": {
       "fingerprint": "02f1abd34673655b",
@@ -80,7 +80,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "08c25f8797a61f22",
       "status": "open",
       "issue": null
@@ -121,7 +121,7 @@
       "cve": null,
       "message": "Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "0ed58a1fc47761e6",
       "status": "open",
       "issue": null
@@ -204,7 +204,7 @@
       "cve": null,
       "message": "Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",
       "first_seen": "2026-12-12T11:03:24.859Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "154a4d7e17fef9f5",
       "status": "open",
       "issue": null
@@ -287,7 +287,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "204336c51161795b",
       "status": "open",
       "issue": null
@@ -370,7 +370,7 @@
       "cve": null,
       "message": "RegExp() called with a `kind` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) within your application as RegExP blocks the main thread. For this reason, it is recommended to use hardcoded regexes instead. If your regex is run on user-controlled input, consider performing input validation or use a regex checking/sanitization library such as https://www.npmjs.com/package/recheck to verify that the regex does not appear vulnerable to ReDoS.",
       "first_seen": "2026-12-12T11:03:24.859Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "2a932a1f65a82244",
       "status": "open",
       "issue": null
@@ -411,7 +411,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "2e6ec24a47810469",
       "status": "open",
       "issue": null
@@ -431,7 +431,7 @@
       "cve": null,
       "message": "Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "2eb0bff4a967ef42",
       "status": "open",
       "issue": null
@@ -514,7 +514,7 @@
       "cve": null,
       "message": "This code contains bidirectional (bidi) characters. While this is useful for support of right-to-left languages such as Arabic or Hebrew, it can also be used to trick language parsers into executing code in a manner that is different from how it is displayed in code editing and review tools. If this is not what you were expecting, please review this code in an editor that can reveal hidden Unicode characters.",
       "first_seen": "2026-12-12T11:03:24.859Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "349755bebf4fcc68",
       "status": "open",
       "issue": null
@@ -702,7 +702,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "3e62868b3edc133e",
       "status": "open",
       "issue": null
@@ -743,7 +743,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "40facfddf2b0782e",
       "status": "open",
       "issue": null
@@ -784,7 +784,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "4a7945486a21c434",
       "status": "open",
       "issue": null
@@ -825,7 +825,7 @@
       "cve": null,
       "message": "RegExp() called with a `appName` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) within your application as RegExP blocks the main thread. For this reason, it is recommended to use hardcoded regexes instead. If your regex is run on user-controlled input, consider performing input validation or use a regex checking/sanitization library such as https://www.npmjs.com/package/recheck to verify that the regex does not appear vulnerable to ReDoS.",
       "first_seen": "2026-12-12T11:03:24.859Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "56172b94dfd36e8c",
       "status": "open",
       "issue": null
@@ -1034,7 +1034,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "6d6786339c9a7e99",
       "status": "open",
       "issue": null
@@ -1054,7 +1054,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "6f9489cd283d0b77",
       "status": "open",
       "issue": null
@@ -1095,7 +1095,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-12T11:03:24.859Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "72ba7ae78fea57a6",
       "status": "open",
       "issue": null
@@ -1157,7 +1157,7 @@
       "cve": null,
       "message": "These permissions `os.stat(target).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH` are widely permissive and grant access to more people than may be necessary. A good default is `0o644` which gives read and write access to yourself and read access to everyone else.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "7bb25b4d893772bf",
       "status": "open",
       "issue": null
@@ -1177,7 +1177,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "7cd364a7973a09fc",
       "status": "open",
       "issue": null
@@ -1323,7 +1323,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "85f3ab9fda585e4a",
       "status": "open",
       "issue": null
@@ -1448,7 +1448,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "a00b5d0cc5385692",
       "status": "open",
       "issue": null
@@ -1468,7 +1468,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "a47350e0a6561006",
       "status": "open",
       "issue": null
@@ -1509,7 +1509,7 @@
       "cve": null,
       "message": "Detected a dynamic value being used with urllib. urllib supports 'file://' schemes, so a dynamic value controlled by a malicious actor may allow them to read arbitrary files. Audit uses of urllib calls to ensure user data cannot control the URLs, or consider using the 'requests' library instead.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "a5e0bce9f4aa5eae",
       "status": "open",
       "issue": null
@@ -1571,7 +1571,7 @@
       "cve": null,
       "message": "These permissions `0o700` are widely permissive and grant access to more people than may be necessary. A good default is `0o644` which gives read and write access to yourself and read access to everyone else.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "a89d2cf1068f20a2",
       "status": "open",
       "issue": null
@@ -1591,7 +1591,7 @@
       "cve": null,
       "message": "Detected SHA1 hash algorithm which is considered insecure. SHA1 is not collision resistant and is therefore not suitable as a cryptographic signature. Use SHA256 or SHA3 instead.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "ab977eb50d25c9de",
       "status": "open",
       "issue": null
@@ -1716,7 +1716,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "ba60f292e80ad824",
       "status": "open",
       "issue": null
@@ -1799,7 +1799,7 @@
       "cve": null,
       "message": "This workflow uses `secrets: inherit` to pass all of the calling workflow's secrets to a reusable workflow. This violates the principle of least privilege because the called workflow receives access to every secret in the repository, not just the ones it needs. If the called workflow is compromised or sourced from a third party, an attacker gains access to all repository secrets. Instead, explicitly pass only the secrets that the called workflow requires using the `secrets:` map, e.g. `secrets: ",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "c2462d3e3cd1bf9a",
       "status": "open",
       "issue": 9
@@ -1819,7 +1819,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "c707deb48173acb4",
       "status": "open",
       "issue": null
@@ -1839,7 +1839,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "cc21db06839b5117",
       "status": "open",
       "issue": null
@@ -1880,7 +1880,7 @@
       "cve": null,
       "message": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks — as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "d1fe9a81dfc01df6",
       "status": "open",
       "issue": null
@@ -1900,7 +1900,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "d5dea7895e6521d6",
       "status": "open",
       "issue": null
@@ -2067,7 +2067,7 @@
       "cve": null,
       "message": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files stored in the file system. Instead, be sure to sanitize or validate user input first.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "f4dd4edf38c46ab0",
       "status": "open",
       "issue": null
@@ -2108,7 +2108,7 @@
       "cve": null,
       "message": "Detected SHA1 hash algorithm which is considered insecure. SHA1 is not collision resistant and is therefore not suitable as a cryptographic signature. Use SHA256 or SHA3 instead.",
       "first_seen": "2026-12-08T18:15:45.630Z",
-      "last_seen": "2026-12-14T09:31:21.063Z",
+      "last_seen": "2026-12-15T15:26:10.939Z",
       "group": "fdafd63835f8a022",
       "status": "open",
       "issue": null
