@@ -1,0 +1,181 @@
+{
+  "version": 1,
+  "week": "2026-W52",
+  "generated_at": "2026-12-21T13:29:50.500Z",
+  "window": {
+    "from": "2026-12-14T13:29:50.500Z",
+    "to": "2026-12-21T13:29:50.500Z"
+  },
+  "metrics": {
+    "spec_acceptance": {
+      "value": null,
+      "numerator": 0,
+      "denominator": 0,
+      "note": "No spec PR was merged or closed in the last 7 days.",
+      "window_days": 7,
+      "previous": 1
+    },
+    "pr_merge_rate": {
+      "value": null,
+      "numerator": 0,
+      "denominator": 0,
+      "note": "No factory PR was merged or closed in the last 7 days.",
+      "window_days": 7,
+      "previous": null
+    },
+    "rework_rate": {
+      "value": null,
+      "numerator": 0,
+      "denominator": 0,
+      "note": "No factory PR was merged in the last 7 days.",
+      "window_days": 7,
+      "previous": null
+    },
+    "revert_rate": {
+      "value": null,
+      "numerator": 0,
+      "denominator": 0,
+      "note": "No factory PR was merged in the last 30 days.",
+      "window_days": 30,
+      "previous": null
+    },
+    "median_fix_days": {
+      "value": null,
+      "numerator": 0,
+      "denominator": 1,
+      "note": "No high or critical vulnerability was fixed in the last 7 days (1 still open).",
+      "window_days": 7,
+      "previous": 3.7
+    },
+    "slop_per_1000_lines": {
+      "value": null,
+      "numerator": 0,
+      "denominator": 0,
+      "note": "No factory PR was opened in the last 7 days.",
+      "window_days": 7,
+      "previous": null
+    },
+    "cost_per_merged_item": {
+      "value": null,
+      "numerator": 0,
+      "denominator": 0,
+      "note": "No work item was merged in the last 7 days.",
+      "window_days": 7,
+      "previous": null
+    }
+  },
+  "business": {
+    "hours_saved": {
+      "value": null,
+      "unit": "hours",
+      "changes": 0,
+      "changes_priced": 0,
+      "by_kind": {},
+      "review_time_subtracted": false,
+      "previous": null,
+      "basis": "Merged factory changes x the minutes a person needs by hand (report.baseline_minutes in factory.yml). Human review time is not subtracted: no measured review time is recorded.",
+      "note": "No baseline set: add report.baseline_minutes to factory.yml."
+    },
+    "cost_per_change": {
+      "value": null,
+      "unit": "currency",
+      "currency": null,
+      "total": null,
+      "per_change": null,
+      "changes": 0,
+      "receipts_priced": 0,
+      "receipts_unpriced": 0,
+      "by_kind": {},
+      "previous": null,
+      "basis": "Tokens in the receipts of the window x report.price per model (per million tokens), divided by factory changes merged in the window. Receipts of runs that did not end in a merged change count in the total. Cache-read tokens are not priced.",
+      "note": "No price set: add report.price (input and output per million tokens, per model) to factory.yml."
+    },
+    "cve_exposure_window": {
+      "value": null,
+      "unit": "days",
+      "median_days": null,
+      "p90_days": null,
+      "closed": 0,
+      "still_open": 31,
+      "oldest_open_days": 12.8,
+      "previous": 3.7,
+      "previous_window": {
+        "median_days": 3.7,
+        "p90_days": 3.7,
+        "closed": 72,
+        "still_open": 31,
+        "oldest_open_days": 5.8
+      },
+      "basis": "Days from a finding first seen to fixed, for findings fixed in the window (findings index, all severities). Still open and oldest open are counted at the end of the window.",
+      "note": "No vulnerability was fixed in the last 7 days (31 still open)."
+    },
+    "backlog_burned": {
+      "value": 0,
+      "unit": "items",
+      "opened": 0,
+      "closed": 0,
+      "by_kind": {},
+      "open_now": 12,
+      "previous": -12,
+      "basis": "Work items closed minus work items opened in the window, by their type: label (net above zero means the backlog shrank). Closed for any reason counts.",
+      "note": ""
+    },
+    "dora": {
+      "deployment_frequency": {
+        "value": null,
+        "unit": "releases per week",
+        "previous": null,
+        "basis": "Releases recorded on factory-data (releases/<app>/<version>.json) in the window.",
+        "note": "No release records on factory-data: set apps[].release in factory.yml and release through the factory."
+      },
+      "lead_time_for_changes": {
+        "value": null,
+        "unit": "hours",
+        "n": 0,
+        "previous": null,
+        "basis": "Median hours from the factory PR being opened to it being merged into the default branch. The first commit and the production release are not measured.",
+        "note": "No factory PR was merged in the last 7 days."
+      },
+      "change_failure_rate": {
+        "value": null,
+        "unit": "fraction",
+        "numerator": 0,
+        "denominator": 0,
+        "previous": null,
+        "basis": "Merged factory PRs and PRs labelled hotfix in the window, of which the labelled hotfix ones, and the ones later reverted by a merged PR titled Revert \"<title>\", count as failures.",
+        "note": "No factory PR or hotfix was merged in the last 7 days."
+      },
+      "time_to_restore": {
+        "value": null,
+        "unit": "hours",
+        "n": 0,
+        "previous": null,
+        "basis": "Median hours from an issue labelled incident being opened to it being closed, for incidents closed in the window.",
+        "note": "No incident issue was closed in the last 7 days."
+      }
+    },
+    "controls_coverage": {
+      "value": null,
+      "unit": "fraction",
+      "numerator": 0,
+      "denominator": 0,
+      "without_receipt": 0,
+      "controls": {},
+      "previous": null,
+      "basis": "Merged factory changes whose receipt (newest one of the PR) claims the control, over merged factory changes in the window. value: changes that claim at least one control.",
+      "note": "No factory change was merged in the last 7 days."
+    }
+  },
+  "stages": {
+    "building": 2,
+    "code-review": 1,
+    "fixing": 3,
+    "spec-drafting": 3,
+    "spec-review": 2
+  },
+  "overlays": {
+    "needs_human": 8,
+    "blocked": 0
+  },
+  "activity": {}
+}
